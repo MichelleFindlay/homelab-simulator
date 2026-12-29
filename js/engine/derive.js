@@ -5,6 +5,7 @@ import { modeOf } from '../data/modes.js';
 import { characters, hardware, services, upgrades, incidents, stageOf } from './content.js';
 import { powerStatus } from './power.js';
 import { generatorRunning } from './generator.js';
+import { poolStatus } from './pool.js';
 import { clusterStatus, isOut } from './cluster.js';
 import { networkStatus } from './network.js';
 import { storageStatus, usageByDevice } from './storage.js';
@@ -19,9 +20,10 @@ import { hosted } from './friends.js';
 import { weatherAt } from './weather.js';
 import { gardenStatus, inGarden } from './garden.js';
 import { streetIncome, streetUp } from './finales.js';
-import { packShelf, racksOf } from './shelf.js';
+import { packLab } from './shelf.js';
 import { accessStatus } from './access.js';
 import { climateStatus } from './climate.js';
+import { ispDemand, ispIncome, ispReady } from './isp.js';
 
 const MULTIPLIERS = ['heatMul', 'noiseMul', 'fixTimeMul', 'incomeMul', 'repMul', 'dustMul', 'deliveryMul', 'jobMul', 'carryMul', 'circuitMul', 'solarMul', 'exportMul', 'genNoiseMul'];
 
@@ -103,6 +105,7 @@ export function derive(state) {
   const friends = hosted(state);
   for (const f of friends) demand += f.up;
   demand += streetUp(state);
+  demand += ispDemand(state);
   const network = networkStatus(state, demand, impacts);
   const garden = gardenStatus(state, impacts.gardenOut);
 
@@ -125,6 +128,9 @@ export function derive(state) {
   if (power.on && network.up) for (const f of friends) { income += f.income; repPerDay += f.rep; mods.approval += f.approval ?? 0; }
   if (power.on && network.up) income += streetIncome(state);
   for (const f of friends) potential += f.income;
+  const ispRevenue = ispReady(state) ? ispIncome(state) : 0;
+  potential += ispRevenue;
+  if (power.on && network.up) { income += ispRevenue; repPerDay += state.isp.customers * 0.04; }
   const security = securityStatus(state, status);
   security.risk *= access.risk;
   income *= security.income;
@@ -137,8 +143,8 @@ export function derive(state) {
     + state.hw.length * BALANCE.chaos.perDevice - mods.tidy);
 
   const d = {
-    stage, mods, dust, impacts, power, cluster: clusterStatus(state), temp, throttled, noise, network, hosts,
-    storage: storageStatus(state, usage), shelf: packShelf(state.hw.map((h) => h.id), stage, racksOf(state)),
+    stage, mods, dust, impacts, power, pool: poolStatus(state, usage), cluster: clusterStatus(state), temp, throttled, noise, network, hosts,
+    storage: storageStatus(state, usage), shelf: packLab(state),
     services: status, security, access, climate, friends, garden, income, potential, repPerDay, chaosPerDay,
     net: income + BALANCE.wagePerMonth - power.monthlyCost - network.monthlyCost + climate.saving,
   };

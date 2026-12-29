@@ -11,8 +11,8 @@ import { scoreOf } from '../engine/score.js';
 import { goalCard } from './panels.js';
 import { modeOf } from '../data/modes.js';
 import { STATIONS } from '../data/radio.js';
-import { MAX_PACKS, readPack } from '../engine/packs.js';
 import { CHOICES, PRESETS, graphicsOf } from '../world/graphics.js';
+import { face } from './gamepad.js';
 import { keeper, personName, portrait } from './dialogs.js';
 
 const key = (text) => h('kbd', { class: 'cap' }, text);
@@ -58,22 +58,7 @@ export function menuDialog(ctx) {
     h('div', { class: 'run-figures' }, figure(money(Math.floor(state.money)), 'in the bank'), figure(up === null ? 'None yet' : `${up.toFixed(1)}%`, 'uptime, 30 days'), figure(String(Object.keys(state.services).length), 'services'), figure(String(state.hw.length), 'devices'), figure(`${Object.keys(state.medals).length}/${ACHIEVEMENTS.length}`, 'achievements')),
     h('div', { class: 'run-goal' }, goalCard(state, false)),
     h('p', { class: 'dim' }, `${characters.get(state.character)?.name ?? 'Nobody in particular'}. ${modeOf(state).name}.${state.heir ? ` Lab number ${state.heir + 1} in the family.` : ''} Seed "${state.seed}".`),
-    rows(link('box', 'Incident packs', state.packs.length ? `${state.packs.length} added to this lab` : 'Disasters written by other people, as a file', 'packs')),
   ]);
-}
-/** message: { ok, text } about the last file. */
-export function packsDialog(ctx, message) {
-  const { state } = ctx;
-  const mine = !ctx.together.info.on || ctx.together.info.owner;
-  return shell(ctx, 'menu', 'Incident Packs', [
-    h('p', { class: 'lead' }, 'A pack is a file of new things to go wrong. They join this lab, and travel with its save.'),
-    message ? h('div', { class: `status ${message.ok ? 'ok' : 'bad'} pack-says`, role: message.ok ? 'status' : 'alert', 'data-key': 'says' }, message.text.split('\n').map((line) => h('p', {}, `${message.ok ? '✓' : '✕'} ${line}`))) : null,
-    state.packs.length ? h('ul', { class: 'cards', 'data-key': 'list' }, state.packs.map((p) => { const pack = readPack(p.source); return h('li', { class: 'card', 'data-key': p.key }, h('div', { class: 'row between' }, h('h3', {}, pack.name), button('Take it out', 'removePack', { arg: p.key, small: true, why: mine ? null : 'Only the owner of the lab can', attrs: { 'aria-label': `Take out ${pack.name}` } })), h('p', { class: 'dim' }, `${pack.author ? `By ${pack.author}. ` : ''}${pack.list.length} ${pack.list.length === 1 ? 'incident' : 'incidents'}: ${pack.list.slice(0, 6).map((i) => i.title).join(', ')}${pack.list.length > 6 ? ' and more' : ''}.`)); })) : h('p', { class: 'empty', 'data-key': 'none' }, 'None yet. The game thought up all of this by itself.'),
-    mine ? [h('label', { class: 'field', 'data-key': 'file' }, 'Choose a pack', h('input', { id: 'pack-file', type: 'file', accept: '.json,application/json' })),
-      h('label', { class: 'field', 'data-key': 'text' }, 'Or paste it here', h('textarea', { id: 'pack-text', rows: 5, spellcheck: 'false' })),
-      h('div', { class: 'row', 'data-key': 'go' }, button('Add it', 'addPack', { kind: 'primary', why: state.packs.length >= MAX_PACKS ? `${MAX_PACKS} is enough` : null }), button('Save an example to start from', 'examplePack'))] : h('p', { class: 'dim', 'data-key': 'visit' }, 'It is their lab, so it is up to them what goes wrong in it.'),
-    h('p', { class: 'dim', 'data-key': 'foot' }, 'A pack is words and numbers. It cannot run anything, and it can only do what the game\'s own incidents can. PACKS.md explains how to write one.'),
-  ], ['menu', 'This run']);
 }
 export function savesDialog(ctx) {
   const { state } = ctx;
@@ -97,8 +82,10 @@ export function togetherDialog(ctx, { info, available }) {
   return shell(ctx, 'together', 'Together', [
     h('p', { class: 'lead' }, 'Up to four people in one garage: one lab, one bank account, and nobody admitting who bodged it.'), trouble,
     available() ? null : h('p', { class: 'dim', 'data-key': 'not' }, 'Playing together works when the game is played on Patch.'),
-    rows(ctx.state ? link('people', info.busy ? 'Opening the door...' : 'Invite people round', 'Opens this lab to them, and copies a link to send', 'openLab') : null),
-    h('div', { class: 'join', 'data-key': 'join' }, h('label', { class: 'field' }, 'Or go round to theirs, with a code', h('input', { id: 'room-code', type: 'text', maxlength: 8, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'AB12CD' })), button('Join', 'joinLab', { kind: 'primary', why: info.busy ? 'One moment' : null })),
+    rows(ctx.state ? link('people', info.busy ? 'Opening the door...' : 'Invite people round', 'Opens this lab to them, and copies a link to send', 'openLab')
+      : link('people', 'Start a shared lab', 'Choose a character, then open a room and copy an invite link', 'newMultiplayerGame')),
+    ctx.state ? rows(link('people', info.busy ? 'Looking for a group...' : 'Quick match', 'Find other players, or open this lab to a group', 'quickMatch')) : null,
+    h('div', { class: 'join', 'data-key': 'join' }, h('label', { class: 'field' }, 'Or go round to theirs, with a code', h('input', { id: 'room-code', type: 'text', maxlength: 6, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'AB12CD' })), button('Join', 'joinLab', { kind: 'primary', why: info.busy ? 'One moment' : null })),
   ]);
 }
 export function importDialog(ctx, message) {
@@ -112,7 +99,7 @@ export function importDialog(ctx, message) {
 }
 export function settingsDialog(ctx, settings) {
   return shell(ctx, 'settings', 'Settings', rows(
-    link('pad', 'Controls', 'Which keys do what, and how fast you turn your head', 'controls'), link('sliders', 'Graphics', 'Shadows, resolution and the frame rate', 'graphics'),
+    link('pad', 'Controls', 'Which keys and buttons do what, and how fast you turn your head', 'controls'), link('sliders', 'Graphics', 'Shadows, resolution and the frame rate', 'graphics'),
     flip(settings, 'sound', 'speaker', 'Sound', 'Footsteps, the doorbell and bad news', 'M'), slide(settings, 'humVolume', 'services', 'How loud the servers are', 0, 1, 0.05),
     flip(settings, 'music', 'note', 'Music', 'Hold music, while loading and on the opening screen'),
     flip(settings, 'radio', 'radio', 'The garage radio', 'Music while you play. You can also walk up to it'), choose('station', 'radio', 'Station', STATIONS.map((x) => [x.id, `${x.freq} ${x.name}`]), settings.station),
@@ -124,10 +111,14 @@ export function settingsDialog(ctx, settings) {
     link('info', 'Credits', 'Who made the bicycle', 'credits')));
 }
 const KEYS = [['W A S D', 'Walk, or use the arrow keys to walk and turn'], ['Mouse', 'Look'], ['E', 'Use whatever you are looking at, and step back from it'], ['Q', 'Put down what you are carrying'], ['Shift', 'Hurry'], ['Space', 'Pause the clock'], ['1 2 3', 'Speed'], ['F', 'Get the Fiddler Nil out, if you have one'], ['M', 'Sound, music and radio on or off'], ['Esc', 'This menu'], ['Touch', 'Left thumb walks, right thumb looks, tap the words to use things']];
+const PAD = [['Left stick', 'Walk, or move the highlight in a menu'], ['Right stick', 'Look, or scroll'], ['bottom', 'Use whatever you are looking at, or pick'], ['right', 'Put down what you are carrying, or go back'], ['left', 'Look closer'], ['top', 'Get the Fiddler Nil out, if you have one'],
+  ['Left trigger', 'Hurry'], ['Shoulders', 'Slower and faster, or the page before and after'], ['Start', 'This menu'], ['Select', 'Pause the clock']];
 export function controlsDialog(ctx, settings) {
   return shell(ctx, 'settings', 'Controls', [
     h('dl', { class: 'keys' }, KEYS.map(([k, words]) => h('div', {}, h('dt', {}, k.length > 7 || k === 'Mouse' || k === 'Touch' ? key(k) : k.split(' ').map((x) => key(x))), h('dd', {}, words)))),
-    rows(slide(settings, 'lookSpeed', 'eye', 'Look speed', 0.3, 2.5, 0.1), flip(settings, 'shortcuts', 'keyboard', 'Keyboard shortcuts', 'Space, 1, 2, 3, F and M')),
+    h('h3', {}, 'With a controller'),
+    h('dl', { class: 'keys' }, PAD.map(([k, words]) => h('div', {}, h('dt', {}, ['bottom', 'right', 'left', 'top'].includes(k) ? face(k) : key(k)), h('dd', {}, words)))),
+    rows(slide(settings, 'lookSpeed', 'eye', 'Look speed', 0.3, 2.5, 0.1), slide(settings, 'padSpeed', 'pad', 'Controller look speed', 0.3, 2.5, 0.1), flip(settings, 'shortcuts', 'keyboard', 'Keyboard shortcuts', 'Space, 1, 2, 3, F and M')),
   ], ['settings', 'Settings']);
 }
 /** info: what the graphics card says about itself, or null when nothing is being drawn in 3D. */

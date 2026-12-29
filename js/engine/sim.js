@@ -6,6 +6,8 @@ import { maybeStartIncident, progressIncidents, startIncident } from './incident
 import { endGame } from './actions.js';
 import { exportPrice, runBatteries, tripChance } from './power.js';
 import { runGenerator } from './generator.js';
+import { runChores } from './scenes.js';
+import { runPool } from './pool.js';
 import { runCluster } from './cluster.js';
 import { runDrill } from './drills.js';
 import { runPeople } from './people.js';
@@ -24,6 +26,8 @@ import { runCat } from './cat.js';
 import { runAccess } from './access.js';
 import { runFiddler } from './fiddler.js';
 import { runFinales, runStreet } from './finales.js';
+import { runIsp } from './isp.js';
+import { runAtticRisk } from './attic.js';
 import { ACHIEVEMENTS } from '../data/achievements.js';
 import { failureChance } from './storage.js';
 import { progressParcels } from './parcels.js';
@@ -37,6 +41,8 @@ export function tick(state) {
   state.hour++;
   finishInstalls(state);
   runChanges(state);
+  runPool(state);
+  runChores(state);
   runCluster(state);
   const d = derive(state);
   accounts(state, d);
@@ -60,6 +66,7 @@ export function tick(state) {
   runAccess(state);
   runFiddler(state);
   runStreet(state, d);
+  runIsp(state, d.network, d.power.on);
   medals(state, d);
   progressParcels(state);
   progressIncidents(state, d);
@@ -133,6 +140,7 @@ function daily(state, d) {
   state.stats.streak = total > 0 && up === total ? state.stats.streak + 1 : 0;
   state.stats.bestUptimeDays = Math.max(state.stats.bestUptimeDays, state.stats.streak);
   wearAndTear(state, d);
+  runAtticRisk(state);
   const room = state.active.length < BALANCE.incidents.maxActive;
   if (room && state.hour > 20 * 24 && chanceIfAny(state, d.security.risk)) startIncident(state, 'breach');
   else if (room && wentWrong(state)) startIncident(state, 'automation-oops');

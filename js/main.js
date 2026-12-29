@@ -12,6 +12,7 @@ import { createSound } from './sound.js';
 import { music } from './music.js';
 import { visible } from './engine/incidents.js';
 import { hardware } from './engine/content.js';
+import { generatorRunning } from './engine/generator.js';
 
 const SAVE_KEY = 'home-lab-simulator.save';
 const ASIDE_KEY = 'home-lab-simulator.aside';
@@ -31,7 +32,7 @@ export const saves = createSaves({
 const store = saves;
 
 function readSettings() {
-  const settings = { autoPause: true, reduceMotion: false, shortcuts: true, walk: true, sound: true, humVolume: 0.7, music: true, musicVolume: 0.6, radio: true, station: 'lofi', liveExcuses: false, mode: 'users', lookSpeed: 1, character: '', player: '', ...DEFAULTS };
+  const settings = { autoPause: true, reduceMotion: false, shortcuts: true, walk: true, sound: true, humVolume: 0.7, music: true, musicVolume: 0.6, radio: true, station: 'lofi', liveExcuses: false, mode: 'users', lookSpeed: 1, padSpeed: 1, character: '', player: '', ...DEFAULTS };
   try {
     const saved = JSON.parse(disk.read(SETTINGS_KEY));
     for (const key of Object.keys(settings)) if (typeof saved?.[key] === typeof settings[key]) settings[key] = saved[key];
@@ -124,6 +125,8 @@ function listen(d) {
   const { near, wall } = app.atTitle() ? { near: 0.3, wall: true } : app.walking() ? world.hearing() : { near: 0.8, wall: false };
   const machines = d.power.devices.filter((x) => x.watts > 2 && !['house', 'garden', 'outside', 'roof'].includes(hardware.get(x.id).spot) && state.hw.find((h) => h.uid === x.uid)?.status !== 'failed' && (hardware.get(x.id).cpu || hardware.get(x.id).noise > 0));
   sound.lab({ machines, noise: d.noise, power: d.power.on, near, wall, level: settings.humVolume });
+  const generatorAt = app.atTitle() ? { near: 0, wall: true } : app.walking() ? world.generatorHearing() : { near: 0.2, wall: true };
+  sound.generator({ running: generatorRunning(state), ...generatorAt, level: settings.humVolume });
   music.room(d.power.on, !app.walking() ? 0.8 : world.area() === 'house' ? 0.22 : 0.35 + 0.65 * near);
 }
 
@@ -166,6 +169,7 @@ function countFrame(now) {
 function frame(now) {
   const elapsed = Math.min(250, now - lastFrame);
   lastFrame = now;
+  app.pad.frame(now, elapsed / 1000);
   // Alone, a question stops the clock. Together, only the host going to the opening screen does.
   const waiting = together.info.on ? app.atTitle() || Boolean(game.state.ending || game.state.pendingChoice) : app.blocked();
   if (!game.paused && !waiting && !together.following()) {

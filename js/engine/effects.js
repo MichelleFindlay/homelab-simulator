@@ -3,13 +3,14 @@ import { doorTo } from './access.js';
 import { BALANCE } from '../data/balance.js';
 import { services, hardware } from './content.js';
 import { clamp, log } from './state.js';
+import { standIn } from './pool.js';
 import { restoreOutcome } from './storage.js';
 import { hashSeed } from './rng.js';
 
 const meter = (key) => (state, n) => { state[key] = clamp(state[key] + n); };
 
 export function recoverData(state, uid) {
-  const affected = Object.entries(state.services).filter(([, s]) => s.vol === uid);
+  const affected = Object.entries(state.services).filter(([, s]) => s.vol === uid && !standIn(state, s)); // the pool already has the rest
   if (!affected.length) return;
   const { kind, hours } = restoreOutcome(state, uid, BALANCE);
   for (const [id, s] of affected) {

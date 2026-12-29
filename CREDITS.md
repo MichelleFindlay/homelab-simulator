@@ -1,6 +1,6 @@
 # Credits
 
-The garage is a real-time 3D scene. The still picture of it (`assets/garage.webp`), used while loading and on the laptop, was rendered for this game. Both use the models below, from Patch's asset library, posed and lit but not otherwise changed. Every other thing in the scene (the building, street, shelves, rack, devices, parcels and the upgrades you can see) was made for this game.
+The garage is a real-time 3D scene. The still picture of it (`assets/garage.webp`), used while loading and on the laptop, was rendered for this game. `assets/garage-nobike.webp` is a corner of the same picture, retouched to take the bicycle out. Both use the models below, from Patch's asset library, posed and lit but not otherwise changed. Every other thing in the scene (the building, street, shelves, rack, devices, parcels and the upgrades you can see) was made for this game.
 
 ## Models
 

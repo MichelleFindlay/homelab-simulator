@@ -29,6 +29,10 @@ export const itemFacts = (def, state) => {
     def.max && `Limit ${def.max}`, state.hw.some((x) => x.id === def.id) && `You own ${state.hw.filter((x) => x.id === def.id).length}`].flat().filter(Boolean);
 };
 const upgradeFacts = (def) => [...effectFacts(def.effects), def.after && `Follows ${upgrades.get(def.after).name}`, def.requiresService && `Needs ${services.get(def.requiresService).name}`,
+  def.requiresLeasedLine && 'Needs a leased line',
+  def.requiresLink && `Needs ${def.requiresLink === 'lease-a' || def.requiresLink === 'lease-b' ? 'a leased line' : def.requiresLink}`,
+  def.requiresLinks?.length && 'Needs both independent leased lines',
+  def.requiresAnyUpgrade?.length && `Needs ${def.requiresAnyUpgrade.map((id) => upgrades.get(id).name).join(' or ')}`,
   def.blocks?.length && `Prevents ${def.blocks.length === 1 ? 'one kind' : `${def.blocks.length} kinds`} of incident`].filter(Boolean);
 const factsOf = (def, state) => (hardware.has(def.id) ? itemFacts(def, state) : upgradeFacts(def));
 const priceOf = (def) => (hardware.has(def.id) ? money(def.price) : [def.money && money(def.money), def.rep && `${def.rep.toLocaleString('en-GB')} Reputation`].filter(Boolean).join(' + ') || 'Free');

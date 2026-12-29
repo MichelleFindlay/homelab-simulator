@@ -7,15 +7,18 @@ import { ROUTES } from '../data/links.js';
 import { CATEGORIES } from '../data/services.js';
 import { activities, hardware, incidents, links, nameOf, services } from '../engine/content.js';
 import * as act from '../engine/actions.js';
-import { backupStatus } from '../engine/storage.js';
+import { backupStatus, usageByDevice } from '../engine/storage.js';
 import { fixCost, fixHours, fillText, isBlocked, titleOf, visible } from '../engine/incidents.js';
 import { whyNotExcuse, whyNotSearch } from '../engine/desperate.js';
 import { exportPrice, tripChance } from '../engine/power.js';
 import { whyNotProtected } from '../engine/cluster.js';
+import { inPool, whyNotPool } from '../engine/pool.js';
 import { pastNote } from '../engine/docs.js';
 import { burnRate, fuelCost, generatorOf, startOdds, tankSize, whyNotRefuel, whyNotStart } from '../engine/generator.js';
 import { layoutSwitch, migratePage } from './migrate.js';
 import { skyText } from '../engine/sun.js';
+import { ISP_MAX_HOMES, ISP_MONTHLY_PER_HOME, ISP_UPLOAD_PER_HOME } from '../data/isp.js';
+import { ispReady, whyNotAcceptIspCustomer } from '../engine/isp.js';
 
 import { dateText, durationText } from '../engine/calendar.js';
 import { alertsSection, temporarySection } from './later.js';
@@ -125,6 +128,14 @@ function runningService(state, d, id, open) {
   const wait = svc.busyUntil > state.hour ? `, ${durationText(svc.busyUntil - state.hour)} left` : '';
   const text = info.status === 'up' ? 'Working' : info.status === 'busy' ? `${{ install: 'Installing', move: 'Moving', failover: 'Starting somewhere else' }[svc.busyWhy] ?? 'Busy'}${wait}` : `${STATUS[info.status].word}: ${info.reason}${wait}`;
   const moves = (kind) => act.moveTargets(state, id, kind);
+  const hostTargets = moves('host');
+  const volumeTargets = moves('vol');
+  const volumeUsage = usageByDevice(state);
+  const clusterHost = hostTargets.find((item) => state.nodes.includes(item.uid));
+  const pooled = inPool(state, svc.vol);
+  const poolVolume = pooled ? null : volumeTargets.find((item) => inPool(state, item.uid));
+  const clusterVolume = volumeTargets.filter((item) => state.nodes.includes(item.uid) && !inPool(state, item.uid))
+    .sort((a, b) => volumeUsage.get(a.uid).gb / hardware.get(a.id).gb - volumeUsage.get(b.uid).gb / hardware.get(b.id).gb)[0];
   return h('li', { 'data-key': id, class: `card ${open ? 'open' : ''} is-${info.status}` },
     h('div', { class: 'app' }, badge(def),
       h('div', {}, h('h4', {}, def.name), status(STATUS[info.status], text)),
@@ -132,12 +143,18 @@ function runningService(state, d, id, open) {
         button(open ? 'Close' : 'Manage', 'manage', { arg: id, small: true, attrs: { 'aria-expanded': String(open), 'aria-label': `${open ? 'Close' : 'Manage'} ${def.name}` } }))),
     open ? h('div', { class: 'manage' },
       h('p', { class: 'dim' }, def.desc),
-      facts(`Runs on ${deviceNameOf(state, svc.host)}`, `Stored on ${deviceNameOf(state, svc.vol)}`, svc.copy && `Second copy on ${deviceNameOf(state, svc.copy)}`, state.services.hamgr && (whyNotProtected(state, id) ?? 'Would survive losing a server'),
+      facts(state.nodes.includes(svc.host) ? 'Runs on cluster' : `Runs on ${deviceNameOf(state, svc.host)}`,
+        pooled ? 'Stored in the pool' : state.nodes.includes(svc.vol) ? 'Stored on cluster' : `Stored on ${deviceNameOf(state, svc.vol)}`,
+        svc.copy && (pooled && inPool(state, svc.copy) ? 'Kept twice' : state.nodes.includes(svc.copy) ? 'Second copy on cluster' : `Second copy on ${deviceNameOf(state, svc.copy)}`),
+        state.services.hamgr && (whyNotProtected(state, id) ?? 'Would survive losing a server'),
         def.needs && `Needs ${WHY_USED(def.needs)}`,
         def.uses?.some((u) => state.services[u]) && `Relies on ${WHY_USED(def.uses.filter((u) => state.services[u]))}`),
       h('div', { class: 'row' },
-        moves('host').map((item) => button(`Run on ${nameOf(item)}`, 'moveHost', { arg: `${id}:${item.uid}`, small: true, attrs: { 'data-key': `h${item.uid}` } })),
-        moves('vol').map((item) => button(`Store on ${nameOf(item)}`, 'moveVol', { arg: `${id}:${item.uid}`, small: true, attrs: { 'data-key': `v${item.uid}` } })),
+        clusterHost && !state.nodes.includes(svc.host) ? button('Run on cluster', 'moveHost', { arg: `${id}:${clusterHost.uid}`, small: true, attrs: { 'data-key': 'hcluster' } }) : null,
+        hostTargets.filter((item) => !state.nodes.includes(item.uid)).map((item) => button(`Run on ${nameOf(item)}`, 'moveHost', { arg: `${id}:${item.uid}`, small: true, attrs: { 'data-key': `h${item.uid}` } })),
+        poolVolume ? button('Store in the pool', 'moveVol', { arg: `${id}:${poolVolume.uid}`, small: true, attrs: { 'data-key': 'vpool' } }) : null,
+        clusterVolume && !state.nodes.includes(svc.vol) && !poolVolume ? button('Store on cluster', 'moveVol', { arg: `${id}:${clusterVolume.uid}`, small: true, attrs: { 'data-key': 'vcluster' } }) : null,
+        volumeTargets.filter((item) => !state.nodes.includes(item.uid) && !inPool(state, item.uid)).map((item) => button(`Store on ${nameOf(item)}`, 'moveVol', { arg: `${id}:${item.uid}`, small: true, attrs: { 'data-key': `v${item.uid}` } })),
         button('Retire', 'remove', { arg: id, small: true, why: act.whyNotRemove(state, id) }), reason(act.whyNotRemove(state, id)))) : null);
 }
 
@@ -193,6 +210,7 @@ const EFFECT_WORDS = {
   fixTimeMul: (n) => `Fixes ${percent(n)} ${n > 1 ? 'slower' : 'quicker'}`, incomeMul: (n) => more(n, 'Income up', 'Income down'), repMul: (n) => `Reputation up ${percent(n)}`, jobMul: (n) => `Repairs pay ${percent(n)} more`,
   dustMul: (n) => `${percent(n)} less dust`, deliveryMul: (n) => `Deliveries ${percent(n)} sooner`, carryMul: (n) => `Carries boxes ${n < 1 ? 'slowly' : 'faster'}`, tidy: () => 'Slows Chaos', extraW: (n) => `Uses ${n} W`,
   solarMul: (n) => `${percent(n)} more sunshine`, exportMul: (n) => `Sells electricity for ${percent(n)} more`, genNoiseMul: (n) => `A generator ${percent(n)} quieter`, tankAdd: (n) => `${n} more litres of fuel`, autoStart: () => 'The generator starts itself',
+  cooling: (n) => `Adds ${n} cooling unit${n === 1 ? '' : 's'}`, recover: () => 'Recovers heat from the garage', atmos: () => 'Adds smart climate control', rackAdd: (n) => `Adds ${n}U of rack capacity`,
   sanity: (n) => `Sanity ${signed(n)}`, approval: (n) => `Household ${signed(n)}`,
 };
 export const effectFacts = (effects) => Object.entries(effects ?? {}).map(([key, n]) => EFFECT_WORDS[key](n));
@@ -203,7 +221,8 @@ const item = (key, title, price, desc, list, label, action, why, dullWhy = false
   h('div', { class: 'row' }, dullWhy ? status({ glyph: '✓', level: 'ok' }, why) : [button(label, action, { arg: key, why, kind: why ? '' : 'primary', attrs: { 'aria-label': `${label} ${title}, ${price}` } }), reason(why)]));
 
 export const linkCards = (state) => h('ul', { class: 'cards' }, byStage(links, state).map((def) => item(def.id, def.name, def.monthly ? `${money(def.monthly)}/mo` : 'Included', def.desc,
-  [`${def.up} Mbps up`, `${def.down} Mbps down`, `${def.latency} ms`], 'Switch to', 'link', act.whyNotLink(state, def.id), state.links[0] === def.id)));
+  [`${def.up} Mbps up`, `${def.down} Mbps down`, `${def.latency} ms`, def.leased && 'Independent leased-line route'],
+  def.leased && state.links.some((id) => links.get(id)?.leased) ? 'Add as backup' : 'Connect', 'link', act.whyNotLink(state, def.id), state.links.includes(def.id))));
 
 // ---- Incidents ----
 export function oddsText(def) {
@@ -350,30 +369,69 @@ export function powerPanel(state, d) {
 // ---- Network ----
 export function networkPanel(state, d) {
   const n = d.network;
-  const link = n.list[0];
+  const link = n.active ?? n.list[0];
   const users = Object.keys(state.services).map((id) => services.get(id)).filter((x) => x.up).sort((a, b) => b.up - a.up);
+  const accepting = whyNotAcceptIspCustomer(state, n, d.power.on);
+  const ready = ispReady(state);
   return [
     h('h2', {}, 'Network'),
     h('p', {}, !n.up ? status({ glyph: '✕', level: 'bad' }, 'No internet') : n.congested ? status({ glyph: '▲', level: 'warn' }, 'Upload is full, so everything outside the house is slow') : status({ glyph: '●', level: 'ok' }, 'Connected')),
-    h('h3', {}, link.name),
-    facts(link.isp, `${link.up} Mbps up`, `${link.down} Mbps down`, n.latency !== null && `${Math.round(n.latency)} ms right now`),
+    link ? h('h3', {}, link.name, n.onBackup ? ' (BGP failover)' : '') : null,
+    link ? facts(link.isp, `${link.up} Mbps up`, `${link.down} Mbps down`, n.latency !== null && `${Math.round(n.latency)} ms right now`) : null,
     bar('Upload', n.demand, n.capacity, `${trimNumber(n.demand)} of ${n.capacity} Mbps`),
+    h('h3', {}, 'Connections'),
+    h('ul', { class: 'plain' }, n.list.map((line, i) => h('li', { 'data-key': line.id },
+      status({ glyph: n.cut.size && !lineIsAvailable(line, n) ? '✕' : n.active?.id === line.id ? '●' : '○',
+        level: n.cut.size && !lineIsAvailable(line, n) ? 'bad' : n.active?.id === line.id ? 'ok' : 'off' },
+      `${i === 0 ? 'Primary' : 'Standby'}: ${line.name}${n.active?.id === line.id && i > 0 ? ' (active)' : ''}`)))),
     h('h3', {}, 'How it gets here'),
-    h('ul', { class: 'plain' }, link.routes.map((r) => {
+    h('ul', { class: 'plain' }, [...new Set(n.list.flatMap((line) => line.routes))].map((r) => {
       const until = state.routesOut[r] ?? 0;
       return h('li', { 'data-key': r }, n.cut.has(r)
         ? status({ glyph: '✕', level: 'bad' }, `Cut: ${ROUTES[r]}${until > state.hour ? `, back in ${durationText(until - state.hour)}` : ''}`)
         : status({ glyph: '●', level: 'ok' }, `Intact: ${ROUTES[r]}`));
     })),
-    h('p', { class: 'dim' }, `You have one connection, so losing ${n.singlePoints.map((r) => ROUTES[r]).join(' or ')} takes you offline. Services used only inside the house carry on.`),
+    h('p', { class: 'dim' }, n.list.length > 1
+      ? n.failover ? 'BGP routes around a failed line. Your two leased lines use independent ducts, exchanges and garage handoffs.' : 'Two lines are connected, but the standby will not carry traffic until you set up BGP.'
+      : `You have one connection, so losing ${n.singlePoints.map((r) => ROUTES[r]).join(' or ')} takes you offline. Services used only inside the house carry on.`),
+    h('h3', {}, 'Your ISP'),
+    h('p', { class: 'dim' }, ready ? 'You are licensed to sell internet access to the neighbourhood.' : 'Become a licensed ISP with a leased line, public IPv4 or native IPv6, and the ISP licence from Trent.'),
+    facts(`${state.isp.customers} of ${ISP_MAX_HOMES} homes`, `${money(state.isp.customers * ISP_MONTHLY_PER_HOME)}/mo at full service`, `${state.isp.customers * ISP_UPLOAD_PER_HOME} Mbps customer upload`),
+    state.isp.request ? h('div', { class: 'card' }, h('p', {}, 'A house has asked to join your ISP. Connect them for a monthly fee?'),
+      h('div', { class: 'row' }, button('Connect this home', 'acceptIspCustomer', { why: accepting, kind: accepting ? '' : 'primary' }),
+        button('Decline', 'declineIspCustomer'))) : null,
     h('h3', {}, 'What is using the upload'),
-    users.length ? h('table', {}, h('tbody', {}, users.map((x) => h('tr', { 'data-key': x.id }, h('td', {}, x.name), h('td', { class: 'num' }, `${x.up} Mbps`))))) : h('p', { class: 'empty' }, 'Nothing yet.'),
+    users.length || state.isp.customers ? h('table', {}, h('tbody', {},
+      users.map((x) => h('tr', { 'data-key': x.id }, h('td', {}, x.name), h('td', { class: 'num' }, `${x.up} Mbps`))),
+      state.isp.customers ? h('tr', { 'data-key': 'isp-customers' }, h('td', {}, `ISP customers (${state.isp.customers})`), h('td', { class: 'num' }, `${state.isp.customers * ISP_UPLOAD_PER_HOME} Mbps`)) : null)) : h('p', { class: 'empty' }, 'Nothing yet.'),
     h('h3', {}, 'Ports'),
     bar('Network ports', n.ports.used, n.ports.total, `${n.ports.used} of ${n.ports.total}`),
   ];
 }
 
+const lineIsAvailable = (line, network) => line.routes.every((route) => !network.cut.has(route));
+
 // ---- Storage ----
+/** The storage pool: what it is made of, and how safe that is. */
+function poolCard(state, d, row) {
+  const mine = d.storage.volumes.filter((v) => inPool(state, v.uid));
+  const worn = mine.filter((v) => v.item.wear >= 0.6).length;
+  const p = d.pool;
+  const n = p.disks.length;
+  const able = state.hw.filter((x) => !whyNotPool(state, x.uid)).length;
+  const word = !n ? status({ glyph: '○', level: 'off' }, 'Not set up')
+    : p.ok ? (p.alive < n ? status({ glyph: '▲', level: 'warn' }, `${p.alive} of ${n} disks working, and carrying on`) : p.used > p.usable ? status({ glyph: '▲', level: 'warn' }, `Too full to keep everything twice: ${p.twice} of ${p.inside} are`) : p.twice < p.inside ? status({ glyph: '◌', level: 'info' }, `Making second copies: ${p.twice} of ${p.inside} done`) : status({ glyph: '●', level: 'ok' }, `${n} disks. Any one of them can die`))
+      : status({ glyph: '▲', level: n < p.need ? 'warn' : 'bad' }, n < p.need ? `${n} of the ${p.need} disks it needs` : 'Too many of its disks are missing');
+  return h('div', { class: 'card storage-pool', 'data-key': 'pool' }, h('div', { class: 'row between' }, h('h3', {}, 'Storage pool'), word),
+    h('p', { class: 'dim' }, 'Several disks that behave as one. Everything in it is kept twice, on different disks, so half the space is all you get. If a disk dies, nothing stops. It shares the load out by itself. Computers in the cluster bring their disks with them. Backups stay where you put them.'),
+    n ? bar('Room for things kept twice', p.used, p.usable, `${gigabytes(Math.round(p.used))} of ${gigabytes(Math.round(p.usable))}`) : null,
+    n ? facts(`Holds ${p.inside} ${p.inside === 1 ? 'service' : 'services'}`, p.outside ? `${p.outside} stored elsewhere` : 'Nothing stored elsewhere', worn && `${worn} ${worn === 1 ? 'disk is' : 'disks are'} wearing out`) : null,
+    h('div', { class: 'row' },
+      able ? button(n ? `Add the other ${able}` : `Pool all ${able} disks`, 'poolAll', { kind: n ? '' : 'primary' }) : null,
+      n ? button(p.gather ? 'Bringing things in' : 'Bring everything in', 'gatherPool', { kind: p.ok && p.outside && !p.gather ? 'primary' : '', why: !p.ok ? 'The pool is not working yet' : !p.outside ? 'Everything is in it already' : p.gather ? 'It is already doing that' : null }) : null),
+    n ? h('details', { 'data-key': 'made-of' }, h('summary', {}, `What it is made of (${n})`), h('ul', { class: 'disks' }, mine.map(row))) : null);
+}
+
 export function storagePanel(state, d) {
   const b = backupStatus(state, BALANCE);
   const svc = state.services.backup;
@@ -385,25 +443,29 @@ export function storagePanel(state, d) {
   const whyTest = act.whyNotActivity(state, 'restore');
   const whyBackup = state.stage < services.get('backup').stage ? `Proper backups arrive with ${STAGES[services.get('backup').stage - 1].name}. Until then, replace worn disks before they go.` : 'Install Nightly Backups from Services, then test a restore.';
   const pool = d.storage.volumes;
+  const loose = pool.filter((v) => !inPool(state, v.uid));
+  const row = (v) => {
+    const wear = Math.min(100, Math.round(v.item.wear * 100));
+    const stored = Object.entries(state.services).filter(([, x]) => x.vol === v.uid).map(([id]) => services.get(id).name);
+    const copies = Object.values(state.services).filter((x) => x.copy === v.uid).length;
+    const full = Math.min(100, (v.used / v.cap) * 100);
+    return h('li', { 'data-key': `v${v.uid}`, class: `card disk ${v.item.status}` },
+      h('div', { class: 'platter', 'aria-hidden': 'true', style: `--full:${full.toFixed(1)}` }, h('span', { class: 'num' }, `${Math.round(full)}%`)),
+      h('div', { class: 'disk-about' }, h('div', { class: 'row between' }, h('div', {}, h('h4', {}, nameOf(v.item)), status(deviceStatus(state, d, v.item))), button('Look at it', 'select', { arg: v.uid, small: true, attrs: { 'aria-label': `Look at ${nameOf(v.item)}` } })),
+        bar('Full', v.used, v.cap, `${gigabytes(v.used)} of ${gigabytes(v.cap)}`),
+        bar('Wear', wear, 100, `${wear}%`, { warnAt: 0.6, badAt: 0.95 }),
+        facts(inPool(state, v.uid) ? 'In the storage pool' : null, inPool(state, v.uid) ? null : v.def.redundant ? 'Survives one dead disk' : 'No second copy', stored.length > 6 ? `Holds ${stored.slice(0, 5).join(', ')} and ${stored.length - 5} more` : stored.length ? `Holds ${stored.join(', ')}` : 'Empty', copies && `Second copies of ${copies} services`),
+        state.stage < BALANCE.pool.stage ? null : h('div', { class: 'row' }, state.nodes.includes(v.uid) && inPool(state, v.uid) ? h('span', { class: 'dim' }, 'Comes with the cluster') : inPool(state, v.uid) ? button('Take it out of the pool', 'leavePool', { arg: v.uid, small: true }) : [button('Add to the pool', 'joinPool', { arg: v.uid, small: true, why: whyNotPool(state, v.uid) }), reason(whyNotPool(state, v.uid))])));
+  };
   return [
     h('div', { class: 'site-head' }, h('div', {}, h('h2', {}, 'Storage'), h('p', { class: 'dim' }, `${pool.length} ${pool.length === 1 ? 'disk' : 'places to put things'}, holding ${gigabytes(Math.round(d.storage.used))}, most of it important, some of it known.`))),
     h('div', { class: 'card pool' }, bar('All of it', d.storage.used, d.storage.cap, `${gigabytes(Math.round(d.storage.used))} of ${gigabytes(d.storage.cap)}`)),
     h('div', { class: `card backup is-${b.state}` }, h('h3', {}, 'Backups'), h('p', {}, status(...text)),
       h('p', { class: 'dim' }, svc ? `The copies are on ${deviceNameOf(state, svc.vol)}. Anything else on that disk is not protected.` : whyBackup),
       svc ? h('div', { class: 'row' }, button('Test a restore', 'activity', { arg: 'restore', why: whyTest, kind: whyTest ? '' : 'primary' }), reason(whyTest)) : null),
-    h('div', { class: 'row between' }, h('h3', {}, 'Disks'), button('Move things between disks', 'layout', { arg: 'vol' })),
-    h('ul', { class: 'disks' }, pool.map((v) => {
-      const wear = Math.min(100, Math.round(v.item.wear * 100));
-      const stored = Object.entries(state.services).filter(([, x]) => x.vol === v.uid).map(([id]) => services.get(id).name);
-      const copies = Object.values(state.services).filter((x) => x.copy === v.uid).length;
-      const full = Math.min(100, (v.used / v.cap) * 100);
-      return h('li', { 'data-key': `v${v.uid}`, class: `card disk ${v.item.status}` },
-        h('div', { class: 'platter', 'aria-hidden': 'true', style: `--full:${full.toFixed(1)}` }, h('span', { class: 'num' }, `${Math.round(full)}%`)),
-        h('div', { class: 'disk-about' }, h('div', { class: 'row between' }, h('div', {}, h('h4', {}, nameOf(v.item)), status(deviceStatus(state, d, v.item))), button('Look at it', 'select', { arg: v.uid, small: true, attrs: { 'aria-label': `Look at ${nameOf(v.item)}` } })),
-          bar('Full', v.used, v.cap, `${gigabytes(v.used)} of ${gigabytes(v.cap)}`),
-          bar('Wear', wear, 100, `${wear}%`, { warnAt: 0.6, badAt: 0.95 }),
-          facts(v.def.redundant ? 'Survives one dead disk' : 'No second copy', stored.length > 6 ? `Holds ${stored.slice(0, 5).join(', ')} and ${stored.length - 5} more` : stored.length ? `Holds ${stored.join(', ')}` : 'Empty', copies && `Second copies of ${copies} services`)));
-    })),
+    state.stage >= BALANCE.pool.stage ? poolCard(state, d, row) : null,
+    h('div', { class: 'row between' }, h('h3', {}, loose.length < pool.length ? 'Disks on their own' : 'Disks'), button('Move things between disks', 'layout', { arg: 'vol' })),
+    h('ul', { class: 'disks' }, loose.map(row)),
   ];
 }
 

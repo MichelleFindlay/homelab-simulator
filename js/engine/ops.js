@@ -2,7 +2,8 @@
 // so anything that changes the state and is not the clock belongs in here.
 import * as act from './actions.js';
 import { automate } from './automation.js';
-import { join, leave } from './cluster.js';
+import { join, joinAll, leave } from './cluster.js';
+import { gatherPool, joinPool, leavePool, poolAll } from './pool.js';
 import { setWindow } from './changes.js';
 import { derive } from './derive.js';
 import { workOut } from './docs.js';
@@ -25,18 +26,31 @@ import { bid, collect } from './auctions.js';
 import { settle } from './feuds.js';
 import { goAway } from './away.js';
 import { undo } from './temporary.js';
-import { climbOut, dig, giveExcuse, search, thump } from './desperate.js';
+import { giveExcuse, search, thump } from './desperate.js';
 import { explain } from './receipts.js';
 import { denyCat, shoo } from './cat.js';
 import { fiddle, pet, tempt } from './fiddler.js';
 import { shareWifi } from './finales.js';
+import { acceptIspCustomer, declineIspCustomer } from './isp.js';
+import { tick } from './sim.js';
+import { clearWasps, enterAttic, improveAttic, leaveAttic, retrieveAttic, searchAttic, traceCable } from './attic.js';
 
 const { bringIn, clean, deploy, remove, move, order, fit, sell, repair, upgrade, switchLink, doActivity, decideIncident, advanceStage, signOff } = act;
+const spendAtticTime = (state, result, hours) => {
+  if (result.ok) for (let i = 0; i < hours && !state.ending && !state.pendingChoice; i++) tick(state);
+  return result;
+};
+const timedAtticAction = (action) => (state, ...args) => spendAtticTime(state, action(state, ...args), 1);
 export const OPS = {
   bringIn, clean, deploy, remove, move, order, fit, sell, repair, upgrade, switchLink, doActivity, decideIncident, advanceStage, signOff,
-  automate, join, leave, setWindow, workOut, rummage, answer, dropFriend, hostFriend, startGenerator, stopGenerator,
+  automate, join, joinAll, leave, joinPool, leavePool, poolAll, gatherPool, setWindow, workOut, rummage, answer, dropFriend, hostFriend, startGenerator, stopGenerator,
   rename, chase, triage, setLevel, listForSale, reuse, tip, retire: act.retire, bid, collect, rescue, unsmart, settle, goAway, undo,
-  giveExcuse, search, thump, dig, climbOut, explain, shoo, denyCat, fiddle, pet, tempt, shareWifi,
+  giveExcuse, search, thump, explain, shoo, denyCat, fiddle, pet, tempt, shareWifi,
+  acceptIspCustomer: (state) => {
+    const d = derive(state);
+    return acceptIspCustomer(state, d.network, d.power.on);
+  },
+  declineIspCustomer,
   pickUp, putDown, putOnBench, recycle, recycleAll, store, takeCardboard, talk, setFront, convert, migrate,
   patchAll: (state) => patchAll(state),
   flick: (state, id) => flick(state, id, derive(state)),
@@ -45,6 +59,13 @@ export const OPS = {
   setClimate: (state, key, value) => setClimate(state, key, value, derive(state)),
   passDoor: (state, inwards) => pass(state, inwards === true),
   giveCard, setAccess,
+  atticVisit: (state) => spendAtticTime(state, enterAttic(state), state.attic.upgrades.includes('ladder') ? 1 : 3),
+  atticSearch: timedAtticAction(searchAttic),
+  atticTrace: timedAtticAction(traceCable),
+  atticClear: timedAtticAction(clearWasps),
+  atticRetrieve: timedAtticAction(retrieveAttic),
+  atticLeave: leaveAttic,
+  atticUpgrade: improveAttic,
   refuel: (state) => refuel(state, derive(state).mods),
   setDoor: (state, open) => { act.setDoor(state, open === true); return { ok: true, text: '' }; },
   setGardenDoor: (state, open) => { state.gardenDoor = open === true; return { ok: true, text: '' }; },

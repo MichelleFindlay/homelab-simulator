@@ -18,7 +18,6 @@ export const KINDS = {
 export const SIGHTS = ['ping', 'steam', 'water', 'notes', 'crumbs', 'spark', 'air'];
 
 const text = `
-light-bulb | power | The ceiling light is on. It chose the colour itself. | The living room is dark. Somebody in it says "oi". | spark
 light-switch | power | The hall light is on, by way of a server, a radio and a wall. | The hall is dark. You can hear somebody looking for the switch. | spark
 light-dimmer | power | The kitchen is at 43%. Negotiations continue. | The kitchen is at 0%, which everybody agrees on. | spark
 light-strip | power | Purple. The bedroom is a nightclub with a laundry basket. | The bedroom is a bedroom again. | spark
@@ -135,17 +134,37 @@ export const ACTS = new Map(text.trim().split('\n').map((line) => {
   return [id, { id, kind: 'power', press: kind.slice(1).trim(), did: rest[0], sight: rest[1], ...(meter ? { worth: { [meter]: Number(n) } } : {}) }];
 }));
 
+/** Jobs: they go off, do it, and finish by themselves.
+    id | the button | the button to stop it | hours | what it is doing | where it is otherwise | said when it is done | worth */
+const jobs = `
+gr-mower | Send it out to mow | Call it home | 3 | Out mowing | In its little house | The lawn is mown, except for the shape of a gnome. | approval 1
+clean-vacuum | Send it round | Send it back | 2 | Hoovering | On its dock | It has done the whole floor, and is back on its dock with a sock. | approval 1
+clean-mop | Send it round | Send it back | 2 | Mopping | On its dock | The floor is clean, and will be until somebody comes in. | approval 1
+kitchen-dishwasher | Start a wash | Stop it | 2 | Washing up | Waiting to be filled | Everything is clean. It will now tell you so every ten minutes. | approval 1
+kitchen-washer | Start a wash | Stop it | 2 | Washing | Waiting for a load | The washing is done. It is singing about it. | approval 1
+kitchen-dryer | Start it drying | Stop it | 2 | Drying | Empty, and fluffy | Everything is dry, and one size smaller. | approval 1
+wat-valves | Water the lawn | Stop watering | 1 | Watering | Down in the lawn | The lawn is watered. So is the bench. | sanity 1
+wat-drip | Water the beds | Stop watering | 4 | Dripping | Not dripping | The beds have had their four hours. The slugs send their regards.
+wat-hose | Spray the borders | Stop spraying | 1 | Spraying | Coiled up | The borders are wet, and so is the path, and so is Dave.
+bath-shower | Run the shower | Stop it | 1 | Running | Off | Somebody is clean. There is no hot water left. | approval 1
+energy-ev | Charge the car | Stop charging | 8 | Charging | Not charging | The car is full. It would like to go somewhere. It has seen the traffic. | sanity 1`;
+export const JOBS = new Map(jobs.trim().split('\n').map((line) => {
+  const [id, verb, stop, hours, doing, idle, done, worth] = line.split('|').map((x) => x.trim());
+  const [meter, n] = (worth ?? '').split(' ');
+  return [id, { id, verb, stop, hours: Number(hours), doing, idle, done, ...(meter ? { worth: { [meter]: Number(n) } } : {}) }];
+}));
+
 /** Things that start shut, off or unlocked when you first convert them. */
 export const STARTS_OFF = new Set(['open', 'shut']);
 
 /** Several things at once. on and off list what each scene asks for. */
 export const SCENES = [
   { id: 'morning', name: 'Good Morning', hint: 'Curtains, coffee, daylight', says: 'The curtains opened, the lights came on and the kettle cleared its throat. One of you was still asleep.',
-    on: ['light-bulb', 'light-switch', 'light-dimmer', 'bed-sunrise', 'heat-floor', 'bath-towel', 'wild-coop', 'pet-fountain'], off: ['win-blinds', 'win-curtains', 'light-strip', 'light-porch', 'bed-blanket', 'gl-security', 'pet-flap', 'sec-alarm'], press: ['kitchen-kettle', 'pet-feeder'] },
+    on: ['light-switch', 'light-dimmer', 'bed-sunrise', 'heat-floor', 'bath-towel', 'wild-coop', 'pet-fountain'], off: ['win-blinds', 'win-curtains', 'light-strip', 'light-porch', 'bed-blanket', 'gl-security', 'pet-flap', 'sec-alarm'], press: ['kitchen-kettle', 'pet-feeder'] },
   { id: 'goodnight', name: 'Goodnight', hint: 'Everything off, everything locked', says: 'The house went dark from the bottom up, and locked itself. The house did not say it back.',
-    on: ['sec-lock', 'win-blinds', 'win-curtains', 'light-porch', 'bed-blanket', 'pet-flap'], off: ['light-bulb', 'light-switch', 'light-dimmer', 'light-strip', 'fun-tv', 'fun-projector', 'fun-multiroom', 'gl-path', 'gl-festoon', 'gl-steps', 'le-speakers', 'le-hottub', 'sec-garage', 'sec-gate', 'kitchen-oven', 'win-skylight', 'win-opener', 'odd-dashboard', 'bed-sunrise', 'wild-coop'] },
+    on: ['sec-lock', 'win-blinds', 'win-curtains', 'light-porch', 'bed-blanket', 'pet-flap'], off: ['light-switch', 'light-dimmer', 'light-strip', 'fun-tv', 'fun-projector', 'fun-multiroom', 'gl-path', 'gl-festoon', 'gl-steps', 'le-speakers', 'le-hottub', 'sec-garage', 'sec-gate', 'kitchen-oven', 'win-skylight', 'win-opener', 'odd-dashboard', 'bed-sunrise', 'wild-coop'] },
   { id: 'film', name: 'Film Night', hint: 'Dark, with a telly in it', says: 'Lights down, curtains across, telly on. Somebody immediately turned a light on to find the remote.',
-    on: ['fun-tv', 'win-curtains', 'light-strip'], off: ['light-bulb', 'light-dimmer', 'fun-multiroom', 'clean-vacuum', 'kitchen-dishwasher', 'bath-extractor'] },
+    on: ['fun-tv', 'win-curtains', 'light-strip'], off: ['light-dimmer', 'fun-multiroom', 'clean-vacuum', 'kitchen-dishwasher', 'bath-extractor'] },
   { id: 'party', name: 'Garden Party', hint: 'Lights, music, bubbles', says: 'The garden lit up, the bubbles started and birdsong played over the birds. Next Door has come round. Next Door was already round.',
     on: ['gl-path', 'gl-festoon', 'gl-steps', 'le-speakers', 'le-hottub', 'le-awning', 'le-pergola', 'aq-pump', 'sec-gate', 'go-sockets'], off: ['wat-valves', 'wat-hose', 'gr-mower', 'gl-security'] },
   { id: 'air', name: 'Open Everything', hint: 'Every door, vent and window that has a motor', says: 'Everything with a motor opened at once. For a moment the house looked like it was about to take off.',

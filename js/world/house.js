@@ -260,7 +260,7 @@ export function buildHouse(models) {
   fence(-3, 0, 9.2, 9.2); fence(12, 15, 9.2, 9.2);
   put('tub', 0.6, 11.8, { k: 0.52 });
   put('bbq', 11.9, 11.35, { k: 1 });
-  put('shed', 13.2, 21.9, { ry: S, k: 0.68 });
+  put('shed', 13.2, 21.9, { ry: S, k: 0.68 }); // it comes with a roof. gardenkit.js puts the panels on it
   put('coop', -1.4, 22.2, { ry: S, k: 0.62 });
   solid(-1.75, 0.4, 14.6, 16.65);
   // Pond
@@ -309,6 +309,49 @@ export function buildHouse(models) {
 
   const base = bake(still);
   group.add(base);
+
+  const prints = new Map();
+  const print = (id, draw) => {
+    const object = new T.Group();
+    object.visible = false;
+    draw(object);
+    group.add(object);
+    prints.set(id, object);
+  };
+  print('familyprints', (o) => {
+    const blue = colour('#43a9d1');
+    const orange = colour('#e49a39');
+    const violet = colour('#a36fd1');
+    // A small robot for Kit, on the desk.
+    box(o, 0.16, 0.025, 0.14, 0.52, UPSTAIRS + 0.75, 1.4, colour('#394b62'));
+    box(o, 0.09, 0.11, 0.07, 0.52, UPSTAIRS + 0.82, 1.4, blue);
+    box(o, 0.12, 0.075, 0.08, 0.52, UPSTAIRS + 0.91, 1.4, orange);
+    for (const x of [0.49, 0.55]) box(o, 0.018, 0.018, 0.012, x, UPSTAIRS + 0.92, 1.442, colour('#fff4ce'));
+    box(o, 0.025, 0.07, 0.025, 0.455, UPSTAIRS + 0.82, 1.4, violet);
+    box(o, 0.025, 0.07, 0.025, 0.585, UPSTAIRS + 0.82, 1.4, violet);
+    // A tiny house for the coffee table, and a spinner beside it.
+    box(o, 0.17, 0.12, 0.14, 2.0, 0.48, 6.9, colour('#e9d7b6'));
+    box(o, 0.19, 0.08, 0.16, 2.0, 0.58, 6.9, colour('#cf6952'), { rz: 0.75 });
+    box(o, 0.045, 0.07, 0.012, 2.0, 0.46, 6.977, blue);
+    for (const [x, c] of [[2.24, orange], [2.36, violet], [2.24, blue]]) cylinder(o, 0.035, 0.012, x, 0.48, 6.76 + (x === 2.36 ? 0.1 : 0), c);
+    // A small cable keeper for Sam's desk, printed in the household colours.
+    for (let i = 0; i < 3; i++) {
+      box(o, 0.045, 0.025, 0.08, 10.6 + i * 0.06, UPSTAIRS + 0.79, 0.58, [blue, orange, violet][i]);
+      box(o, 0.02, 0.045, 0.04, 10.612 + i * 0.06, UPSTAIRS + 0.82, 0.58, colour('#3b4248'));
+    }
+  });
+  print('gardenprints', (o) => {
+    for (const [x, c, leaf] of [[7.9, '#e26f82', '#57945b'], [8.2, '#57a6c8', '#7caf55'], [8.5, '#e3b94f', '#4b8055']]) {
+      cylinder(o, 0.09, 0.12, x, 0.48, 10.8, colour(c), { top: 0.075 });
+      cylinder(o, 0.045, 0.12, x, 0.59, 10.8, colour(leaf), { top: 0.015 });
+    }
+    cylinder(o, 0.012, 0.34, 8.82, 0.58, 10.8, colour('#8d9793'));
+    const vane = new T.Group();
+    vane.position.set(8.82, 0.77, 10.8);
+    o.add(vane);
+    box(vane, 0.22, 0.035, 0.02, 0, 0, 0, colour('#e49a39'));
+    box(vane, 0.07, 0.08, 0.025, 0.12, 0, 0, colour('#43a9d1'));
+  });
 
   // ---- Lamps. There are six, and whichever floor you are on has them ----
   const LAMPS = [
@@ -390,7 +433,15 @@ export function buildHouse(models) {
   };
   /** What is in the way of somebody whose feet are at y. */
   const solids = (y) => { const n = levelOf(y); const list = colliders.filter((c) => (c.level ?? 0) === n); if (!n && ajar < 0.6) list.push(threshold); for (const r of roomDoors) if (r.block.level === n && r.v < 0.6) list.push(r.block); return list; };
-  return { group, colliders, solids, lawn, doors, setLamps, setStorey, setGardenDoor, swingDoors };
+  const setPrints = (owned) => {
+    let changed = false;
+    for (const [id, object] of prints) {
+      const visible = owned.includes(id);
+      if (object.visible !== visible) { object.visible = visible; changed = true; }
+    }
+    return changed;
+  };
+  return { group, colliders, solids, lawn, doors, setLamps, setStorey, setGardenDoor, setPrints, swingDoors };
 }
 /** Under a roof, so it does not rain on you. */
 export const indoors = (x, z) => z < 9.2 || (z < 12.45 && x > HOME_X + 3.4 && x < HOME_X + 8.8);

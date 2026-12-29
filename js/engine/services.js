@@ -3,6 +3,7 @@ import { BALANCE } from '../data/balance.js';
 import { hardware, nameOf, services } from './content.js';
 import { isVolume, usageByDevice } from './storage.js';
 import { isOut } from './cluster.js';
+import { inPool, poolHealthy, standIn } from './pool.js';
 import { inGarden } from './garden.js';
 
 export const hostUsage = (state, uid) => usageByDevice(state).get(uid);
@@ -10,10 +11,12 @@ export const hostUsage = (state, uid) => usageByDevice(state).get(uid);
 /** Hosts with room for a service, least busy first. */
 export function hostsFor(state, def) {
   const usage = usageByDevice(state);
-  return state.hw
+  const eligible = state.hw
     .filter((h) => hardware.get(h.id).cpu && !isOut(state, h) && (!def.gpu || hardware.get(h.id).gpu))
     .map((h) => ({ item: h, cap: hardware.get(h.id), use: usage.get(h.uid) }))
-    .filter((h) => h.use.ram + def.ram <= h.cap.ram)
+    .filter((h) => h.use.ram + def.ram <= h.cap.ram);
+  const nodes = eligible.filter((h) => state.nodes.includes(h.item.uid));
+  return (nodes.length ? nodes : eligible)
     .sort((a, b) => (a.use.cpu + def.cpu) / a.cap.cpu - (b.use.cpu + def.cpu) / b.cap.cpu);
 }
 
@@ -21,12 +24,19 @@ export function hostsFor(state, def) {
 export function volumesFor(state, def) {
   const isBackup = def.id === 'backup';
   const usage = usageByDevice(state);
-  return state.hw
+  const eligible = state.hw
     .filter((h) => isVolume(h) && h.status !== 'failed')
     .map((h) => ({ item: h, cap: hardware.get(h.id), used: usage.get(h.uid).gb }))
-    .filter((v) => v.used + def.gb <= v.cap.gb)
-    .sort((a, b) => (isBackup ? a.used - b.used
-      : Number(b.cap.redundant ?? false) - Number(a.cap.redundant ?? false) || (a.item.wear - b.item.wear) || a.item.uid - b.item.uid));
+    .filter((v) => v.used + def.gb <= v.cap.gb);
+  if (state.pool.disks.length && !isBackup && poolHealthy(state)) {
+    const pooled = eligible.filter((v) => inPool(state, v.item.uid)).sort((a, b) => a.used / a.cap.gb - b.used / b.cap.gb || a.item.uid - b.item.uid);
+    if (pooled.length) return [...pooled, ...eligible.filter((v) => !inPool(state, v.item.uid))];
+  }
+  const nodes = eligible.filter((v) => state.nodes.includes(v.item.uid));
+  if (nodes.length) return nodes.sort((a, b) => (a.used / a.cap.gb) - (b.used / b.cap.gb)
+    || Number(b.cap.redundant ?? false) - Number(a.cap.redundant ?? false) || a.item.wear - b.item.wear || a.item.uid - b.item.uid);
+  return eligible.sort((a, b) => (isBackup ? a.used - b.used
+    : Number(b.cap.redundant ?? false) - Number(a.cap.redundant ?? false) || a.item.wear - b.item.wear || a.item.uid - b.item.uid));
 }
 
 /** Follows dependencies until nothing changes. info: id -> { status, reason }. Mutates and returns it. */
@@ -56,7 +66,8 @@ export function serviceStatus(state, { powerOn, network, impacts, garden, busyBy
   for (const [id, s] of Object.entries(state.services)) {
     const def = services.get(id);
     const host = byUid.get(s.host);
-    const vol = byUid.get(s.vol);
+    let vol = byUid.get(s.vol);
+    if (isOut(state, vol)) vol = standIn(state, s) ?? vol;
     const set = (status, reason) => { info[id] = { status, reason }; };
     if (!powerOn) set('down', 'No power');
     else if (host.status !== 'failed' && isOut(state, host)) set('down', `${nameOf(host)} is unplugged, for the test`);
@@ -70,7 +81,7 @@ export function serviceStatus(state, { powerOn, network, impacts, garden, busyBy
     else if (impacts.down.has(id)) set('down', impacts.down.get(id));
     else if (s.downUntil > state.hour) set('down', 'Still broken');
     else if (def.up && !network.up) set('down', 'No internet');
-    else if (impacts.degradeDisks.has(s.vol)) set('degraded', 'Disk trouble');
+    else if (impacts.degradeDisks.has(vol.uid)) set('degraded', 'Disk trouble');
     else if (impacts.slow.has(id)) set('degraded', impacts.slow.get(id));
     else if (busyByUid.get(s.host) > 1) set('degraded', throttled ? 'Too hot, running slowly' : 'Not enough processor');
     else if (def.up && network.congested) set('degraded', 'Upload is full');

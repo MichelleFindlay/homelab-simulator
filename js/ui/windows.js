@@ -8,20 +8,24 @@ import { smartGroups, smartThings, whySilent } from '../engine/smart.js';
 import { PROTOCOLS, answers, protocolOf } from '../engine/hub.js';
 import { whyNotTalk } from '../engine/people.js';
 import { cableWanted, whyNotRummage } from '../engine/drawer.js';
-import { PLACES } from '../data/smart.js';
+import { PLACES, SMART } from '../data/smart.js';
 import { BALANCE } from '../data/balance.js';
 import { ROUTES } from '../data/links.js';
 import { activities, hardware, nameOf, services } from '../engine/content.js';
 import { STATIONS } from '../data/radio.js';
 import { whereIsCat, whyNotShoo } from '../engine/cat.js';
 import { MAX_NAME } from '../engine/names.js';
+import { actOf, upTo } from '../engine/scenes.js';
+import { MODES, whyNotMode } from '../engine/climate.js';
 import { whyNotThump } from '../engine/desperate.js';
 import { fiddlerWindow } from './fiddler.js';
 import { holidaySection, pileLine, pileList } from './later.js';
 import * as act from '../engine/actions.js';
 import { bagSpace, carried, jobFee, parcelDef, parcelName, spacesUsed, whyNotRecycleAll } from '../engine/parcels.js';
 import { tripChance } from '../engine/power.js';
-import { dateText, durationText } from '../engine/calendar.js';
+import { clockText, dateText, durationText } from '../engine/calendar.js';
+import { ATTIC_UPGRADES } from '../data/attic.js';
+import { atticCapacity, atticConditions, whyNotAtticUpgrade, whyNotClearWasps, whyNotRetrieveAttic, whyNotSearchAttic, whyNotTraceCable } from '../engine/attic.js';
 
 const pence = (n) => (n < 1 ? `${(n * 100).toFixed(1)}p` : `£${n.toFixed(2)}`);
 const good = (text) => status({ glyph: '●', level: 'ok' }, text);
@@ -92,6 +96,7 @@ function router(state, d) {
     facts(link.isp, `${link.up} Mbps up`, `${link.down} Mbps down`, n.latency !== null && `${Math.round(n.latency)} ms right now`, link.monthly ? `${money(link.monthly)} a month` : 'Included with the house'),
     bar('Upload', n.demand, n.capacity, `${trimNumber(n.demand)} of ${n.capacity} Mbps`),
     h('h3', { 'data-key': 'h2' }, 'How it gets here'),
+    rows([['Wi-Fi signal', n.wifiName]]),
     h('ul', { class: 'plain', 'data-key': 'routes' }, link.routes.map((r) => {
       const until = state.routesOut[r] ?? 0;
       return h('li', { 'data-key': r }, n.cut.has(r) ? bad(`Cut: ${ROUTES[r]}${until > state.hour ? `, back in ${durationText(until - state.hour)}` : ''}`) : good(`Intact: ${ROUTES[r]}`));
@@ -185,7 +190,7 @@ function thing(state, d, ui) {
   const group = smartGroups.get(def.group);
   const have = group.items.filter((x) => state.smart[x.id] !== undefined).length;
   return { title: def.name, nodes: [
-    h('p', { 'data-key': 'say' }, on === undefined ? 'It has a switch, or it does not need one. It has worked perfectly for years. You have had an idea.' : !answers(state, d, def.id) ? bad(whySilent(state, d, def.id)) : on ? good(def.says) : status({ glyph: '○', level: 'off' }, 'Off. It is waiting to be asked by a computer')),
+    h('p', { 'data-key': 'say' }, on === undefined ? 'It has a switch, or it does not need one. It has worked perfectly for years. You have had an idea.' : !answers(state, d, def.id) ? bad(whySilent(state, d, def.id)) : on || actOf(def.id).press ? good(upTo(state, def)) : status({ glyph: '○', level: 'off' }, `${upTo(state, def)} It is waiting to be asked by a computer`)),
     h('div', { class: 'row', 'data-key': 'do' }, smartControl(state, d, def, false)),
     rows([['Where', PLACES[def.place].replace('the ', '')], ['Speaks', PROTOCOLS[protocolOf(def.id)].name], ['Smart things in the house', `${d.smart.total} of ${d.smart.of}`], [`${group.name}, converted`, `${have} of ${group.items.length}`]]),
     h('p', { class: 'dim', 'data-key': 'foot' }, 'Finishing the set is worth: ', effectFacts(group.bonus).join(', '), '.'),
@@ -251,9 +256,51 @@ const pile = (state) => ({ title: 'The Pile', nodes: [h('p', { 'data-key': 'say'
 const kitdesk = (state, d) => ({ title: 'Kit\'s Desk', nodes: [
   h('p', { 'data-key': 'say' }, 'Three energy drinks, a sock, and a screen showing your graphs. You did not give anybody your graphs.'),
   rows([['Ping', d.network.up && d.network.latency !== null ? `${Math.round(d.network.latency)} ms. Kit has opinions` : 'None. Kit has more opinions'], ['Block game', state.services.game ? 'Open' : 'Not installed. You have been told'], ['Password', 'The same as yours. You should change yours'], ['Homework', 'Rendering']])] });
-const lofthatch = (state) => ({ title: 'The Loft Hatch', nodes: [
-  h('p', { 'data-key': 'say' }, state.fiddler.desk >= 5 ? 'You have been up there. It is still running. You wave at the hatch now.' : 'You are fairly sure there is nothing up there. Something up there is warm.'),
-  rows([['Insulation', 'Yes, and somebody else\'s'], ['Christmas decorations', '4 boxes'], ['Network cables you ran and forgot', '1, live'], ['DESKTOP-7F3K', state.fiddler.desk >= 5 ? 'Found' : 'Never heard of it']])] });
+const attic = (state, d) => {
+  const { active, actionsLeft, cableStage, clues, stash, upgrades } = state.attic;
+  const conditions = atticConditions(state);
+  const whySearch = whyNotSearchAttic(state);
+  const whyTrace = whyNotTraceCable(state);
+  const rowsUpgrades = ATTIC_UPGRADES.map((item) => {
+    const fitted = upgrades.includes(item.id);
+    const why = fitted ? 'Already fitted' : whyNotAtticUpgrade(state, item.id);
+    return h('li', { class: 'card', 'data-key': item.id },
+      h('div', { class: 'row between' }, h('h3', {}, item.name), fitted ? good('Fitted') : button(`Fit, ${money(item.cost)}`, 'atticUpgrade', { arg: item.id, why, kind: why ? '' : 'primary' })),
+      h('p', { class: 'dim' }, item.desc));
+  });
+  return { title: state.stage >= 3 ? 'The Attic' : 'The Loft Hatch', nodes: [
+    h('p', { 'data-key': 'say' }, state.stage < 3
+      ? 'There is a hatch in the landing ceiling. It opens when the lab reaches Stage 3.'
+      : 'Free space above the landing, a better radio signal and a temperature that has never been sensible. The cable in the rafters is not the one you ran.'),
+    state.stage >= 3 ? h('p', { class: 'dim', 'data-key': 'cost' }, 'Each search, cable trace or trip downstairs takes an hour and one action. Gear left up here wears faster in heat, damp and pests.') : null,
+    state.stage < 3 ? null : rows([
+      ['Visit', active ? `${actionsLeft} of 3 actions left` : 'Not in the attic'],
+      ['Seasonal temperature', `${conditions.temp}°C${upgrades.includes('sensors') ? ' (sensors fitted)' : ''}`],
+      ['Heat risk', `${(conditions.heat * 100).toFixed(1)}% wear per day`],
+      ['Damp risk', `${(conditions.damp * 100).toFixed(1)}% wear per day`],
+      ['Pest risk', `${(conditions.pests * 100).toFixed(1)}% wear per day`],
+      ['Wi-Fi signal', d.network.wifiName],
+      ['Stash', `${stash.length} of ${atticCapacity(state)} spaces used`],
+      ['Cable clues', String(clues)],
+    ]),
+    state.stage < 3 ? null : active
+      ? h('div', { class: 'row', 'data-key': 'actions' },
+        button('Search the eaves', 'atticSearch', { why: whySearch, kind: whySearch ? '' : 'primary' }),
+        button('Trace the mystery cable', 'atticTrace', { why: whyTrace }),
+        state.attic.wasps ? button('Clear the wasp nest', 'atticClear', { why: whyNotClearWasps(state) }) : null,
+        button('Climb back down', 'atticLeave'))
+      : h('div', { class: 'row', 'data-key': 'visit' },
+        button(upgrades.includes('ladder') ? 'Climb up, 1 hour and Sanity −2' : 'Climb up, 3 hours and Sanity −4', 'atticVisit', { kind: 'primary' })),
+    stash.length ? h('ul', { class: 'cards', 'data-key': 'stash' }, stash.map((item) => h('li', { class: 'card', 'data-key': item.uid },
+      h('h3', {}, hardware.get(item.id).name), h('p', { class: 'dim' }, `Stored up here. Wear: ${Math.round(item.wear * 100)}%.`),
+      button('Bring downstairs', 'atticRetrieve', { arg: item.uid, why: whyNotRetrieveAttic(state, item.uid) })))) : null,
+    state.stage >= 3 ? [
+      h('h3', { 'data-key': 'quest' }, `Mystery cable: ${Math.min(cableStage, 4)} of 4 sections traced`),
+      h('h3', { 'data-key': 'upgrades' }, 'Attic improvements, fitted between visits'),
+      h('ul', { class: 'cards', 'data-key': 'upgrade-list' }, rowsUpgrades),
+    ] : null,
+  ] };
+};
 const sparebed = (state) => ({ title: 'The Spare Room', nodes: [
   h('p', { 'data-key': 'say' }, 'For guests. There have been no guests since the garage started humming.'),
   rows([['Under the bed', 'The box for every router you have owned'], ['On the bed', 'Coats'], ['Would make', 'A lovely second site'], ['Household view of that', 'No']])] });
@@ -263,8 +310,59 @@ const boxdesk = (state, d) => ({ title: 'Sam\'s Desk', nodes: [
 const airing = (state, d) => ({ title: 'The Airing Cupboard', nodes: [
   h('p', { 'data-key': 'say' }, 'Warm, dry, dark, and near the middle of the house. You have measured it. Twice. The towels know.'),
   rows([['Temperature', '27°C'], ['Would fit', 'One small switch, and nobody would ever find it'], ['Temperature in the garage', `${Math.round(d.temp)}°C`], ['Towels', 'Folded, and against the idea']])] });
+function phone(state, d) {
+  const rooms = Object.entries(PLACES).map(([id, name]) => [id, name, SMART.filter((item) => item.place === id && state.smart[item.id] !== undefined)]).filter(([, , items]) => items.length);
+  const count = rooms.reduce((total, [, , items]) => total + items.length, 0);
+  const roomCards = rooms.map(([id, name, items]) => {
+    const devices = items.map((item) => h('li', { class: 'phone-device', 'data-key': item.id },
+      h('div', {}, h('b', {}, item.name), h('span', { class: 'dim' }, !answers(state, d, item.id) ? 'Unavailable' : upTo(state, item))),
+      smartControl(state, d, item, true)));
+    return h('section', { class: 'phone-room', 'data-key': `phone-${id}` },
+      h('h3', {}, name.replace(/^the /, '')), h('ul', { class: 'phone-devices' }, devices));
+  });
+  return { title: 'Home Assistant on your phone', nodes: [
+    h('div', { class: 'phone-frame' },
+      h('div', { class: 'phone-screen' },
+      h('div', { class: 'phone-statusbar' }, h('span', {}, clockText(state.hour)), h('span', {}, d.network.up ? '● Connected' : '○ Offline')),
+      h('div', { class: 'phone-app-head' }, h('span', { class: 'phone-app-icon', 'aria-hidden': 'true' }, 'HA'), h('div', {}, h('b', {}, 'Home Assistant'), h('span', { class: 'dim' }, `${count} connected ${count === 1 ? 'device' : 'devices'}`))),
+      !d.smart.works ? h('p', { class: 'phone-warning', role: 'status' }, 'Home Assistant is unavailable. Controls will work when it is back.') : null,
+      count ? roomCards : h('p', { class: 'empty' }, state.stage < 2 ? 'The Home Assistant app is available from Stage 2.' : 'No devices are connected yet. Add them in the Home Assistant app.'),
+      state.stage >= 2 ? button('Open Home Assistant app', 'phoneHomeAssistant', { small: true, attrs: { 'aria-label': 'Open the Home Assistant app' } }) : null,
+      h('div', { class: 'phone-homebar', 'aria-hidden': 'true' }))),
+  ] };
+}
 
-const WINDOWS = { radio, pile, kitdesk, lofthatch, sparebed, boxdesk, airing, fiddler: fiddlerWindow, meter, router, device, bench, storage, recycling, cardboard, notebook, kettle, frontdoor, thing, person, drawer, cat, freezer, bicycle, mower, bin, photo };
+// ---- The controller on the wall ----
+function climate(state, d) {
+  const air = d.climate;
+  const { target } = state.climate;
+  const { lowest, highest } = BALANCE.climate;
+  const cooling = air.units > 0;
+  const deg = (n) => `${n.toFixed(1)}°`;
+  const set = state.climate.mode;
+  return { title: 'The Air in Here', nodes: [
+    h('div', { class: 'air-face', 'data-key': 'face' }, h('b', { class: 'num' }, deg(air.temp)), h('span', {}, `${Math.round(air.humidity)}% damp`), h('span', {}, air.word)),
+    h('p', { 'data-key': 'state' }, !(d.power.on && d.power.grid) ? bad('The mains is off, so the air is doing as it likes')
+      : !cooling && !air.canRecover ? warn('Nothing is connected to this yet. It is a thermometer with ambitions')
+        : air.mode === 'off' ? warn('Switched off')
+          : air.flatOut ? warn(`Flat out, and still not at ${target}°. It needs less heat or more cooling`)
+            : air.moved ? good(`Sending ${trimNumber(air.moved)} W of heat into the house`)
+              : air.removed > 0.05 ? good('Cooling, and sending the heat outside') : good('Cool enough already. It is resting')),
+    h('h3', { 'data-key': 'h1' }, 'Aim for'),
+    h('div', { class: 'row', 'data-key': 'target' }, button('−', 'airTarget', { arg: target - 1, why: target <= lowest ? `It will not go below ${lowest}°` : null, attrs: { 'aria-label': 'One degree cooler' } }), h('b', { class: 'num air-target' }, `${target}°`),
+      button('+', 'airTarget', { arg: target + 1, why: target >= highest ? `It will not go above ${highest}°` : null, attrs: { 'aria-label': 'One degree warmer' } }), cooling ? null : h('span', { class: 'dim' }, 'It needs Proper Air Conditioning, from Upgrades, before this does anything')),
+    h('h3', { 'data-key': 'h2' }, 'Where the heat goes'),
+    Object.entries(MODES).map(([id, { name, hint }]) => {
+      const why = whyNotMode(id, d.mods);
+      return h('div', { class: 'row', 'data-key': `mode-${id}` }, button(name, 'airMode', { arg: id, why, kind: set === id ? 'primary' : '', attrs: { 'aria-pressed': String(set === id) } }), why ? reason(why) : h('span', { class: 'dim' }, hint));
+    }),
+    h('h3', { 'data-key': 'h3' }, 'What it is up against'),
+    rows([['Outside', deg(air.out)], ['In here, without it', deg(air.raw)], ['Taken away', `${deg(air.removed)} of ${trimNumber(air.most)}° at most`], ['Electricity', `${trimNumber(air.watts)} W`], ...(air.saving > 0 ? [['Saved on heating', `${money(air.saving)} a month`]] : [])]),
+    air.wear > 1 ? h('p', { 'data-key': 'damp' }, warn('It is damp enough in here to wear the machines out faster')) : null,
+  ] };
+}
+
+const WINDOWS = { climate, radio, pile, kitdesk, attic, lofthatch: attic, sparebed, boxdesk, airing, phone, fiddler: fiddlerWindow, meter, router, device, bench, storage, recycling, cardboard, notebook, kettle, frontdoor, thing, person, drawer, cat, freezer, bicycle, mower, bin, photo };
 
 export function windowNodes(kind, state, d, ui) {
   const { title, nodes } = WINDOWS[kind](state, d, ui);

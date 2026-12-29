@@ -1,6 +1,5 @@
-// What people really do: ask strangers, hit it, go down a hole, or let the assistant have a go.
+// What people really do: ask strangers, hit it, or let the assistant have a go.
 import { ASSISTANT, FORUM, THUMP } from '../data/words.js';
-import { HOLE } from '../data/hole.js';
 import { incidents, nameOf, services } from './content.js';
 import { clamp, log } from './state.js';
 import { chance, hashSeed, pick, random } from './rng.js';
@@ -64,42 +63,6 @@ export function thump(state, uid) {
   else if (!trouble) state.sanity = clamp(state.sanity + 1);
   const text = `${nameOf(item)}: ${pick(state, worse ? THUMP.worse : THUMP.nothing)}${worse ? ' Wear +15%.' : trouble ? '' : ' You do feel better. Sanity +1.'}`;
   if (worse) log(state, 'warn', text);
-  return yes(text);
-}
-
-// ---- The Rabbit Hole ----
-const HOLE_REST = 6 * 24;
-export const holePot = (state) => (state.hole.depth ? HOLE.slice(0, state.hole.depth).reduce((n, s) => n + s.rep, 0) * state.stage : 0);
-export function whyNotDig(state) {
-  if (!state.hole.depth && state.hour < state.hole.next) return `The bulb is fine for another ${Math.ceil((state.hole.next - state.hour) / 24)} days`;
-  if (state.hole.depth >= HOLE.length) return 'There is nothing below this. You have met the people who live here';
-  return state.sanity <= HOLE[state.hole.depth].sanity + 3 ? 'You do not have the Sanity to go deeper' : null;
-}
-export function dig(state) {
-  const why = whyNotDig(state);
-  if (why) return no(why);
-  const step = HOLE[state.hole.depth];
-  state.sanity = clamp(state.sanity - step.sanity);
-  if (step.risk && chance(state, step.risk)) {
-    const lost = holePot(state);
-    state.hole = { depth: 0, next: state.hour + HOLE_REST };
-    state.chaos = clamp(state.chaos + 4);
-    const text = `${step.name}: it all came down. It is dark, the light does not work, and the database is on the floor. Lost ${lost} Reputation you had not brought back yet. Chaos +4.`;
-    log(state, 'warn', text, true);
-    return yes(text);
-  }
-  state.hole.depth++;
-  state.stats.deepest = Math.max(state.stats.deepest, state.hole.depth);
-  return yes(`${step.name}. ${step.say} Sanity −${step.sanity}.`);
-}
-export function climbOut(state) {
-  if (!state.hole.depth) return no('You are already at the surface');
-  const won = holePot(state);
-  const { name } = HOLE[state.hole.depth - 1];
-  state.rep += won;
-  state.hole = { depth: 0, next: state.hour + HOLE_REST };
-  const text = `You came back up, blinking, from "${name}". Reputation +${won}. The bulb still flickers.`;
-  log(state, 'good', text, true);
   return yes(text);
 }
 

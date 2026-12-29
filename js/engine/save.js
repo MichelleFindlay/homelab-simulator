@@ -9,6 +9,7 @@ import { WINDOWS } from './changes.js';
 import { FRONTS } from './security.js';
 import { AUTOMATIONS } from '../data/automation.js';
 import { ACHIEVEMENTS } from '../data/achievements.js';
+import { JOBS } from '../data/acts.js';
 import { smartThings } from './smart.js';
 import { friendOf } from './friends.js';
 import { cleanName, slugOf } from './names.js';
@@ -16,12 +17,12 @@ import { LEVELS } from './alerts.js';
 import { makerOf } from './cloud.js';
 import { feudOf } from './feuds.js';
 import { STORIES } from './receipts.js';
-import { HOLE } from '../data/hole.js';
 import { FOBS, DESKTOP, TEMPTATIONS, TOOLS } from '../data/fiddler.js';
 import { PLACES_TO_BE } from '../data/cat.js';
-import { packsFrom } from './packs.js';
 import { TONES } from '../data/narrator.js';
 import { STREET } from './finales.js';
+import { ISP_MAX_HOMES } from '../data/isp.js';
+import { ATTIC_ACTIONS_PER_VISIT, ATTIC_CABLE_STEPS, ATTIC_UPGRADES } from '../data/attic.js';
 import { GAME_ID, SAVE_VERSION, newGame } from './state.js';
 
 export const exportSave = (state) => JSON.stringify(state);
@@ -45,7 +46,6 @@ export function importSave(text) {
   if (raw.version !== SAVE_VERSION) throw new Error(`That save is version ${raw.version}. This game reads version ${SAVE_VERSION}.`);
 
   const s = newGame(raw.seed, { character: raw.character, player: typeof raw.player === 'string' ? raw.player : '', run: typeof raw.run === 'string' ? raw.run.slice(0, 60) : '', mode: raw.mode });
-  s.packs = packsFrom(raw.packs);
   const meter = (key) => Math.min(100, Math.max(0, num(raw[key], s[key])));
   for (const key of ['rng', 'hour', 'money', 'rep', 'nextUid', 'nextIncidentAt', 'powerOutUntil', 'nextJobAt']) s[key] = num(raw[key], s[key]);
   for (const key of ['sanity', 'approval', 'chaos']) s[key] = meter(key);
@@ -73,7 +73,7 @@ export function importSave(text) {
     if (!s.services[id].busyWhy) s.services[id].busyUntil = Math.min(s.services[id].busyUntil, s.hour);
   }
   s.upgrades = [...new Set(list(raw.upgrades).filter((id) => upgrades.has(id)))];
-  s.links = list(raw.links).filter((id) => links.has(id)).slice(0, 1);
+  s.links = [...new Set(list(raw.links).filter((id) => links.has(id)))].slice(0, 2);
   if (!s.links.length) s.links = ['copper'];
   s.flags = numberMap(raw.flags);
   s.routesOut = numberMap(raw.routesOut);
@@ -116,6 +116,7 @@ export function importSave(text) {
   s.meterRead = numbersLike(raw.meterRead, s.meterRead);
   s.generator = { ...numbersLike(raw.generator, { fuel: 0, ranAt: 0 }), on: raw.generator?.on === true, auto: raw.generator?.auto === true };
   s.nodes = [...new Set(list(raw.nodes))].filter(isHost);
+  s.pool = { disks: [...new Set(list(raw.pool?.disks))].filter(isDisk), gather: raw.pool?.gather === true };
   s.drills = { power: numOrNull(raw.drills?.power), node: numOrNull(raw.drills?.node) };
   const { drill } = raw;
   s.drill = isObject(drill) && (drill.kind === 'power' || (drill.kind === 'node' && isHost(drill.uid))) ? { kind: drill.kind, uid: drill.kind === 'node' ? drill.uid : null, from: num(drill.from, s.hour), until: num(drill.until, s.hour), down: list(drill.down).filter((id) => services.has(id)) } : null;
@@ -129,6 +130,9 @@ export function importSave(text) {
   const flags = (v, known) => Object.fromEntries(Object.entries(isObject(v) ? v : {}).filter(([id]) => known.has(id)).map(([id, on]) => [id, on === true]));
   s.auto = flags(raw.auto, new Set(AUTOMATIONS.map((a) => a.id)));
   s.smart = flags(raw.smart, smartThings);
+  s.chores = Object.fromEntries(Object.entries(numberMap(raw.chores)).filter(([id]) => JOBS.has(id) && s.smart[id] === true));
+  // Older saves left these running for ever.
+  for (const id of JOBS.keys()) if (s.smart[id] && !(id in s.chores)) s.smart[id] = false;
   s.friends = Object.fromEntries(Object.entries(isObject(raw.friends) ? raw.friends : {}).filter(([id, f]) => friendOf(id) && isObject(f)).map(([id, f]) => [id, { on: f.on === true, callAt: num(f.callAt, s.hour + 240), calls: Math.max(0, Math.floor(num(f.calls, 0))) }]));
   s.calls = list(raw.calls).filter((c) => isObject(c) && friendOf(c.friend) && Number.isInteger(c.uid)).slice(0, 4).map((c) => ({ uid: c.uid, friend: c.friend, n: Math.max(0, Math.floor(num(c.n, 0))), until: num(c.until, s.hour + 48) }));
   s.medals = Object.fromEntries(Object.entries(numberMap(raw.medals)).filter(([id]) => ACHIEVEMENTS.some((a) => a.id === id)));
@@ -137,7 +141,7 @@ export function importSave(text) {
   s.gardenDoor = raw.gardenDoor === true;
   for (const id of Object.keys(s.doors)) if (typeof raw.doors?.[id] === 'boolean') s.doors[id] = raw.doors[id];
   later(s, raw, seenUids);
-  s.nextUid = Math.max(s.nextUid, 1 + Math.max(0, ...s.hw.map((h) => h.uid), ...s.parcels.map((p) => p.uid), ...s.active.map((i) => i.uid), ...list(raw.calls).map((c) => num(c?.uid, 0)), ...[...s.pile, ...s.auction.lots, ...s.auction.won, ...s.temps, ...s.receipts].map((x) => x.uid)));
+  s.nextUid = Math.max(s.nextUid, 1 + Math.max(0, ...s.hw.map((h) => h.uid), ...s.parcels.map((p) => p.uid), ...s.active.map((i) => i.uid), ...list(raw.calls).map((c) => num(c?.uid, 0)), ...[...s.pile, ...s.auction.lots, ...s.auction.won, ...s.temps, ...s.receipts, ...s.attic.stash].map((x) => x.uid)));
 
   const day = (v) => numbersLike(v, { up: 0, total: 0 });
   s.uptimeDays = list(raw.uptimeDays).slice(-29).map(day);
@@ -170,7 +174,6 @@ function later(s, raw, seenUids) {
   s.temps = list(raw.temps).filter((t) => isObject(t) && incidents.has(t.id) && Number.isInteger(t.uid)).slice(-40).map((t) => ({ uid: t.uid, id: t.id, at: num(t.at, s.hour), ...(typeof t.on === 'string' ? { on: t.on.slice(0, 60) } : {}) }));
   s.receipts = list(raw.receipts).filter((r) => isObject(r) && hardware.has(r.id) && Number.isInteger(r.uid)).slice(-12)
     .map((r) => ({ uid: r.uid, id: r.id, price: Math.max(0, num(r.price, 0)), at: num(r.at, s.hour), story: Object.hasOwn(STORIES, r.story) ? r.story : null, ...(Object.hasOwn(STORIES, r.story) ? { told: num(r.told, s.hour) } : {}) }));
-  s.hole = { depth: whole(raw.hole?.depth, HOLE.length), next: num(raw.hole?.next, 0) };
   const { access, climate } = raw;
   const usual = newAccess();
   s.access = {
@@ -189,6 +192,27 @@ function later(s, raw, seenUids) {
     nextTempt: num(f?.nextTempt, 0), awkward: list(f?.awkward).filter(known).slice(0, 6).map((x) => ({ id: x.id, at: num(x.at, s.hour + 24) })),
   };
   s.street = { open: raw.street?.open === true, homes: whole(raw.street?.homes, STREET) };
+  s.isp = {
+    customers: whole(raw.isp?.customers, ISP_MAX_HOMES),
+    request: raw.isp?.request === true,
+    nextRequestAt: Math.max(0, num(raw.isp?.nextRequestAt, 0)),
+  };
   s.declined = Object.fromEntries(Object.entries(numberMap(raw.declined)).filter(([id]) => Object.hasOwn(CHOICES, id)));
   s.heir = whole(raw.heir, 999);
+  const attic = raw.attic;
+  s.attic = {
+    active: attic?.active === true && s.stage >= 3 && whole(attic.actionsLeft, ATTIC_ACTIONS_PER_VISIT) > 0,
+    actionsLeft: whole(attic?.actionsLeft, ATTIC_ACTIONS_PER_VISIT),
+    visits: whole(attic?.visits),
+    cableStage: whole(attic?.cableStage, ATTIC_CABLE_STEPS.length),
+    clues: whole(attic?.clues),
+    junk: whole(attic?.junk),
+    wasps: attic?.wasps === true,
+    radioSignal: whole(attic?.radioSignal, 2),
+    upgrades: [...new Set(list(attic?.upgrades).filter((id) => ATTIC_UPGRADES.some((item) => item.id === id)))],
+    stash: list(attic?.stash).filter((item) => isObject(item) && hardware.has(item.id) && Number.isInteger(item.uid)
+      && !seenUids.has(item.uid) && seenUids.add(item.uid)).slice(0, 5)
+      .map((item) => ({ uid: item.uid, id: item.id, wear: range(item.wear, 0, 1.5, 0.35), at: num(item.at, s.hour) })),
+  };
+  if (!s.attic.active) s.attic.actionsLeft = 0;
 }

@@ -70,6 +70,7 @@ export function titleDialog({ run, aside, message, saves, tune }) {
       live ? choice('Continue', runLine(run), 'resume', 'primary') : null,
       choice('New game', live ? 'Your current run is put aside, not lost' : 'Choose who you are', 'newGame', live ? '' : 'primary'),
       aside ? choice(live ? 'Swap to the run you put aside' : 'Bring back the run you put aside', runLine(aside), 'swapRun') : null,
+      choice('Play together', 'Invite friends, join a lab, or find a group', 'together'),
       choice('Leaderboard', null, 'board')),
     h('div', { class: 'row' }, button('Graphics', 'graphics', { small: true }), button('Settings', 'settings', { small: true }), button('Load a save file', 'importAsk', { small: true }), button('Credits', 'credits', { small: true }), button(tune ? '♪ Music on' : '♪ Music off', 'music', { small: true, attrs: { 'aria-pressed': String(tune) } })),
     keeper(saves),

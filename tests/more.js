@@ -1,3 +1,4 @@
+import { gatherPool, joinPool, leavePool, poolAll, poolStatus, runPool } from '../js/engine/pool.js';
 // More simulation tests: resilience, the household rules, the smart home, the command line, saves on Patch, and playing together.
 import { newGame, addHardware } from '../js/engine/state.js';
 import { tick } from '../js/engine/sim.js';
@@ -7,7 +8,8 @@ import { exportSave, importSave } from '../js/engine/save.js';
 import { startIncident } from '../js/engine/incidents.js';
 import { hardware, incidents, services } from '../js/engine/content.js';
 import { convert, smartThings, whyNotConvert, whySilent } from '../js/engine/smart.js';
-import { flick } from '../js/engine/scenes.js';
+import { flick, runChores, startsOn, upTo } from '../js/engine/scenes.js';
+import { ACTS, JOBS } from '../js/data/acts.js';
 import { PROTOCOLS, protocolOf, radios } from '../js/engine/hub.js';
 import { SPEAKS } from '../js/data/smart.js';
 import { CLUES, BY_HAND } from '../js/data/terminal.js';
@@ -23,7 +25,8 @@ import { patchAll } from '../js/engine/security.js';
 import { talk } from '../js/engine/people.js';
 import { startGenerator, generatorRunning } from '../js/engine/generator.js';
 import { emptyPlan, layoutOf, migrate } from '../js/engine/migrate.js';
-import { join, clusterStatus } from '../js/engine/cluster.js';
+import { join, clusterStatus, joinAll, leave } from '../js/engine/cluster.js';
+import { portStatus } from '../js/engine/network.js';
 import { weatherAt } from '../js/engine/weather.js';
 import { createSaves, tagOf } from '../js/saves.js';
 import { mergeBoards } from '../js/board.js';
@@ -82,7 +85,7 @@ function fakeRoom() {
 }
 function player(rooms, id, state) {
   const game = { state, paused: true, speed: 1, hasRun: true, settings: {}, changed() {} };
-  const patch = { has: () => true, rooms: { create: async () => rooms.seat(id), join: async () => rooms.seat(id) } };
+  const patch = { has: () => true, rooms: { create: async () => rooms.seat(id), join: async () => rooms.seat(id), quickMatch: async () => rooms.seat(id) } };
   const together = createTogether({ patch: () => patch, game, tell() {}, changed() {}, arrived() {} });
   return { game, together };
 }
@@ -100,6 +103,130 @@ export const MORE = {
     assert(clusterStatus(s).ok, 'should survive losing one');
     b.status = 'failed';
     assert(!clusterStatus(s).ok, 'should not survive losing two');
+  },
+  'cluster: spreads compute and storage across member nodes': () => {
+    const s = lab(5, ['switch24', 'node1u', 'node1u', 'node1u']);
+    const nodes = s.hw.filter((x) => x.id === 'node1u');
+    for (const node of nodes) must(join(s, node.uid));
+    must(act.deploy(s, 'notes'));
+    must(act.deploy(s, 'dns'));
+    for (const [id, def] of services) if (def.gb <= 100) act.deploy(s, id);
+    assert(new Set(Object.values(s.services).map((service) => service.host)).size > 1, 'new workloads use multiple cluster nodes');
+    assert(new Set(Object.values(s.services).map((service) => service.vol)).size > 1, 'new data uses multiple cluster disks');
+    for (const service of Object.values(s.services)) {
+      service.host = nodes[0].uid;
+      service.vol = nodes[0].uid;
+      service.busyUntil = s.hour;
+    }
+    assert(clusterStatus(s).evening, 'it should see that one computer has everything');
+    s.nextIncidentAt = Infinity;
+    tick(s);
+    assert(new Set(Object.values(s.services).map((service) => service.host)).size > 1, 'compute was shared out');
+    assert(Object.values(s.services).every((service) => service.busyWhy !== 'move'), 'nothing stopped for it');
+    assert(nodes.every((n) => s.pool.disks.includes(n.uid)), 'the disks came with the computers');
+    for (let i = 0; i < 5; i++) tick(s);
+    for (let i = 0; i < 20; i++) tick(s);
+    assert(new Set(Object.values(s.services).flatMap((x) => [x.vol, x.copy])).size >= 3, 'storage was shared out');
+    assert(Object.entries(s.services).every(([id, x]) => id === 'backup' || (x.copy && x.copy !== x.vol)), 'everything is kept twice');
+    assert(!clusterStatus(s).evening, 'and then it settles');
+    equal(clusterStatus(s).storage.cap, nodes.length * hardware.get('node1u').gb);
+  },
+  'ports: being short of them never stops you buying or fitting a switch': () => {
+    const s = lab(5, ['switch24', ...Array(16).fill('node1u')]);
+    must(joinAll(s));
+    s.money = 1e5;
+    const { used, total } = portStatus(s);
+    assert(used > total, `${used} of ${total} should be too many`);
+    for (const def of hardware.values()) {
+      const why = act.whyNotOrder(s, def.id) ?? '';
+      assert(/network port/.test(why) === Boolean(def.ports) || /Not available|enough|No room/.test(why), `${def.name}: ${why}`);
+    }
+    must(act.order(s, 'switch16'));
+  },
+  'cluster: idle computers that join take their share at once, and leave with their disks': () => {
+    const s = lab(5, ['switch24', ...Array(10).fill('node1u')]);
+    const nodes = s.hw.filter((x) => x.id === 'node1u');
+    for (const node of nodes.slice(0, 3)) must(join(s, node.uid));
+    for (const id of [...services.keys()]) act.deploy(s, id);
+    const list = Object.values(s.services);
+    list.forEach((x, i) => { x.busyUntil = 0; x.busyWhy = null; x.host = nodes[i % 3].uid; });
+    s.nextIncidentAt = Infinity;
+    const worst = () => Math.max(...clusterStatus(s).nodes.map((n) => n.cpu / n.def.cpu));
+    const before = worst();
+    equal(clusterStatus(s).able.length, 7);
+    must(joinAll(s));
+    equal(s.nodes.length, 10);
+    const [home, count] = [list[0], list.length];
+    for (let i = 0; i < 12; i++) tick(s);
+    assert(count > 9, 'enough services to mean something');
+    assert(worst() < before * 0.7, `busiest went from ${before} to ${worst()}`);
+    assert(clusterStatus(s).nodes.every((n) => n.ram <= n.def.ram), 'memory still fits');
+    must(leave(s, home.host));
+    assert(!s.nodes.includes(home.host) && !s.pool.disks.includes(home.host));
+  },
+  'pool: keeps everything twice, evens out, and does not notice a dead disk': () => {
+    const s = lab(5, ['switch24', 'r1u', 'node1u', 'node1u', 'node1u', 'node1u']);
+    const disks = s.hw.filter((x) => x.id === 'node1u');
+    for (const id of ['notes', 'dns', 'wiki', 'backup'].filter((x) => services.has(x))) act.deploy(s, id);
+    const mine = Object.keys(s.services).filter((id) => id !== 'backup');
+    assert(mine.length > 1);
+    for (const x of Object.values(s.services)) { x.busyUntil = 0; x.busyWhy = null; x.vol = disks[3].uid; x.copy = null; x.host = s.hw.find((h) => h.id === 'r1u').uid; }
+    s.nextIncidentAt = Infinity;
+    must(joinPool(s, disks[0].uid)); must(joinPool(s, disks[1].uid));
+    assert(!gatherPool(s).ok, 'two disks are not a pool');
+    must(joinPool(s, disks[2].uid));
+    must(gatherPool(s));
+    for (let i = 0; i < 6; i++) runPool(s);
+    const { twice, inside, outside, usable } = poolStatus(s);
+    equal([twice, inside, outside], [mine.length, mine.length, 0]);
+    equal(usable, hardware.get('node1u').gb * 1.5);
+    for (const id of mine) assert(s.services[id].vol !== s.services[id].copy, 'two copies on one disk');
+    if (s.services.backup) equal(s.services.backup.vol, disks[3].uid, 'backups stay put');
+    // Saved and loaded, it is the same pool.
+    equal(importSave(exportSave(s)).pool, s.pool);
+    const dead = disks.find((x) => x.uid === s.services[mine[0]].vol);
+    dead.status = 'failed';
+    const info = derive(s).services[mine[0]];
+    assert(!/dead/.test(info.reason), `it stopped: ${info.reason}`);
+    runPool(s);
+    for (const id of mine) assert(s.services[id].vol !== dead.uid, 'data still lives on the dead disk');
+    assert(s.services[mine[0]].vol !== dead.uid);
+    disks.filter((x) => x !== dead)[0].status = 'failed';
+    assert(!poolStatus(s).ok, 'losing two of three stops it');
+  },
+  'smart: jobs go off, do it and finish, and everything has something to do': () => {
+    const s = lab(4, ['switch24', 'r1u']);
+    s.nextIncidentAt = Infinity;
+    for (const id of smartThings.keys()) { s.smart[id] = false; assert(ACTS.has(id), id); }
+    for (const id of JOBS.keys()) assert(ACTS.get(id).kind === 'run' && !startsOn(id), id);
+    s.services.homeauto = undefined; delete s.services.homeauto;
+    s.smart['gr-mower'] = false;
+    const d = { ...derive(s) };
+    const sure = { ...d, smart: { ...d.smart, works: true, radios: new Set(Object.keys(PROTOCOLS)) } };
+    const reach = whySilent(s, sure, 'gr-mower');
+    if (!reach) must(flick(s, 'gr-mower', sure));
+    else { s.smart['gr-mower'] = true; s.chores['gr-mower'] = s.hour + JOBS.get('gr-mower').hours; }
+    assert(/Out mowing, 3 hours left/.test(upTo(s, smartThings.get('gr-mower'))), upTo(s, smartThings.get('gr-mower')));
+    equal(importSave(exportSave(s)).chores, s.chores);
+    s.hour += 3;
+    runChores(s);
+    equal([s.smart['gr-mower'], s.chores], [false, {}]);
+    assert(s.log.at(-1).text.startsWith('Robot Mower: The lawn is mown'));
+    s.smart['gr-mower'] = true;
+    equal(importSave(exportSave(s)).smart['gr-mower'], false, 'an old save does not mow for ever');
+  },
+  'pool: a disk can leave without taking anything with it': () => {
+    const s = lab(5, ['switch24', 'node1u', 'node1u', 'node1u', 'node1u']);
+    must(act.deploy(s, 'notes'));
+    s.services.notes.busyUntil = 0;
+    must(poolAll(s));
+    gatherPool(s);
+    for (let i = 0; i < 4; i++) runPool(s);
+    const { vol, copy } = s.services.notes;
+    must(leavePool(s, vol));
+    equal(s.services.notes.vol, copy);
+    runPool(s);
+    assert(s.services.notes.copy && s.services.notes.copy !== vol, 'a new second copy is made in the pool');
   },
   'generator: needs fuel, starts, and burns it while the mains is off': () => {
     const s = lab(5, ['r1u', 'generator']);
@@ -209,6 +336,10 @@ export const MORE = {
     s.money = 1e6;
     for (const id of smartThings.keys()) must(convert(s, id));
     equal(derive(s).smart.lost, 0);
+    for (const [id, on] of Object.entries(s.smart)) {
+      must(flick(s, id, derive(s)));
+      equal(s.smart[id], !on, `${id} is controllable`);
+    }
   },
   'smart: one stick does Zigbee, and a second does Thread': () => {
     const s = lab(3, ['hagreen']);
@@ -368,6 +499,26 @@ export const MORE = {
     a.together.leave();
     await until(() => b.together.info.host);
     equal([b.together.info.host, b.game.state.parcels[0].where, a.together.info.on], [true, 'garage', false], 'the clock moves over, and what was held is put down:');
+  },
+  'together: quick match joins an existing lab without taking its ownership': async () => {
+    const rooms = fakeRoom();
+    const a = player(rooms, 'a', lab());
+    const b = player(rooms, 'b', newGame('theirs'));
+    await a.together.open();
+    await b.together.quickMatch();
+    await until(() => b.game.state.seed === 'more');
+    equal([a.together.info.owner, a.together.info.host, b.together.info.owner, b.together.info.host], [true, true, false, false]);
+    equal(b.game.state.seed, 'more');
+  },
+  'together: quick match can open a fresh room, but needs a running lab': async () => {
+    const rooms = fakeRoom();
+    const host = player(rooms, 'host', lab());
+    await host.together.quickMatch();
+    equal([host.together.info.on, host.together.info.owner, host.together.info.host, host.together.info.code], [true, true, true, 'AB12CD']);
+    const newPlayer = player(rooms, 'new', newGame('not-started'));
+    newPlayer.game.hasRun = false;
+    await newPlayer.together.quickMatch();
+    equal([newPlayer.together.info.on, newPlayer.together.info.trouble], [false, 'Start or continue a lab before looking for a group.']);
   },
   'services: the catalogue and the smart home do not share ids': () => equal([...services.keys()].filter((id) => smartThings.has(id)), []),
   'migrate: several at once, and two full machines can swap': () => {

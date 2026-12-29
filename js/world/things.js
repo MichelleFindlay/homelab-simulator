@@ -44,7 +44,6 @@ const HOUSE = {
   'sec-alarm': [5.68, 1.25, 0.95, E, [0.24, 0.2, 0.1], (k) => { k.b(0.2, 0.15, 0.025, 0, 0, 0.013, WHITE); k.lit(0.09, 0.035, 0.004, -0.04, 0.035, 0.027, BLUE); for (let i = 0; i < 9; i++) k.b(0.014, 0.014, 0.005, 0.045 + (i % 3) * 0.02, 0.02 - Math.floor(i / 3) * 0.024, 0.027, GREY); }],
   'safe-smoke': [6.5, 2.52, 2.2, 0, [0.24, 0.12, 0.24], puck(0.07, '#ff6a5a')],
   // The living room
-  'light-bulb': [2.6, 2.1, 6.9, 0, [0.42, 0.4, 0.42], (k) => { k.c(0.006, 0.4, 0, 0.27, 0, DARK); k.c(0.2, 0.2, 0, 0.02, 0, '#d8b48a', { top: 0.1 }); k.lit(0.09, 0.09, 0.09, 0, -0.07, 0, AMBER); }],
   'heat-valves': [2.95, 0.3, 9.06, S, [0.16, 0.22, 0.2], (k) => { k.b(0.03, 0.2, 0.03, 0, -0.1, 0.05, GREY); k.c(0.035, 0.09, 0, 0.03, 0.05, WHITE); k.lit(0.03, 0.02, 0.004, 0, 0.04, 0.086, '#ff9a5a'); }],
   'heat-purifier': [5.72, 0.3, 8.72, W, [0.34, 0.62, 0.34], (k) => { k.c(0.14, 0.58, 0, 0, 0, WHITE); k.c(0.145, 0.2, 0, -0.14, 0, GREY); k.lit(0.13, 0.012, 0.13, 0, 0.29, 0, GREEN); k.flow({ from: [0, 0.3, 0], to: [0, 0.8, 0], n: 10, spread: 0.12, size: 0.05, speed: 0.4, opacity: 0.35 }); }],
   'energy-plug': [5.98, 0.32, 7.55, W, [0.2, 0.18, 0.14], (k) => { k.b(0.15, 0.09, 0.012, 0, 0, 0.006, '#ffffff'); k.b(0.06, 0.06, 0.05, 0.035, 0, 0.035, WHITE); k.lit(0.012, 0.012, 0.004, 0.035, 0.018, 0.061, GREEN); }],
@@ -155,7 +154,7 @@ const GARAGE = {
   'go-motorbike': [2.9, 0.03, 11.6, 0, [0.4, 0.2, 0.4], (k) => { k.c(0.12, 0.03, 0, 0, 0, DARK); k.lit(0.05, 0.006, 0.05, 0, 0.018, 0, GREEN); }],
 };
 
-const UNSMART_BUT_LIT = new Set(['light-bulb', 'light-strip', 'light-porch', 'bed-sunrise', 'fun-tv', 'win-skylight', 'gl-path', 'gl-festoon', 'gl-security', 'le-hottub']);
+const UNSMART_BUT_LIT = new Set(['light-strip', 'light-porch', 'bed-sunrise', 'fun-tv', 'win-skylight', 'gl-path', 'gl-festoon', 'gl-security', 'le-hottub']);
 const DOTS = {
   on: [new T.SphereGeometry(0.013, 10, 8), new T.MeshBasicMaterial({ color: '#7ddc96', toneMapped: false })],
   off: [new T.TorusGeometry(0.012, 0.003, 6, 14), new T.MeshBasicMaterial({ color: '#9aa6ad', toneMapped: false })],

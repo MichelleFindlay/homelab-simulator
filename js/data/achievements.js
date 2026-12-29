@@ -45,7 +45,6 @@ export const ACHIEVEMENTS = [
   { id: 'loadbearing', name: 'Temporary', desc: 'Keep a temporary fix for a whole year.', test: (s) => s.stats.loadBearing > 0 },
   { id: 'peace', name: 'Household of Nations', desc: 'Settle five feuds between things you own.', test: (s) => s.stats.settled >= 5 },
   { id: 'thump', name: 'Percussive Maintenance', desc: 'Mend three things by hitting them.', test: (s) => s.stats.thumped >= 3 },
-  { id: 'hole', name: 'It Was Only a Light Bulb', desc: 'Get as far as recompiling the kernel.', test: (s) => s.stats.deepest >= 8 },
   { id: 'forum', name: 'gristle_77', desc: 'Be saved by a stranger five times.', test: (s) => s.stats.geniuses >= 5 },
   { id: 'fibber', name: 'I\'ve Always Had That', desc: 'Get away with it ten times. Well, tell the story ten times.', test: (s) => s.stats.fibs >= 10 },
   { id: 'cloudburst', name: 'Somebody Else\'s Computer', desc: 'Have a manufacturer switch off something you own.', test: (s, d) => d.smart.dead > 0 },

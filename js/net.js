@@ -11,6 +11,7 @@ const MAX = 4;
 const words = (error) => ({
   room_not_found: 'There is no lab with that code. Codes have six letters and numbers.', bad_code: 'That does not look like a code. Codes have six letters and numbers.', room_full: 'That garage is full. Four people is the limit, and one of them has to stand sideways.',
   room_needs_update: 'One of you has an older version of the game. Reload the page, both of you.', room_unreachable: 'Patch could not reach that garage. Try again in a minute.',
+  run_required: 'Start or continue a lab before looking for a group.', too_big: 'The lab state was too large to send. Try again with a smaller lab.', too_fast: 'Patch is receiving updates too quickly. Wait a moment and try again.',
 }[error?.code] ?? 'Patch would not open the door. Try again in a minute.');
 
 async function through(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
@@ -51,7 +52,8 @@ export function createTogether({ patch, game, tell, changed, arrived }) {
     for (const id of others.keys()) if (!room.players.some((p) => p.id === id)) others.delete(id);
     changed();
   }
-  function send(message, to) { try { room?.send(message, to ? { to } : undefined); } catch { /* A dropped connection: patch comes back by itself, and the next state covers it. */ } }
+  function failed(error) { info.trouble = words(error); changed(); }
+  function send(message, to) { try { room?.send(message, to ? { to } : undefined); } catch (error) { failed(error); } }
 
   /** The host's: tells everyone how things stand. */
   function broadcast(to) {
@@ -64,7 +66,7 @@ export function createTogether({ patch, game, tell, changed, arrived }) {
       const packed = await pack(text);
       const of = Math.ceil(packed.length / PIECE);
       for (let i = 0; i < of; i++) send({ t: 'state', n, i, of, part: packed.slice(i * PIECE, (i + 1) * PIECE), ...(i ? {} : extra) }, to);
-    }).catch(() => {});
+    }).catch(failed);
   }
   async function receive(message, from) {
     if (from !== room.host || info.host || !Number.isInteger(message.of) || message.of > 40) return;
@@ -88,7 +90,7 @@ export function createTogether({ patch, game, tell, changed, arrived }) {
   function listen() {
     room.on('message', (m, from) => {
       if (!m || typeof m !== 'object') return;
-      if (m.t === 'state') receive(m, from).catch(() => {});
+      if (m.t === 'state') receive(m, from).catch(failed);
       else if (m.t === 'hi') { const p = others.get(from); if (p) { p.look = String(m.look ?? '').slice(0, 30); if (m.ask) send(look(), from); changed(); } }
       else if (m.t === 'do' && info.host) {
         let result = { ok: false };
@@ -116,7 +118,7 @@ export function createTogether({ patch, game, tell, changed, arrived }) {
     room.on('player', refresh);
     room.on('data', () => { info.ownerId = room.data?.owner ?? info.ownerId; refresh(); });
     room.on('host', () => { refresh(); mine = 0; takeOver(); });
-    room.on('error', (error) => { if (error?.code === 'too_big') info.trouble = words(error); });
+    room.on('error', failed);
     room.on('close', ({ code, message } = {}) => { if (!room || code === 'left') return; finish(message || 'The connection to the others was lost.'); });
   }
   /** After anybody comes or goes: whoever has the clock tidies up, and says so if they did not have it before. */
@@ -183,6 +185,20 @@ export function createTogether({ patch, game, tell, changed, arrived }) {
       if (!owner && game.hasRun) game.changed(); // put my own away safely first
       enter(joined, owner);
     }),
+    quickMatch: () => attempt(async () => {
+      if (!game.hasRun) throw Object.assign(new Error('run_required'), { code: 'run_required' });
+      const matched = await patch().rooms.quickMatch({ max: MAX, keep: 30, ...nick() });
+      let owner = matched.data?.owner === matched.me.id;
+      if (!matched.data?.owner && matched.isHost) {
+        matched.setData({ owner: matched.me.id });
+        owner = true;
+      } else if (!matched.data?.owner) {
+        matched.leave();
+        throw Object.assign(new Error('empty'), { code: 'room_not_found' });
+      }
+      if (!owner) game.changed();
+      enter(matched, owner);
+    }),
     invite,
     leave() { const was = room; if (!was) return; const visiting = !info.owner; room = null; try { was.leave(); } catch { /* Gone already. */ } room = visiting ? was : null; finish('You closed the door. The lab is yours again.'); },
     /** Does something to the lab: here, and wherever the clock is. */
@@ -206,7 +222,7 @@ export function createTogether({ patch, game, tell, changed, arrived }) {
       }
       if (me && now - lastPose > POSE_EVERY) {
         lastPose = now;
-        try { room.stream(new Uint8Array(new Float32Array([me.x, me.z, me.yaw, me.moving ? 1 : 0, me.y ?? 0]).buffer)); } catch { /* The next one will do. */ }
+        try { room.stream(new Uint8Array(new Float32Array([me.x, me.z, me.yaw, me.moving ? 1 : 0, me.y ?? 0]).buffer)); } catch (error) { failed(error); }
       }
     },
     /** Something already done here, which the others have not heard about. */

@@ -130,7 +130,7 @@ main#browser { display: grid; grid-template-columns: minmax(0, 1fr); grid-templa
 .collections { display: flex; flex-wrap: wrap; gap: .35rem; padding-top: .5rem; font-size: .88rem; } .collections span { background: var(--raise); border-radius: 99px; padding: .15rem .75rem; } .collections .done { background: #17683a; color: #fff; }
 /* Cluster */
 .site-cluster { --bg: #08211f; --panel: #0e2f2c; --raise: #17423e; --line: #235651; --edge: #6fada6; --ink: #e4f6f3; --dim: #a6ccc7; --hover: #1f534e; --accent: #6fe0d2; --on-accent: #08211f; --round: 10px; }
-.nodes { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: .8rem; } .node { border-top: 5px solid var(--ok); } .node.out { border-top-color: var(--bad); }
+
 .site-power { --bg: #1d1a12; --panel: #2a2619; --raise: #3b3623; --line: #4f4930; --edge: #a89c6c; --hover: #4b452d; } .site-network { --bg: #12202e; --panel: #1a2c3e; --raise: #24394f; --line: #33506c; --edge: #7fa0bf; --hover: #2f4a66; } .site-power > .page, .site-network > .page, .site-log > .page { max-width: 60rem !important; }
 .flow-bar { display: flex; gap: 2px; height: 1.4rem; border-radius: 4px; overflow: hidden; } .sun { background: #f2b33d; } .cell { background: #5fbf86; } .diesel { background: repeating-linear-gradient(135deg, #d9705f 0 6px, #a34536 6px 10px); } .mains { background: #7fa7d8; } .key { display: inline-block; width: .8rem; height: .8rem; border-radius: 2px; margin-right: .4rem; } ul.facts { list-style: none; padding: 0; }
 
@@ -174,10 +174,9 @@ main#browser { display: grid; grid-template-columns: minmax(0, 1fr); grid-templa
 .temps { list-style: none; padding: 0; display: grid; gap: .3rem; } .temps li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(11rem, auto); gap: .3rem 1rem; align-items: center; border-bottom: 1px solid var(--line); padding: .35rem 0; } .temps li > div { display: grid; } .temps .stuck { background: repeating-linear-gradient(135deg, #0000 0 10px, color-mix(in srgb, var(--warn), #0000 88%) 10px 20px); }
 @container (max-width: 560px) { .temps li { grid-template-columns: minmax(0, 1fr); } }
 
-/* The rabbit hole gets darker as you go down */
-.hole { background: color-mix(in srgb, #05070a calc(var(--deep) * 100%), var(--panel)); } .hole .steps { display: block; padding-left: 1.6rem; list-style: decimal; } .hole .steps li { font-size: .88rem; color: var(--dim); }
 .ways { display: grid; gap: .3rem; } .thing .ways .btn { padding-inline: .6rem; }
 .extras { display: grid; gap: .6rem; } .naming { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; } .naming .field { flex: 1 1 12rem; }
 .meanwhile { border-top: 1px dashed var(--line); padding-top: .6rem; }
 
 #panel > .page > section:not(.calls, .room) { display: grid; gap: .5rem; }
+.made-of li { padding: .45rem 0; border-top: 1px solid var(--line); align-items: center; } .made-of li b { flex: 1 1 12rem; }

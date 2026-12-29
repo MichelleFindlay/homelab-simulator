@@ -1,8 +1,9 @@
 // The rest of the sites on the laptop: the start page, and one for each thing that needs looking after.
+import { actOf, howIs, upTo, verbOf } from '../engine/scenes.js';
 import { h, button, bar } from './dom.js';
 import { rackView } from './rack.js';
 import { picture } from './icons.js';
-import { money, signed, trimNumber } from './format.js';
+import { gigabytes, money, signed, trimNumber } from './format.js';
 import { activitiesCard, capacityCard, facts, goalCard, inspector, reason, status } from './panels.js';
 import { booked, windowPicker } from './trent.js';
 import { tasks } from './hud.js';
@@ -14,7 +15,8 @@ import { hardware, nameOf, services } from '../engine/content.js';
 import * as act from '../engine/actions.js';
 import { oopsChance, whyNotAutomate } from '../engine/automation.js';
 import { durationText } from '../engine/calendar.js';
-import { whyNotJoin, whyNotProtected } from '../engine/cluster.js';
+import { whyNotProtected } from '../engine/cluster.js';
+import { deviceNames } from '../engine/migrate.js';
 import { debtWord } from '../engine/docs.js';
 import { drillStatus } from '../engine/drills.js';
 import { whyNotRummage } from '../engine/drawer.js';
@@ -25,7 +27,7 @@ import { groupDone, smartGroups, whyNotConvert, whyNotRescue, whySilent } from '
 import { cloudPrice, isDead, makerOf, rescuePrice, sellerFor } from '../engine/cloud.js';
 import { hasFiddler, isSulking } from '../engine/fiddler.js';
 import { FERRET } from '../data/fiddler.js';
-import { assistantCard, catAccess, feudSection, holeCard, holidaySection, moneySection, streetCard } from './later.js';
+import { assistantCard, catAccess, feudSection, holidaySection, moneySection, streetCard } from './later.js';
 import { deviceExtras } from './windows.js';
 import { PROTOCOLS, answers, hasHub, ownHub, protocolOf } from '../engine/hub.js';
 
@@ -42,7 +44,6 @@ export function homePage(state, d, ui) {
       h('section', { id: 'rack', 'aria-label': 'Your lab' }, rackView(state, d, ui.selected, ui.view)),
       picked ? h('section', { id: 'inspector', class: 'card', 'aria-label': 'Selected device', 'data-key': 'inspector' }, inspector(state, d, ui.selected), deviceExtras(state, state.hw.find((x) => x.uid === ui.selected), ui)) : null,
       h('section', { id: 'capacity', class: 'card', 'aria-label': 'Capacity', 'data-key': 'capacity' }, capacityCard(state, d)),
-      holeCard(state),
       h('section', { class: 'card', 'aria-label': 'Written down', 'data-key': 'debt' }, h('h3', {}, 'How much of this is written down?'),
         bar('Not written down', Math.round(state.debt), 100, debtWord(state.debt), { warnAt: 0.4, badAt: 0.75 }), h('p', { class: 'dim' }, state.debt > 40 ? 'Some incidents will now arrive as "???", with a note from past you. The notes are not kind.' : 'Every change adds a little. Above 40, incidents start arriving without a name.')),
     h('div', { class: 'home-side', 'data-key': 'side' },
@@ -132,7 +133,13 @@ export function natterPage(state, d, ui) {
 // ---- Cluster ----
 export function clusterPage(state, d) {
   const c = d.cluster;
-  const computers = d.hosts.filter((x) => !state.nodes.includes(x.uid));
+  const small = d.hosts.filter((x) => !state.nodes.includes(x.uid) && !c.able.includes(x.uid)).length;
+  const n = c.nodes.length;
+  const names = deviceNames(state);
+  const { total } = c;
+  const disk = d.pool.ok ? { used: d.pool.used, cap: d.pool.usable, name: 'Storage, everything kept twice' } : { ...c.storage, name: 'Storage' };
+  const doing = !c.ok ? null : total.cpu > total.cpuCap ? status({ glyph: '▲', level: 'warn' }, 'Shared out evenly, and still too much. It needs more computers')
+    : c.evening ? status({ glyph: '◌', level: 'info' }, 'Sharing the work out. Nothing has to stop') : status({ glyph: '●', level: 'ok' }, 'The work is shared out evenly');
   const risky = Object.keys(state.services).map((id) => [id, whyNotProtected(state, id)]).filter(([, why]) => why);
   const drill = (kind, id, name) => {
     const s = drillStatus(state, kind);
@@ -142,14 +149,27 @@ export function clusterPage(state, d) {
     h('div', { class: 'row' }, button(name, 'activity', { arg: id, why }), reason(why)));
   };
   return [
-    head('The Cluster', 'Several computers that have agreed to be one computer, by voting.'),
+    head('The Cluster', 'Several computers that have agreed to be one computer, by voting. It decides what runs where, so you need not.'),
     h('div', { class: `status-banner ${c.ok ? 'ok' : 'warn'}` }, h('span', { 'aria-hidden': 'true' }, c.ok ? '✓' : '▲'), h('b', {}, c.ok ? `${c.alive} of ${c.votes} present. That is a majority, and it is binding` : c.votes < BALANCE.cluster.minNodes ? `${c.votes} of the ${BALANCE.cluster.minNodes} computers needed for a vote` : 'Not enough of them turned up to vote')),
     h('div', { class: 'figures' }, figure(`${c.safe.length} of ${Object.keys(state.services).length}`, 'services would survive losing a server', c.safe.length ? 'ok' : ''), figure(String(c.copies), 'have a second copy'), figure(`${Math.round(c.spare)} GB`, c.spare < 0 ? 'short, if the busiest one dies' : 'memory spare if the busiest one dies', c.spare < 0 ? 'bad' : 'ok')),
-    state.services.hamgr ? null : h('p', {}, status({ glyph: '▲', level: 'warn' }, 'Nothing moves by itself until High Availability Manager is installed')),
-    state.services.replica ? null : h('p', { class: 'dim' }, 'Storage Replication makes the second copies. Without it, a service is only as safe as its disk.'),
-    h('ul', { class: 'nodes' }, c.nodes.map((n) => h('li', { class: `card node ${n.out ? 'out' : ''}`, 'data-key': n.item.uid }, h('h4', {}, nameOf(n.item)), status(n.out ? { glyph: '✕', level: 'bad' } : { glyph: '●', level: 'ok' }, n.out ? 'Not here' : `Here, running ${n.count}`),
-      bar('Processor', n.cpu, n.def.cpu, `${trimNumber(n.cpu)} of ${n.def.cpu}`), bar('Memory', n.ram, n.def.ram, `${trimNumber(n.ram)} of ${n.def.ram} GB`), h('div', { class: 'row' }, button('Take it out', 'leaveCluster', { arg: n.item.uid, small: true }))))),
-    computers.length ? [h('h3', {}, 'Could join'), h('ul', { class: 'cards two' }, computers.map((x) => { const why = whyNotJoin(state, x.uid); return h('li', { class: 'card', 'data-key': x.uid }, h('h4', {}, nameOf(x.item)), h('div', { class: 'row' }, button('Add to the cluster', 'joinCluster', { arg: x.uid, small: true, why }), reason(why))); }))] : null,
+    state.services.hamgr ? null : h('p', {}, status({ glyph: '▲', level: 'warn' }, 'If a computer dies, nothing starts again elsewhere until High Availability Manager is installed')),
+    state.services.replica ? null : h('p', { class: 'dim' }, 'The cluster keeps its own storage twice. Replicated Storage does the same for anything kept elsewhere.'),
+    n ? h('section', { class: 'card one-machine', 'data-key': 'whole' },
+      h('div', { class: 'row between' }, h('h3', {}, 'All of it, as one machine'), doing),
+      bar('Processor', total.cpu, total.cpuCap, `${trimNumber(total.cpu)} of ${total.cpuCap}`),
+      bar('Memory', total.ram, total.ramCap, `${trimNumber(total.ram)} of ${total.ramCap} GB`),
+      disk.cap ? bar(disk.name, disk.used, disk.cap, `${gigabytes(Math.round(disk.used))} of ${gigabytes(Math.round(disk.cap))}`) : null,
+      facts(`Runs ${c.running} of ${Object.keys(state.services).length} services`, `Made of ${n} ${n === 1 ? 'computer' : 'computers'}`, c.alive < n && `${n - c.alive} not here`),
+      d.network.ports.used > d.network.ports.total ? h('p', {}, status({ glyph: '▲', level: 'warn' }, `${d.network.ports.used - d.network.ports.total} network ports short. Nothing else that needs a port can be fitted until there is another switch`)) : null,
+      h('details', { 'data-key': 'made-of' }, h('summary', {}, 'What it is made of'),
+        h('ul', { class: 'plain made-of' }, c.nodes.map((x) => h('li', { class: 'row between', 'data-key': x.item.uid }, h('b', {}, names.get(x.item.uid)),
+          status(x.out ? { glyph: '✕', level: 'bad' } : { glyph: '●', level: 'ok' }, x.out ? 'Not here' : 'Here'),
+          button('Take it out', 'leaveCluster', { arg: x.item.uid, small: true, attrs: { 'aria-label': `Take ${names.get(x.item.uid)} out of the cluster` } })))))) : null,
+    c.able.length ? h('section', { class: 'card', 'data-key': 'more' }, h('h3', {}, n ? `${c.able.length} more could join` : `${c.able.length} could join`),
+      h('p', { class: 'dim' }, `${n ? 'They are not helping at the moment. ' : ''}Their processors, memory and disks all become part of the one machine. Each uses one more network port.${small ? ` ${small} ${small === 1 ? 'other is' : 'others are'} not up to it, mostly for want of 64 GB of memory.` : ''}`),
+      h('div', { class: 'row' }, button(c.able.length === 1 ? 'Add it' : `Add all ${c.able.length}`, 'clusterAll', { kind: 'primary' })),
+      c.able.length > 1 ? h('details', { 'data-key': 'choose' }, h('summary', {}, 'Choose which'), h('ul', { class: 'plain made-of' }, c.able.map((uid) => h('li', { class: 'row between', 'data-key': uid }, h('b', {}, names.get(uid)),
+        button('Add it', 'joinCluster', { arg: uid, small: true, attrs: { 'aria-label': `Add ${names.get(uid)} to the cluster` } }))))) : null) : null,
     h('h3', {}, 'Break it on purpose'), h('div', { class: 'cards two' }, drill('node', 'nodedrill', 'Pull the plug on a server'), drill('power', 'powerdrill', 'Pull the main switch')),
     risky.length ? h('details', {}, h('summary', {}, `Not safe yet (${risky.length})`), h('ul', { class: 'plain' }, risky.map(([id, why]) => h('li', { 'data-key': id }, h('b', {}, services.get(id).name), h('span', { class: 'dim' }, ` ${why}`))))) : null,
   ];
@@ -168,7 +188,11 @@ export function smartControl(state, d, def, small = true) {
   const silent = whySilent(state, d, def.id);
   const maker = makerOf(state.cloud[def.id]);
   const whyRescue = maker && whyNotRescue(state, def.id);
-  const flip = h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(on), 'aria-label': def.name, 'aria-disabled': silent ? 'true' : null, title: silent, 'data-act': 'flick', 'data-arg': def.id }, h('span', {}, silent ? 'Unavailable' : on ? 'On' : 'Off'));
+  // Lights and heaters have a switch. Everything else has a button for what it is for.
+  const { kind, press } = actOf(def.id);
+  const flip = press || kind !== 'power' ? h('div', { class: 'does' }, button(verbOf(state, def.id), press ? 'doThing' : 'flick', { arg: def.id, small, why: silent, kind: press || !on ? 'primary' : '', attrs: { 'aria-label': `${verbOf(state, def.id)}: ${def.name}` } }),
+    press ? null : h('span', { class: `now ${on && !silent ? 'on' : ''}` }, silent ? 'Unavailable' : howIs(state, def.id)))
+    : h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(on), 'aria-label': def.name, 'aria-disabled': silent ? 'true' : null, title: silent, 'data-act': 'flick', 'data-arg': def.id }, h('span', {}, silent ? 'Unavailable' : on ? 'On' : 'Off'));
   if (!maker && small) return flip;
   return h('div', { class: 'ways' }, flip, maker ? h('p', { class: 'dim' }, isDead(state, def.id) ? `${maker.name} has closed. This is an ornament.` : `Goes through ${maker.name}.`) : null,
     h('div', { class: 'row' }, maker ? button(`Free it, ${money(rescuePrice(def))}`, 'rescue', { arg: def.id, small: true, why: whyRescue, attrs: { 'aria-label': `Free ${def.name} from ${maker.name}` } }) : null, !small || isDead(state, def.id) ? button('Put the switch back', 'unsmart', { arg: def.id, small: true, attrs: { 'aria-label': `Put the switch back on ${def.name}` } }) : null), reason(whyRescue));
@@ -195,7 +219,7 @@ const kitRow = (state, ui) => h('div', { class: 'kit', 'data-key': 'kit' }, KIT.
   return h('button', { type: 'button', class: 'kit-card', 'data-key': x.id, 'data-act': 'seeProduct', 'data-arg': x.id }, picture(x, false), h('b', {}, x.name.replace('Home Assistant ', '')), h('span', { class: own ? 'ok' : 'dim' }, own ? `✓ ${own > 1 ? `${own} fitted` : 'Fitted'}` : coming ? 'On its way' : `${money(x.price)} at Trent`));
 }));
 export function smartPage(state, d, ui) {
-  const place = ui.place === 'all' ? null : PLACES[ui.place] ? ui.place : 'hall';
+  const place = PLACES[ui.place] ? ui.place : null;
   const s = d.smart;
   return [
     head('Home Assistant', `${s.total} of ${s.of} things converted. All of them used to work.`, h('div', { class: 'figures' }, s.cloudy ? figure(`${s.cloudy}`, s.dead ? `in the cloud, ${s.dead} of them now ornaments` : 'depend on somebody else\'s computer', s.dead ? 'bad' : '') : null, figure(`${signed(s.points, 1)}`, 'Household Approval', s.points < 0 ? 'bad' : 'ok'))),
@@ -204,7 +228,7 @@ export function smartPage(state, d, ui) {
     h('div', { class: 'chips', role: 'group', 'aria-label': 'Rooms' }, button('Everywhere', 'place', { arg: 'all', small: true, attrs: { 'aria-pressed': String(!place), 'data-key': 'all' } }), Object.keys(PLACES).map((id) => button(`${PLACES[id].replace('the ', '')} ${SMART.filter((x) => x.place === id && state.smart[x.id] !== undefined).length}/${SMART.filter((x) => x.place === id).length}`, 'place', { arg: id, small: true, attrs: { 'aria-pressed': String(place === id), 'data-key': id } }))),
     Object.keys(PLACES).filter((id) => !place || id === place).map((id) => h('section', { class: 'room', 'data-key': `r${id}` }, h('h3', {}, PLACES[id].replace('the ', '')), h('ul', { class: 'things' }, SMART.filter((x) => x.place === id).map((x) => {
       const on = state.smart[x.id];
-      return h('li', { class: `card thing ${on === undefined ? 'dumb' : on && answers(state, d, x.id) ? 'lit' : ''}`, 'data-key': x.id }, h('h4', {}, x.name), h('p', { class: 'dim' }, on === undefined ? 'Has a switch. Works.' : !answers(state, d, x.id) ? 'Unavailable.' : on ? x.says : 'Off.'), h('p', { class: 'speaks' }, PROTOCOLS[protocolOf(x.id)].name), smartControl(state, d, x));
+      return h('li', { class: `card thing ${on === undefined ? 'dumb' : on && answers(state, d, x.id) ? 'lit' : ''}`, 'data-key': x.id }, h('h4', {}, x.name), h('p', { class: 'dim' }, on === undefined ? 'Has a switch. Works.' : !answers(state, d, x.id) ? 'Unavailable.' : upTo(state, x)), h('p', { class: 'speaks' }, PROTOCOLS[protocolOf(x.id)].name), smartControl(state, d, x));
     })))),
   ];
 }

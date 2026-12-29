@@ -1,5 +1,5 @@
 // Asking smart things to do what they do: open, close, boil, ring. The same way for all of them.
-import { ACTS, KINDS, SCENES, STARTS_OFF } from '../data/acts.js';
+import { ACTS, JOBS, KINDS, SCENES, STARTS_OFF } from '../data/acts.js';
 import { BALANCE } from '../data/balance.js';
 import { doorTo } from './access.js';
 import { makerOf } from './cloud.js';
@@ -12,11 +12,29 @@ export const actOf = (id) => ACTS.get(id);
 export const sceneOf = (id) => SCENES.find((s) => s.id === id);
 /** Whether a thing is on, open, locked or running. The garage door is wherever the door is, whoever moved it. */
 export const isOn = (state, id) => (state.smart[id] === undefined ? undefined : id === 'sec-garage' ? state.doorOpen : state.smart[id]);
-export const startsOn = (id) => !STARTS_OFF.has(ACTS.get(id).kind);
+export const startsOn = (id) => !STARTS_OFF.has(ACTS.get(id).kind) && !JOBS.has(id);
 /** The word for how it is now. */
-export const howIs = (state, id) => KINDS[ACTS.get(id).kind][isOn(state, id) ? 2 : 3];
+export const howIs = (state, id) => (JOBS.has(id) ? JOBS.get(id)[isOn(state, id) ? 'doing' : 'idle'] : KINDS[ACTS.get(id).kind][isOn(state, id) ? 2 : 3]);
 /** What the button says. */
-export const verbOf = (state, id) => ACTS.get(id).press ?? KINDS[ACTS.get(id).kind][isOn(state, id) ? 1 : 0];
+export const verbOf = (state, id) => ACTS.get(id).press ?? JOBS.get(id)?.[isOn(state, id) ? 'stop' : 'verb'] ?? KINDS[ACTS.get(id).kind][isOn(state, id) ? 1 : 0];
+
+/** A line about what it is up to. */
+export function upTo(state, def) {
+  const on = isOn(state, def.id);
+  const left = state.chores[def.id] - state.hour;
+  if (JOBS.has(def.id)) return on ? `${howIs(state, def.id)}, ${left === 1 ? '1 hour' : `${left} hours`} left.` : `${howIs(state, def.id)}.`;
+  return on || ACTS.get(def.id).press ? def.says : `${howIs(state, def.id)}.`;
+}
+/** Jobs that have finished since the last hour. */
+export function runChores(state) {
+  for (const [id, until] of Object.entries(state.chores)) {
+    if (state.smart[id] === undefined) { delete state.chores[id]; continue; }
+    if (until > state.hour) continue;
+    turn(state, id, false);
+    const { done, worth } = JOBS.get(id);
+    log(state, 'info', `${smartThings.get(id).name}: ${done}${enjoy(state, worth)}`);
+  }
+}
 
 function truth(state, d) {
   const out = Math.round(outsideTemp(state));
@@ -39,6 +57,7 @@ const abroad = (state, id) => (state.cloud[id] ? ` It went by way of ${makerOf(s
 function turn(state, id, on) {
   if (id === 'sec-garage') doorTo(state, on, 'Home Assistant');
   state.smart[id] = on;
+  if (on && JOBS.has(id)) state.chores[id] ??= state.hour + JOBS.get(id).hours; else delete state.chores[id];
 }
 /** Turns it on or off, opens or closes it, starts or stops it. */
 export function flick(state, id, d) {

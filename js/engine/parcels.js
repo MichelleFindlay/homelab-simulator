@@ -100,11 +100,12 @@ export function pickUp(state, uid) {
   return yes(`Carrying ${parcelName(p)}.`);
 }
 
-/** Puts down whatever you are holding. Outside, a mended repair is handed over and paid for. */
-export function putDown(state, { outside = false, x = 0, z = 0 } = {}) {
+/** Puts down whatever you are holding, or hands a finished repair over at the repairs shelf. */
+export function putDown(state, { outside = false, repairShelf = false, x = 0, z = 0 } = {}) {
   const p = carried(state);
   if (!p) return no('You are not carrying anything');
-  if (outside && p.kind === 'job' && p.ready) {
+  if (repairShelf && (p.kind !== 'job' || !p.ready)) return no(p.kind !== 'job' ? 'Only finished repairs go on this shelf' : 'Finish mending it before handing it over');
+  if (repairShelf && p.kind === 'job') {
     const def = parcelDef(p);
     const fee = jobFee(state, def);
     state.parcels = state.parcels.filter((q) => q !== p);
@@ -119,13 +120,13 @@ export function putDown(state, { outside = false, x = 0, z = 0 } = {}) {
   }
   Object.assign(p, { where: outside ? 'drive' : 'garage', x, z });
   if (outside) p.at = state.hour + (p.kind === 'job' ? BALANCE.jobs.patienceDays * 24 : BALANCE.delivery.outsideHours);
-  return yes(`Put down ${parcelName(p)}.`);
+  return yes(`Put down ${parcelName(p)}.${outside && p.kind === 'job' && p.ready ? ' Take it to the repairs shelf to get paid.' : ''}`);
 }
 
 export function putOnBench(state) {
   const p = carried(state);
   if (p?.kind !== 'job') return no('That does not need mending. Yet');
-  if (p.ready) return no('It is mended. Take it out to the drive');
+  if (p.ready) return no('It is mended. Take it to the repairs shelf to get paid');
   if (state.parcels.some((q) => q.where === 'bench')) return no('The bench is taken');
   p.where = 'bench';
   p.at = state.hour + Math.max(1, Math.round(parcelDef(p).hours));

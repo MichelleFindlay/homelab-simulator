@@ -8,6 +8,7 @@ import { characters, hardware } from './content.js';
 import { newMoods } from './people.js';
 import { newCat } from './cat.js';
 import { newAccess } from './access.js';
+import { newPool } from './pool.js';
 import { newClimate } from './climate.js';
 import { newFiddler } from './fiddler.js';
 import { canInherit, inherit } from './legacy.js';
@@ -22,7 +23,6 @@ export function newGame(seed = 'home-lab-simulator', { character = null, player 
     game: GAME_ID, version: SAVE_VERSION, seed: text, rng: hashSeed(text),
     character: characters.has(character) ? character : null, player: String(player).trim().slice(0, 20).trim(), run: run || `seed-${text}`,
     mode: MODES.some((m) => m.id === mode) ? mode : USUAL,
-    packs: [], // incident packs in this lab: { key, source }. See packs.js
     hour: 0, stage: 1, stageHours: [0],
     money: BALANCE.start.money, rep: BALANCE.start.rep, sanity: BALANCE.start.sanity,
     approval: BALANCE.start.approval, chaos: BALANCE.start.chaos,
@@ -40,12 +40,15 @@ export function newGame(seed = 'home-lab-simulator', { character = null, player 
     front: 'open', patch: 100, kettle: 0, // see security.js
     auto: {}, // automation id -> whether it is on
     friends: {}, calls: [], // friend id -> { on, callAt, calls }, and who is on the phone
+    chores: {}, // smart thing id -> the hour it finishes what it is doing
     smart: {}, // smart thing id -> whether it is switched on
     medals: {}, // achievement id -> hour
     generator: { fuel: 0, ranAt: 0, on: false, auto: false },
+    pool: newPool(), // see pool.js
     nodes: [], // uids of the computers in the cluster
     drill: null, drills: { power: null, node: null }, // a test under way, and when each kind was last passed
     doorOpen: false, gardenDoor: false, doors: usualDoors(), // doors: the ones between the rooms, true for open
+    isp: { customers: 0, request: false, nextRequestAt: 0 },
     acted: { n: 0, id: '' }, joys: { day: -1, n: 0 }, // the last smart thing asked to do something, and today's small pleasures
     access: newAccess(), climate: newClimate(), // see access.js and climate.js
     alerts: { level: 'all', rules: false, unread: 0, total: 0, gone: [] }, // see alerts.js
@@ -55,8 +58,8 @@ export function newGame(seed = 'home-lab-simulator', { character = null, player 
     feuds: {}, // feud id -> { at, settled }
     temps: [], // bodges still in place: { uid, id, at, on }
     receipts: [], // things the household may ask about: { uid, id, price, at, story, told }
-    hole: { depth: 0, next: 0 },
     cat: newCat(), fiddler: newFiddler(),
+    attic: { active: false, actionsLeft: 0, visits: 0, cableStage: 0, clues: 0, junk: 0, wasps: false, radioSignal: 0, upgrades: [], stash: [] },
     street: { open: false, homes: 0 }, declined: {}, // choice -> hour you said no
     heir: 0, // how many labs this one is descended from
     cardboard: 0, recycling: { bag: 0, nextAt: BALANCE.cardboard.collectDays * 24, total: 0 },
@@ -69,7 +72,7 @@ export function newGame(seed = 'home-lab-simulator', { character = null, player 
     uptimeDays: [], today: { up: 0, total: 0 },
     ledger: { income: 0, power: 0, internet: 0, spent: 0 },
     stats: { fix: 0, bodge: 0, ignore: 0, incidents: 0, kwh: 0, earned: 0, peakServices: 0, bestUptimeDays: 0, streak: 0, jobs: 0, solarKwh: 0, fridays: 0, nights: 0, mysteries: 0, calls: 0, patches: 0, typed: 0,
-      spotted: 0, reused: 0, won: 0, settled: 0, trips: 0, calm: 0, loadBearing: 0, undone: 0, geniuses: 0, thumps: 0, thumped: 0, deepest: 0, aiTried: 0, aiRight: 0, fibs: 0, caught: 0,
+      spotted: 0, reused: 0, won: 0, settled: 0, trips: 0, calm: 0, loadBearing: 0, undone: 0, geniuses: 0, thumps: 0, thumped: 0, aiTried: 0, aiRight: 0, fibs: 0, caught: 0,
       chewed: 0, shooed: 0, fiddles: 0, clues: 0, revived: 0, chatted: 0, naughty: 0, ferretDidIt: 0, excuses: 0 },
     log: [], timeline: [],
     pendingChoice: null, ending: null,

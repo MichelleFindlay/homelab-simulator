@@ -5,7 +5,6 @@ const list = (text) => text.trim().split('\n').map((line) => { const [id, name, 
 
 export const SMART_GROUPS = [
   { id: 'lighting', name: 'Lighting', bonus: { approval: 1, sanity: 1 }, items: list(`
-    light-bulb | Ceiling Light | living | 14 | On. It has 16 million colours. It is always the same one.
     light-switch | Wall Switch | hall | 22 | Turns on the light that turns on the light.
     light-dimmer | Dimmer | kitchen | 28 | 43%. Nobody can agree on 43%.
     light-strip | LED Strip | bedroom | 19 | Purple. Kit has the app.
@@ -134,7 +133,7 @@ export const SMART_GROUPS = [
     go-bin | Bin Sensor | drive | 22 | 80% full, and it is not all yours.
     go-oil | Oil Tank Level | garden | 40 | 612 litres, or a rounding error. It is a long tank.
     go-motorbike | Motorbike Sensor | drive | 30 | The motorbike is there. You do not own a motorbike.
-    go-sockets | Outdoor Sockets | garden | 36 | Off. There is a hedge trimmer that knows why.`) },
+    go-sockets | Outdoor Sockets | garden | 36 | Live. The hedge trimmer has noticed.`) },
 ];
 export const SMART = SMART_GROUPS.flatMap((g) => g.items.map((x) => ({ ...x, group: g.id })));
 export const PLACES = { hall: 'the hall', living: 'the living room', kitchen: 'the kitchen', utility: 'the utility room', bedroom: 'the bedroom', bathroom: 'the bathroom', conservatory: 'the conservatory', garden: 'the back garden', drive: 'the drive', garage: 'the garage' };
@@ -142,7 +141,7 @@ export const PLACES = { hall: 'the hall', living: 'the living room', kitchen: 't
 // Which protocol each thing speaks. Anything not listed is on the Wi-Fi.
 const ids = (text) => text.trim().split(/\s+/);
 export const SPEAKS = {
-  zigbee: ids(`light-bulb light-strip heat-valves energy-plug sec-window safe-leak safe-freezer win-curtains clean-bins bed-sensor odd-letterbox odd-button
+  zigbee: ids(`light-strip heat-valves energy-plug sec-window safe-leak safe-freezer win-curtains clean-bins bed-sensor odd-letterbox odd-button
     heat-fan bath-extractor gl-path gl-steps gs-shed wat-soil aq-flood aq-temp aq-butt wx-temp go-bin gr-compost pet-feeder`),
   thread: ids('light-porch safe-smoke safe-heat safe-co win-blinds win-opener bed-sunrise bed-blanket odd-presence pet-flap gr-vents gr-heater gl-festoon wild-coop'),
   zwave: ids('light-switch light-dimmer heat-thermostat heat-floor energy-circuits sec-lock sec-garage sec-gate safe-valve win-skylight bath-towel gl-security gs-beam gs-drive wat-valves wat-hose go-sockets go-oil le-awning'),

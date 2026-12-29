@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/laptop.css">
 <link rel="stylesheet" href="css/menu.css">
-<script type="module" src="js/boot.js"></script>
+<script type="module" src="js/boot.js?v=2"></script>
 </head>
 <body class="at-title loading">
 <div id="door">
@@ -32,7 +32,7 @@
 <div id="aim" aria-hidden="true" hidden></div>
 <div id="fps" class="num" aria-hidden="true" hidden></div>
 <button type="button" id="prompt" data-act="use" hidden></button>
-<button type="button" id="prompt-more" data-act="useMore" hidden><kbd>R</kbd> Look closer</button>
+<button type="button" id="prompt-more" data-act="useMore" hidden><span class="key"><kbd>R</kbd></span> Look closer</button>
 <a class="skip" href="#panel">Skip to the page</a>
 <header id="top"></header>
 <section id="meters" aria-label="Meters"></section>
@@ -43,6 +43,7 @@
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
+<aside id="dev-tools" hidden aria-label="Local developer tools"></aside>
 <noscript>This game is made of JavaScript, much like the problems it depicts. Please turn it on.</noscript>
 </body>
 </html>

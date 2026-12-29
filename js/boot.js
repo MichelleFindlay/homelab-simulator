@@ -29,6 +29,24 @@ async function loadPicture(url, onPart) {
   await image.decode();
 }
 
+/** Checks every script with the server, so the browser can't mix old ones it kept with new ones. Unchanged scripts aren't sent again. */
+async function freshen(roots) {
+  const seen = new Set();
+  const visit = async (url) => {
+    if (seen.has(url)) return;
+    seen.add(url);
+    const response = await fetch(url, { cache: 'no-cache' });
+    if (!response.ok) return;
+    const source = await response.text();
+    if (url.includes('/vendor/three.')) return; // big, and imports nothing of ours
+    const wanted = [...source.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*['"](\.{1,2}\/[^'"]+\.js)['"]/g)].map((m) => new URL(m[1], url).href);
+    await Promise.all(wanted.map(visit));
+  };
+  await Promise.all(roots.map((path) => visit(new URL(path, import.meta.url).href)));
+}
+const SCRIPTS = ['./boot.js', './engine/sim.js', './main.js'];
+const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+
 async function boot() {
   const hint = $('load-music');
   music.onBlocked((blocked) => { hint.hidden = !blocked; });
@@ -38,6 +56,7 @@ async function boot() {
   try {
     await loadPicture('assets/garage.webp', (part) => progress(5 + part * 25));
     progress(30, 'Asking the freezer to share the socket');
+    if (local) await freshen(SCRIPTS).catch(() => {}); // files change under you while the game is being made
     await import('./engine/sim.js');
     const { begin, prepare, recall } = await import('./main.js');
     progress(38, 'Remembering where you left off');
@@ -54,10 +73,15 @@ async function boot() {
     begin();
   } catch (error) {
     console.error(error);
-    progress(0, 'The door is stuck. Some of the game did not load. Check your connection and try again.');
+    const reason = error instanceof Error ? error.message : String(error);
+    progress(0, `Load failed: ${reason || 'the browser provided no error details'}`);
     $('load-retry').hidden = false;
   }
 }
 // A failed module stays failed until the page is fetched afresh.
-$('load-retry').addEventListener('click', () => location.reload());
+$('load-retry').addEventListener('click', async () => {
+  $('load-retry').disabled = true;
+  await freshen(SCRIPTS).catch(() => {});
+  location.reload();
+});
 boot();

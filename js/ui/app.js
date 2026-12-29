@@ -22,26 +22,29 @@ import { migrateActions } from './migrate.js';
 import { postMortem, postMortemText } from '../engine/postmortem.js';
 import { BALANCE } from '../data/balance.js';
 import { visible } from '../engine/incidents.js';
-import { addPack, removePack } from '../engine/packs.js';
 import { SERVER_NAMES } from '../data/words.js';
 import { FERRET, TOOLS } from '../data/fiddler.js';
 import { hasFiddler, whyNotFiddle } from '../engine/fiddler.js';
 import { excuse } from '../excuses.js';
+import { createGamepad, face } from './gamepad.js';
 import { press, says, startGame, step } from './games.js';
 import { drawFiddler } from './fiddler.js';
+import { isLocalDevHost, unlockAllFeatures, unlockToStage } from '../engine/devtools.js';
+import { STAGES } from '../data/stages.js';
 
 const $ = (id) => document.getElementById(id);
 const PLACE_KEYS = ['tab', 'kind', 'product', 'category', 'place', 'layout']; // what the browser's Back button remembers
 const MUST_ANSWER = ['title', 'clash', 'sentience', 'gameover'];
 
 export function createApp(game, sound) {
-  const ui = { tab: 'home', kind: null, product: null, category: null, place: null, layout: null, plan: {}, picks: [], drag: null, search: {}, past: [], future: [], selected: null, manage: null, dialog: null, dialogAt: 0, view: null, viewStage: null, walk: false, inPerson: false, device: null,
+  const ui = { tab: 'home', kind: null, product: null, category: null, place: null, layout: null, plan: {}, picks: [], drag: null, search: {}, past: [], future: [], selected: null, manage: null, dialog: null, dialogAt: 0, view: null, viewStage: null, walk: false, inPerson: false, device: null, devToolsOpen: false,
     atTitle: false, live: null, window: null, meterLast: null, part: 0, pick: null, portrait: dialogs.portrait, settings: game.settings, mode: null, heir: false, tool: null, game: null, fiddled: null };
   let latest = null; // the last derive(), for the parts drawn every frame
   let world = null;
   let place = 'laptop'; // or 'garage', when there is one to walk about in
   const dialog = $('dialog');
   let toastTimer = 0;
+  const localDev = isLocalDevHost(window.location.hostname);
 
   // ---- Camera: pulls back to show more of the garage as the lab grows ----
   const still = () => game.settings.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -69,6 +72,18 @@ export function createApp(game, sound) {
   function draw() {
     const { state } = game;
     const d = derive(state);
+    const devWidget = $('dev-tools');
+    if (devWidget) {
+      devWidget.hidden = !localDev || !game.hasRun || game.together.info.on;
+      if (!devWidget.hidden) render(devWidget, [
+        h('details', { class: 'dev-tools', open: ui.devToolsOpen ? true : null },
+          h('summary', {}, 'Developer unlocks'),
+          h('p', { class: 'dim' }, 'Local testing only. Stage jumps add test funds and reputation. Unlock all includes the full-height middle rack rows.'),
+          h('div', { class: 'dev-stage-buttons' }, STAGES.filter((stage) => stage.n > state.stage).map((stage) =>
+            button(`Unlock Stage ${stage.n}`, 'devStage', { arg: stage.n, small: true }))),
+          button('Unlock all features', 'devUnlockAll', { kind: 'primary' })),
+      ]);
+    }
     document.documentElement.classList.toggle('reduce-motion', game.settings.reduceMotion);
     if (world) {
       world.sync(d);
@@ -84,7 +99,7 @@ export function createApp(game, sound) {
       h('div', { class: 'speeds', role: 'group', 'aria-label': 'Speed' },
         button(game.paused ? '▶ Paused' : 'Ⅱ Pause', 'pause', { attrs: { 'aria-pressed': String(game.paused), class: `btn speed pause ${game.paused ? 'on' : ''}` } }),
         BALANCE.speeds.map((n) => button(`${n}x`, 'speed', { arg: n, attrs: { 'aria-pressed': String(!game.paused && game.speed === n), 'aria-label': `Speed ${n} times`, class: `btn speed ${!game.paused && game.speed === n ? 'on' : ''}` } }))),
-      button('Menu', 'menu'), world ? button('Close the lid', 'leave', { kind: 'primary', attrs: { title: 'E or Esc' } }) : null);
+      button('Phone', 'phone'), button('Menu', 'menu'), world ? button('Close the lid', 'leave', { kind: 'primary', attrs: { title: 'E or Esc' } }) : null);
     render($('meters'), panels.meterTiles(state, d, uptime(state)));
     aimCamera(d.stage);
     const sites = openSites(state, Boolean(world));
@@ -372,8 +387,27 @@ export function createApp(game, sound) {
   const split = (arg) => { const [a, b] = arg.split(':'); return [a, b]; };
   const report = () => postMortemText(postMortem(game.state));
   const ACTIONS = {
+    devStage: (stage) => {
+      if (!localDev || game.together.info.on) return;
+      unlockToStage(game.state, Number(stage));
+      game.changed();
+      draw();
+      toast(`Stage ${game.state.stage} unlocked with test funds.`, 'good');
+    },
+    devUnlockAll: () => {
+      if (!localDev || game.together.info.on) return;
+      unlockAllFeatures(game.state);
+      game.paused = true;
+      game.changed();
+      draw();
+      toast('All stages, upgrades and attic improvements unlocked. The clock is paused.', 'good');
+    },
     use: () => world?.use(),
     useMore: () => world?.use(true),
+    airMode: (id) => run(game.do('setClimate', 'mode', id)),
+    airTarget: (n) => run(game.do('setClimate', 'target', Number(n))),
+    phone: () => openWindow('phone'),
+    phoneHomeAssistant: () => { close(); openLaptop('smart'); },
     drop: () => world?.drop(),
     leave: () => leaveLaptop(),
     bringIn: (uid) => run(game.do('bringIn', Number(uid))),
@@ -397,7 +431,12 @@ export function createApp(game, sound) {
     talk: (id) => run(game.do('talk', id)),
     rummage: () => run(game.do('rummage')),
     workOut: (uid) => { const inc = game.state.active.find((i) => i.uid === Number(uid)); if (run(game.do('workOut', Number(uid))) && ui.dialog === 'incident') openIncident(inc, ui.inPerson); },
+    joinPool: (uid) => run(game.do('joinPool', Number(uid))),
+    leavePool: (uid) => run(game.do('leavePool', Number(uid))),
+    poolAll: () => run(game.do('poolAll')),
+    gatherPool: () => run(game.do('gatherPool')),
     joinCluster: (uid) => run(game.do('join', Number(uid))),
+    clusterAll: () => run(game.do('joinAll')),
     leaveCluster: (uid) => run(game.do('leave', Number(uid))),
     convert: (arg) => { const [id, way] = split(arg); run(game.do('convert', id, way ?? 'local')); },
     rescue: (id) => run(game.do('rescue', id)),
@@ -407,8 +446,13 @@ export function createApp(game, sound) {
     setLevel: (id) => run(game.do('setLevel', id)),
     undo: (uid) => run(game.do('undo', Number(uid))),
     settle: (id) => run(game.do('settle', id)),
-    dig: () => run(game.do('dig')),
-    climbOut: () => run(game.do('climbOut')),
+    atticVisit: () => run(game.do('atticVisit')),
+    atticSearch: () => run(game.do('atticSearch')),
+    atticTrace: () => run(game.do('atticTrace')),
+    atticClear: () => run(game.do('atticClear')),
+    atticRetrieve: (uid) => run(game.do('atticRetrieve', Number(uid))),
+    atticLeave: () => run(game.do('atticLeave')),
+    atticUpgrade: (id) => run(game.do('atticUpgrade', id)),
     explainMoney: (arg) => { const [uid, story] = split(arg); run(game.do('explain', Number(uid), story)); },
     shareWifi: (open) => run(game.do('shareWifi', open === 'open')),
     denyCat: () => run(game.do('denyCat')),
@@ -447,10 +491,7 @@ export function createApp(game, sound) {
     tempt: (choice) => fiddled(game.do('tempt', choice)),
     mode: (id) => { ui.mode = id; draw(); },
     heir: () => { ui.heir = !ui.heir; draw(); },
-    packs: () => open('packs full', menus.packsDialog(about())),
-    addPack: async () => { const file = $('pack-file').files[0]; packed(addPack(game.state, file ? await file.text() : $('pack-text').value)); },
-    removePack: (key) => packed(removePack(game.state, key)),
-    examplePack: async () => { try { const reply = await fetch('packs/example.json'); if (!reply.ok) throw new Error(); download('example-pack.json', await reply.text(), 'application/json'); } catch { toast('The example is not where it should be. It has been working from home.', 'warn'); } },
+    doThing: (id) => run(game.do('use', id)),
     flick: (id) => run(game.do('flick', id)),
     genStart: () => run(game.do('startGenerator')),
     genStop: () => run(game.do('stopGenerator')),
@@ -461,6 +502,7 @@ export function createApp(game, sound) {
     speed: (n) => { game.speed = Number(n); game.paused = false; game.together.pace(); draw(); },
     together: () => showTogether(),
     openLab: async () => { await game.together.open(); if (game.together.info.on) game.changed(); },
+    quickMatch: async () => { await game.together.quickMatch(); if (game.together.info.on && game.together.info.owner) game.changed(); },
     joinLab: async () => { const code = $('room-code').value; await game.together.join(code); },
     invite: () => game.together.invite(),
     leaveLab: () => { game.together.leave(); },
@@ -474,9 +516,10 @@ export function createApp(game, sound) {
     clash: (choice) => { game.choose(choice); freshRun(); draw(); if (ui.atTitle) showTitle(); else close(); toast('Settled. The other one is put aside, on the opening screen.', 'good'); },
     clashFile: () => { const other = game.aside(); if (other) download('home-lab-put-aside.json', JSON.stringify(other), 'application/json'); },
     title: () => showTitle(),
-    home: () => showTitle(),
+    home: () => { ui.startTogether = false; showTitle(); },
     resume: () => { leaveTitle(); close(); draw(); },
-    newGame: () => showCharacters(),
+    newGame: () => { ui.startTogether = false; showCharacters(); },
+    newMultiplayerGame: () => { ui.startTogether = true; showCharacters(); },
     pick: (id) => { ui.pick = id; attend(); draw(); },
     swapRun: () => { if (game.swap()) { freshRun(); leaveTitle(); close(); draw(); toast('Welcome back. The clock is paused.', 'good'); } },
     board: () => showBoard(),
@@ -503,18 +546,22 @@ export function createApp(game, sound) {
     remove: (id) => run(game.do('remove', id)),
     moveHost: (arg) => { const [id, uid] = split(arg); run(game.do('move', id, 'host', Number(uid))); },
     moveVol: (arg) => { const [id, uid] = split(arg); run(game.do('move', id, 'vol', Number(uid))); },
-    ...migrateActions({ ui, game, draw, toast, run, browse }),
+    ...migrateActions({ ui, game, latest: () => latest, draw, toast, run, browse }),
     order: (id) => run(game.do('order', id)),
     sell: (uid) => { if (run(game.do('sell', Number(uid)))) { ui.selected = null; draw(); } },
     repair: (uid) => run(game.do('repair', Number(uid))),
     upgrade: (id) => run(game.do('upgrade', id)),
     link: (id) => run(game.do('switchLink', id)),
+    acceptIspCustomer: () => run(game.do('acceptIspCustomer')),
+    declineIspCustomer: () => run(game.do('declineIspCustomer')),
     activity: (id) => run(game.do('doActivity', id)),
     decide: (arg) => { const [uid, choice] = split(arg); decide(Number(uid), choice); },
     advance: () => { if (run(game.do('advanceStage'))) open('intro', dialogs.introDialog(game.state.stage)); },
     signoff: () => { if (run(game.do('signOff'))) next(); },
     ending: (id) => { game.do('chooseEnding', id); game.changed(); draw(); close(); },
     newRun: () => {
+      const startTogether = ui.startTogether;
+      ui.startTogether = false;
       const player = $('player').value.trim();
       game.set('character', ui.pick);
       game.set('player', player);
@@ -525,6 +572,10 @@ export function createApp(game, sound) {
       leaveTitle();
       draw();
       open('intro', dialogs.introDialog(1, ui.walk, game.state.heir ? game.state.log.find((e) => e.text.startsWith('You have taken over'))?.text : null));
+      if (startTogether) game.together.open().then(() => {
+        if (game.together.info.on) game.changed();
+        else if (game.together.info.trouble) toast(game.together.info.trouble, 'warn');
+      });
     },
     importAsk: () => open('import full', menus.importDialog(about(), '')),
     importRun: async () => {
@@ -545,10 +596,6 @@ export function createApp(game, sound) {
     if (run(result) && inc && ui.dialog === 'incident') { openIncident(inc, ui.inPerson); toast(result.text); }
   }
   const nameBox = (uid) => (dialog.open ? dialog : document).querySelector(`[data-name="${uid}"]`);
-  function packed(result) {
-    if (result.ok) { game.changed(); game.together.pace(); draw(); }
-    open('packs full', menus.packsDialog(about(), result));
-  }
   function fiddled(result) {
     ui.game = null;
     if (!result.ok) { toast(result.text, 'warn'); draw(); return; }
@@ -580,7 +627,7 @@ export function createApp(game, sound) {
   function clearSearch(id) { const box = document.querySelector(`[data-search="${id}"]`); if (box) box.value = ''; }
 
   function freshRun() {
-    if (world) { place = 'garage'; world.stand(0.4, 4.2, 0.45); }
+    if (world) { place = 'garage'; world.comeIn(); }
     ui.selected = ui.manage = ui.viewStage = ui.term = null;
     Object.assign(ui, { tab: 'home', kind: null, product: null, category: null, place: null, layout: null, plan: {}, picks: [], search: {}, past: [], future: [] });
   }
@@ -590,7 +637,7 @@ export function createApp(game, sound) {
     // A dialog that has only just opened should not swallow a click meant for the lab.
     if (dialog.contains(node) && performance.now() - ui.dialogAt < 300) return;
     if (node.getAttribute('aria-disabled') === 'true') { toast(node.title || 'Not possible right now.', 'warn'); return; }
-    if (game.together.visiting() && ['newGame', 'newRun', 'swapRun', 'importRun', 'importAsk', 'clash', 'addPack', 'removePack'].includes(name)) { toast('You are in somebody else\'s lab. Leave it first, from Together.', 'warn'); return; }
+    if (game.together.visiting() && ['newGame', 'newMultiplayerGame', 'newRun', 'swapRun', 'importRun', 'importAsk', 'clash'].includes(name)) { toast('You are in somebody else\'s lab. Leave it first, from Together.', 'warn'); return; }
     ACTIONS[name](arg);
   }
 
@@ -598,6 +645,9 @@ export function createApp(game, sound) {
     const node = event.target.closest('[data-act]');
     if (node) activate(node);
   });
+  document.addEventListener('toggle', (event) => {
+    if (event.target.matches('#dev-tools details')) ui.devToolsOpen = event.target.open;
+  }, true);
   document.addEventListener('change', (event) => {
     const key = event.target.dataset?.setting;
     if (!key) return;
@@ -661,6 +711,47 @@ export function createApp(game, sound) {
 
   wireTerminal({ ui, game, draw, still });
 
+  // ---- Controllers ----
+  const padding = () => ui.window === 'fiddler' && ui.game && !ui.game.done;
+  const later = (by) => {
+    const at = BALANCE.speeds.indexOf(game.speed) + by;
+    if (at >= 0 && at < BALANCE.speeds.length) { ACTIONS.speed(BALANCE.speeds[at]); toast(`${BALANCE.speeds[at]}x`); }
+  };
+  /** The next page along, in the menu or on the laptop. */
+  function turnPage(by) {
+    const tabs = [...(dialog.open ? dialog.querySelectorAll('.shell-tab') : $('tabs').querySelectorAll('[role="tab"]'))];
+    const at = tabs.findIndex((x) => x.getAttribute('aria-current') === 'page' || x.getAttribute('aria-selected') === 'true');
+    const id = tabs[(at + by + tabs.length) % tabs.length]?.id;
+    const to = tabs[(at + by + tabs.length) % tabs.length];
+    if (!to) return;
+    activate(to);
+    (id ? $(id) : dialog.querySelector('.shell-tab[aria-current="page"]'))?.focus();
+  }
+  function goBack() {
+    if (!dialog.open) { leaveLaptop(); return; }
+    const up = dialog.querySelector('.shell-head .quiet[data-act]:not([data-act="title"]):not(.shut)');
+    if (up) activate(up);
+    else dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+  }
+  const PAD_ACTS = {
+    use: () => ACTIONS.use(), more: () => ACTIONS.useMore(), drop: () => ACTIONS.drop(), menu: () => ACTIONS.menu(),
+    fiddler: () => { if (hasFiddler(game.state)) openWindow('fiddler'); },
+    pause: () => { if (!ui.atTitle && !ui.dialog) { ACTIONS.pause(); toast(game.paused ? 'Paused' : 'Off we go'); } },
+    slower: () => later(-1), faster: () => later(1), previous: () => turnPage(-1), next: () => turnPage(1), back: goBack,
+    start: () => { if (!dialog.open) ACTIONS.menu(); else if (!MUST_ANSWER.includes(ui.dialog)) close(); },
+    up: () => padKey('up'), down: () => padKey('down'), left: () => padKey('left'), right: () => padKey('right'), ok: () => padKey('ok'),
+  };
+  const pad = createGamepad({
+    mode: () => (padding() ? 'game' : world && place === 'garage' && !ui.dialog ? 'walk' : 'menu'),
+    scope: () => (dialog.open ? dialog : document.body), act: (name) => PAD_ACTS[name](), player: () => world?.player ?? null, speed: () => game.settings.padSpeed,
+    changed(on) {
+      game.usingPad = on;
+      $('prompt').dataset.text = '';
+      $('prompt-more').querySelector('.key').replaceChildren(on ? face('left') : h('kbd', {}, 'R'));
+      if (latest) draw();
+    },
+  });
+
   /** The line under the cross-hair: [words, what it does], or null. */
   function showPrompt(offer) {
     const box = $('prompt');
@@ -670,7 +761,7 @@ export function createApp(game, sound) {
     if (!text || (box.dataset.text === text && box.dataset.can === String(Boolean(offer[1])))) return;
     box.dataset.text = text;
     box.dataset.can = String(Boolean(offer[1]));
-    box.replaceChildren(...(offer[1] ? [h('kbd', {}, 'E'), ` ${text}`] : [text]));
+    box.replaceChildren(...(offer[1] ? [pad.using() ? face('bottom') : h('kbd', {}, 'E'), ` ${text}`] : [text]));
   }
 
   const mark = { at: 0, last: 0 };
@@ -689,7 +780,7 @@ export function createApp(game, sound) {
   }
 
   return {
-    latest: () => latest, animate, openWindow, savesChanged,
+    pad, latest: () => latest, animate, openWindow, savesChanged,
     draw, toast, next, showTitle, incidentStarted, attachWorld, openLaptop, openDevice, openIncident, done, showPrompt,
     walkMenu: () => { if (!ui.dialog && place === 'garage') ACTIONS.menu(); },
     walking: () => world !== null && place === 'garage',

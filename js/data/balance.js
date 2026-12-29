@@ -28,7 +28,8 @@ export const BALANCE = {
   ups: { freshDays: 90, efficiency: 0.9, rechargePerHour: 0.125, dudBase: 0.003, dudWear: 0.02 },
   solar: { export: 0.09, dirt: 0.55, reserve: 0.5, topUpW: 1500 }, // reserve: what a wall battery keeps back for a power cut
   generator: { tank: 40, perKwh: 0.34, idle: 0.4, pricePerLitre: 1.55, noise: 14, startOdds: 0.97, stale: 0.55, staleDays: 200, wear: 0.3 },
-  cluster: { minNodes: 3, moveHours: 1, copyPerHour: 1, keepFree: 0.12 },
+  pool: { stage: 5, minDisks: 3, minGb: 1000, perHour: 6, keepFree: 0.05, uneven: 0.08 }, // see engine/pool.js
+  cluster: { minNodes: 3, moveHours: 1, copyPerHour: 1, keepFree: 0.12, shiftsPerHour: 8, uneven: 0.05 },
   drill: { hours: 12, grace: 3, freshDays: 120 },
   delivery: { minHours: 18, maxHours: 66, outsideHours: 144, neighbourHours: 30 },
   jobs: { firstAfterDays: 9, minDays: 7, spreadDays: 9, maxWaiting: 2, patienceDays: 14 },
@@ -37,7 +38,6 @@ export const BALANCE = {
   dust: { perDay: 1 / 55, heat: 0.3, wear: 0.8, doorOpen: 1.6 },
   climate: { perUnit: 7, wattsPerDegree: 85, recoverW: 900, coldBelow: 14, hotAbove: 17, gasPerKwh: 0.07, lowest: 15, highest: 32 }, // perUnit: degrees one air conditioner can take away
   joysPerDay: 3, // how many small pleasures count
-  rowU: 24, // height of each rack down the middle
   doorCooling: 2.5, // degrees, with the garage door up
   backup: { freshDays: 60, goodChance: 0.5, tested: 8, lucky: 14, none: 80 },
 };

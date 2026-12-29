@@ -47,6 +47,8 @@ export function validateContent() {
   }
   for (const u of UPGRADES) {
     for (const id of u.blocks ?? []) check(incidents.has(id), `upgrade ${u.id}: blocks unknown incident ${id}`);
+    for (const id of [...(u.requiresLinks ?? []), ...(u.requiresLink ? [u.requiresLink] : [])]) check(links.has(id), `upgrade ${u.id}: unknown link ${id}`);
+    for (const id of u.requiresAnyUpgrade ?? []) check(UPGRADES.some((x) => x.id === id), `upgrade ${u.id}: unknown upgrade ${id}`);
     if (u.requiresTag) check(HARDWARE.some((h) => h.tags.includes(u.requiresTag)), `upgrade ${u.id}: unknown hardware`);
     if (u.requiresService) check(services.has(u.requiresService), `upgrade ${u.id}: unknown service`);
   }

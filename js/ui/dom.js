@@ -25,7 +25,9 @@ function morph(from, to) {
     if (from.data !== to.data) from.data = to.data;
     return;
   }
-  for (const { name } of [...from.attributes]) if (!to.hasAttribute(name)) from.removeAttribute(name);
+  // Whether a section is open is up to whoever opened it.
+  const theirs = (name) => name === 'open' && from.nodeName === 'DETAILS';
+  for (const { name } of [...from.attributes]) if (!to.hasAttribute(name) && !theirs(name)) from.removeAttribute(name);
   for (const { name, value } of to.attributes) if (from.getAttribute(name) !== value) from.setAttribute(name, value);
   morphChildren(from, [...to.childNodes]);
 }

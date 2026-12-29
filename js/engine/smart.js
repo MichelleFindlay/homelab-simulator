@@ -1,6 +1,6 @@
 // The smart home. Lovely while Home Assistant is up. When it is not, you own a great many things that used to have switches.
 import { SMART, SMART_GROUPS } from '../data/smart.js';
-import { ACTS, STARTS_OFF } from '../data/acts.js';
+import { ACTS, JOBS, STARTS_OFF } from '../data/acts.js';
 import { clamp, log } from './state.js';
 import { owe } from './docs.js';
 import { cloudPrice, isDead, makerOf, rescuePrice, sellerFor } from './cloud.js';
@@ -52,7 +52,7 @@ export function convert(state, id, way = 'local') {
     state.cloud[id] = maker.id;
     how = `through ${maker.name}. It took a minute, an account and your date of birth`;
   } else { pay(state, def.price); how = `over ${PROTOCOLS[protocolOf(id)].name}`; }
-  state.smart[id] = !STARTS_OFF.has(ACTS.get(id).kind); // true: switched on, locked or running
+  state.smart[id] = !STARTS_OFF.has(ACTS.get(id).kind) && !JOBS.has(id); // true: switched on, locked or running
   owe(state, way === 'cloud' ? 0.1 : 0.5);
   const text = `${def.name} is now smart, ${how}. ${groupDone(state, def.group) ? `That is all of ${smartGroups.get(def.group).name}.` : way === 'cloud' ? 'It would like to send you offers.' : 'Home Assistant has discovered it, and would like you to choose an area.'}`;
   log(state, 'info', text);
@@ -70,7 +70,8 @@ export function rescue(state, id) {
   const { name } = makerOf(state.cloud[id]);
   pay(state, rescuePrice(smartThings.get(id)));
   delete state.cloud[id];
-  state.smart[id] = true;
+  state.smart[id] = !JOBS.has(id);
+  delete state.chores[id];
   owe(state, 0.5);
   state.sanity = clamp(state.sanity - 1);
   const text = `${smartThings.get(id).name}: freed from ${name}, with four wires and a video by a teenager. It answers to you now. Sanity −1.`;
@@ -81,6 +82,7 @@ export function rescue(state, id) {
 export function unsmart(state, id) {
   if (state.smart[id] === undefined) return { ok: false, text: 'It has a switch already' };
   delete state.smart[id];
+  delete state.chores[id];
   delete state.cloud[id];
   const text = `${smartThings.get(id).name}: the switch is back. It goes click. Everybody has had a turn.`;
   log(state, 'info', text);

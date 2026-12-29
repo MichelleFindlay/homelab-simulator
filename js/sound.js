@@ -12,15 +12,17 @@ export function voicesFor(machines) {
 export function createSound() {
   let audio = null;
   let hall = null; // the fans and the servers, all together
+  let motor = null; // the generator, outside the garage
   const buffers = {};
   const voices = new Map(); // uid -> { osc, gain }
   let last = { machines: [], noise: 0, power: false, near: 1, level: 1 };
+  let generatorLast = { running: false, near: 0, wall: true, level: 1 };
   let was = null; // whether there was power, the last time anybody listened
   let rang = -Infinity;
   const sound = {
-    on: true, play, doorbell, lab, gadget,
+    on: true, play, doorbell, lab, generator, gadget,
     /** For tests: how loud the lab is asking to be, and how many voices it has. */
-    now: () => ({ ready: Boolean(audio), voices: voices.size, loud: hall ? hall.aim : 0, fans: hall ? hall.fansAim : 0 }),
+    now: () => ({ ready: Boolean(audio), voices: voices.size, loud: hall ? hall.aim : 0, fans: hall ? hall.fansAim : 0, generator: motor ? motor.aim : 0 }),
   };
 
   async function start() {
@@ -28,6 +30,7 @@ export function createSound() {
     audio = new AudioContext();
     build();
     lab(last);
+    generator(generatorLast);
     await Promise.all(NAMES.map(async (name) => {
       // A missing or undecodable sound is only silence.
       try { buffers[name] = await audio.decodeAudioData(await (await fetch(`assets/audio/${name}.ogg`)).arrayBuffer()); } catch { /* quiet */ }
@@ -149,8 +152,42 @@ export function createSound() {
     loop.connect(band).connect(fans).connect(out);
     loop.start();
     hall = { out, wall, band, fans, aim: 0, fansAim: 0 };
+
+    const engineOut = audio.createGain();
+    engineOut.gain.value = 0;
+    engineOut.connect(audio.destination);
+    const engineLow = audio.createBiquadFilter();
+    engineLow.type = 'lowpass';
+    engineLow.frequency.value = 220;
+    const engine = audio.createOscillator();
+    engine.type = 'sawtooth';
+    engine.frequency.value = 57;
+    const engineGain = audio.createGain();
+    engineGain.gain.value = 0.022;
+    engine.connect(engineLow).connect(engineGain).connect(engineOut);
+    engine.start();
+    const rattle = audio.createBufferSource();
+    rattle.buffer = air;
+    rattle.loop = true;
+    const rattleFilter = audio.createBiquadFilter();
+    rattleFilter.type = 'bandpass';
+    rattleFilter.frequency.value = 360;
+    rattleFilter.Q.value = 0.7;
+    const rattleGain = audio.createGain();
+    rattleGain.gain.value = 0.32;
+    rattle.connect(rattleFilter).connect(rattleGain).connect(engineOut);
+    rattle.start();
+    motor = { out: engineOut, aim: 0 };
   }
   const to = (param, value, seconds) => { param.cancelScheduledValues(audio.currentTime); param.setValueAtTime(param.value, audio.currentTime); param.setTargetAtTime(value, audio.currentTime, seconds / 3); };
+  function generator(next) {
+    generatorLast = next;
+    if (!motor) return;
+    const wanted = sound.on && next.running ? next.level * next.near * (next.wall ? 0.12 : 0.45) : 0;
+    if (Math.abs(motor.aim - wanted) < 0.003) return;
+    to(motor.out.gain, wanted, 0.4);
+    motor.aim = wanted;
+  }
   /** What is running now. near: 1 beside it, 0 far away. wall: whether there is one in between. level: the volume setting. */
   function lab(next) {
     last = next;
@@ -188,7 +225,7 @@ export function createSound() {
     was = power;
   }
 
-  for (const type of ['pointerdown', 'keydown']) addEventListener(type, start);
+  for (const type of ['pointerdown', 'keydown', 'padpress']) addEventListener(type, start);
   document.addEventListener('visibilitychange', () => { if (audio) (document.hidden ? audio.suspend() : audio.resume()).catch(() => {}); });
   return sound;
 }

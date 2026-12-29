@@ -10,6 +10,38 @@ const WORDS = {
   host: { tab: 'By computer', size: 'Memory', what: 'computer', intro: 'What runs where. Drag a service to another computer, or pick a few and put them there together.' },
   vol: { tab: 'By disk', size: 'Disk', what: 'disk', intro: 'What is stored where. Drag a service\'s data to another disk, or pick a few and put them there together.' },
 };
+/** The cluster runs things as one machine, and the pool stores them as one disk, so each has one lane. */
+const GROUP = -1;
+const membersOf = (state, kind) => { const all = kind === 'host' ? state.nodes : state.pool.disks; return all.length > 1 ? all : []; };
+const groupName = (kind) => (kind === 'host' ? 'The cluster' : 'The storage pool');
+/** The device a service would really go to: itself, or whichever part of the group has most room. Null when none has. */
+function placeFor(state, kind, plan, id, uid) {
+  if (uid !== GROUP) return uid;
+  const members = membersOf(state, kind);
+  if (members.includes(state.services[id][kind])) return state.services[id][kind];
+  if (members.includes(plan[id])) return plan[id];
+  const def = services.get(id);
+  const full = (x) => (kind === 'host' ? (x.cpu + def.cpu) / x.def.cpu : x.used / x.size);
+  return layoutOf(state, kind, plan).filter((x) => members.includes(x.uid) && !whyNotLand(state, kind, id, x.uid) && x.used + sizeOf(def, kind) <= x.size).sort((a, b) => full(a) - full(b))[0]?.uid ?? null;
+}
+const whyNotPlace = (state, kind, plan, id, uid) => {
+  const to = placeFor(state, kind, plan, id, uid);
+  if (to === null) return `${groupName(kind)} has no room for ${services.get(id).name}`;
+  return to === state.services[id][kind] ? null : whyNotLand(state, kind, id, to);
+};
+/** The lanes to draw: the group first, then everything that is still on its own. */
+function lanesOf(state, d, kind, plan) {
+  const members = membersOf(state, kind);
+  const names = deviceNames(state);
+  const all = layoutOf(state, kind, plan).map((x) => ({ ...x, name: names.get(x.uid), cores: x.def.cpu, mark: deviceStatus(state, d, x.item) }));
+  const inside = all.filter((x) => members.includes(x.uid));
+  if (!inside.length) return all;
+  const sum = (key) => inside.reduce((n, x) => n + (x[key] ?? 0), 0);
+  const ok = kind === 'host' ? d.cluster.ok : d.pool.ok;
+  const group = { uid: GROUP, name: groupName(kind), ids: inside.flatMap((x) => x.ids), size: sum('size'), used: sum('used'), over: sum('over'), cpu: sum('cpu'), cores: sum('cores'), copies: sum('copies'), parts: inside.length,
+    def: { gpu: inside.some((x) => x.def.gpu), redundant: ok }, mark: [ok ? { glyph: '●', level: 'ok' } : { glyph: '▲', level: 'warn' }, ok ? 'Working' : 'Too few of it here'] };
+  return [group, ...all.filter((x) => !members.includes(x.uid))];
+}
 const many = (n) => `${n} ${n === 1 ? 'service' : 'services'}`;
 const gb = (n) => gigabytes(Math.round(n * 10) / 10);
 const sizeOf = (def, kind) => (kind === 'host' ? def.ram : def.gb);
@@ -22,7 +54,8 @@ export const layoutSwitch = (ui) => h('div', { class: 'chips', role: 'group', 'a
 function chip(state, d, ui, kind, plan, names, id) {
   const def = services.get(id);
   const why = whyNotLift(state, kind, id);
-  const from = id in plan ? names.get(state.services[id][kind]) : null;
+  const home = state.services[id][kind];
+  const from = id in plan ? (membersOf(state, kind).includes(home) ? groupName(kind).toLowerCase() : names.get(home)) : null;
   const picked = ui.picks.includes(id);
   const s = STATUS[d.services[id].status];
   return h('li', { 'data-key': id }, h('button', {
@@ -34,26 +67,26 @@ function chip(state, d, ui, kind, plan, names, id) {
 
 function lane(state, d, ui, kind, plan, names, x) {
   const words = WORDS[kind];
-  const name = names.get(x.uid);
+  const { name } = x;
   const over = ui.drag?.over === x.uid;
-  const refuse = over ? ui.drag.ids.map((id) => whyNotLand(state, kind, id, x.uid)).find(Boolean) : null;
+  const refuse = over ? ui.drag.ids.map((id) => whyNotPlace(state, kind, plan, id, x.uid)).find(Boolean) : null;
   const scale = Math.max(x.size, x.used);
   const part = (gbs) => `width:${((gbs / scale) * 100).toFixed(2)}%`;
   const note = x.over ? ` ✕ ${gb(x.over)} too much` : '';
   return h('section', { class: `card lane ${over ? (refuse ? 'refuse' : 'over') : ''} ${x.over ? 'full' : ''}`, 'data-key': `m${x.uid}`, 'data-lane': x.uid, 'aria-label': name },
-    h('div', { class: 'lane-head' }, h('h4', {}, name), status(deviceStatus(state, d, x.item))),
+    h('div', { class: 'lane-head' }, h('h4', {}, name), status(...[x.mark].flat())),
     h('div', { class: `bar ${x.over ? 'bad' : 'ok'}` },
       h('div', { class: 'bar-text' }, h('span', {}, words.size), h('span', { class: 'num' }, `${gb(x.used)} of ${gb(x.size)}${note}`)),
       h('div', { class: 'pieces', 'aria-hidden': 'true' }, x.ids.map((id) => h('i', { 'data-key': id, class: id in plan ? 'planned' : '', style: `${part(sizeOf(services.get(id), kind))};--hue:${hue(services.get(id))}`, title: services.get(id).name })),
         x.copies > 0 ? h('i', { 'data-key': 'copies', class: 'copies', style: part(x.copies), title: 'Second copies' }) : null)),
-    kind === 'host' ? bar('Processor', x.cpu, x.def.cpu, `${trimNumber(x.cpu)} of ${x.def.cpu}`) : null,
-    facts(kind === 'host' && x.def.gpu && 'Has a GPU', kind === 'host' && state.nodes.includes(x.uid) && 'In the cluster', kind === 'vol' && x.def.redundant && 'Survives one dead disk', x.copies > 0 && `${gb(x.copies)} of second copies`),
+    kind === 'host' ? bar('Processor', x.cpu, x.cores, `${trimNumber(x.cpu)} of ${x.cores}`) : null,
+    facts(kind === 'host' && x.def.gpu && 'Has a GPU', x.parts && `${x.parts} ${WORDS[kind].what}s, sharing it out between them`, kind === 'vol' && x.def.redundant && 'Survives one dead disk', x.copies > 0 && `${gb(x.copies)} of second copies`),
     x.ids.length ? h('ul', { class: 'svcs' }, x.ids.map((id) => chip(state, d, ui, kind, plan, names, id)))
       : h('p', { class: 'empty svcs' }, refuse ?? 'Nothing here. Enjoy it while it lasts.'),
     h('div', { class: 'row lane-foot' },
-      ui.picks.length ? button(`Put ${ui.picks.length} here`, 'putHere', { arg: x.uid, small: true, kind: 'primary', why: ui.picks.map((id) => whyNotLand(state, kind, id, x.uid)).find(Boolean) ?? null, attrs: { 'data-key': 'put', 'aria-label': `Put ${many(ui.picks.length)} on ${name}` } }) : null,
+      ui.picks.length ? button(`Put ${ui.picks.length} here`, 'putHere', { arg: x.uid, small: true, kind: 'primary', why: ui.picks.map((id) => whyNotPlace(state, kind, plan, id, x.uid)).find(Boolean) ?? null, attrs: { 'data-key': 'put', 'aria-label': `Put ${many(ui.picks.length)} on ${name}` } }) : null,
       button('Pick all', 'pickLane', { arg: x.uid, small: true, why: x.ids.length ? null : 'Nothing here to pick', attrs: { 'data-key': 'all', 'aria-label': `Pick everything on ${name}` } }),
-      button('Empty it', 'emptyLane', { arg: x.uid, small: true, why: x.ids.length ? null : 'It is empty already', attrs: { 'data-key': 'empty', 'aria-label': `Empty ${name}, spreading its services over the others` } })));
+      x.uid === GROUP ? null : button('Empty it', 'emptyLane', { arg: x.uid, small: true, why: x.ids.length ? null : 'It is empty already', attrs: { 'data-key': 'empty', 'aria-label': `Empty ${name}, spreading its services over the others` } })));
 }
 
 export function migratePage(state, d, ui) {
@@ -63,7 +96,7 @@ export function migratePage(state, d, ui) {
   ui.picks = ui.picks.filter((id) => !whyNotLift(state, kind, id));
   const { plan } = ui;
   const names = deviceNames(state);
-  const lanes = layoutOf(state, kind, plan);
+  const lanes = lanesOf(state, d, kind, plan);
   const moving = Object.keys(plan);
   const waiting = heldUp(state, moving);
   const why = moving.length ? whyNotMigrate(state, kind, plan) : `Put something on another ${words.what} first`;
@@ -84,18 +117,22 @@ export function migratePage(state, d, ui) {
 }
 
 /** Everything the page can do, including being dragged about. */
-export function migrateActions({ ui, game, draw, toast, run, browse }) {
+export function migrateActions({ ui, game, latest, draw, toast, run, browse }) {
   const clear = () => { ui.plan = {}; ui.picks = []; };
   /** Returns whether they were allowed to go there. */
   function place(ids, uid) {
     const kind = ui.layout;
-    const why = ids.map((id) => whyNotLift(game.state, kind, id) ?? (game.state.services[id][kind] === uid ? null : whyNotLand(game.state, kind, id, uid))).find(Boolean);
-    if (why) { toast(`${why}.`, 'warn'); return false; }
-    ui.plan = tidyPlan(game.state, kind, { ...ui.plan, ...Object.fromEntries(ids.map((id) => [id, uid])) });
+    let plan = { ...ui.plan };
+    for (const id of ids) {
+      const why = whyNotLift(game.state, kind, id) ?? whyNotPlace(game.state, kind, plan, id, uid);
+      if (why) { toast(`${why}.`, 'warn'); return false; }
+      plan = { ...plan, [id]: placeFor(game.state, kind, plan, id, uid) };
+    }
+    ui.plan = tidyPlan(game.state, kind, plan);
     ui.picks = ui.picks.filter((id) => !ids.includes(id));
     return true;
   }
-  const laneOf = (uid) => layoutOf(game.state, ui.layout, ui.plan).find((x) => x.uid === Number(uid));
+  const laneOf = (uid) => lanesOf(game.state, latest(), ui.layout, ui.plan).find((x) => x.uid === Number(uid));
   wireDrag({ ui, draw, toast, place, whyNot: (id) => whyNotLift(game.state, ui.layout, id) });
   return {
     layout: (kind) => { if ((ui.layout ?? '') !== kind) clear(); browse({ tab: 'services', layout: kind || null }); },

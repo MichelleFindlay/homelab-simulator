@@ -1,12 +1,11 @@
 // Tests for the rules added later: names, alerts, the pile, auctions, the cloud, feuds, the garden, holidays, temporary fixes,
 // desperate measures, the bank statement, inheriting, the cat, the Fiddler Nil and the endings nobody mentions.
-import { readFileSync } from 'node:fs';
 import { newGame, addHardware, log } from '../js/engine/state.js';
 import { tick } from '../js/engine/sim.js';
 import { derive } from '../js/engine/derive.js';
 import * as act from '../js/engine/actions.js';
 import { exportSave, importSave } from '../js/engine/save.js';
-import { eligible, fixCost, maybeStartIncident, startIncident, visible } from '../js/engine/incidents.js';
+import { fixCost, maybeStartIncident, startIncident, visible } from '../js/engine/incidents.js';
 import { hardware, incidents, nameOf } from '../js/engine/content.js';
 import { OPS, perform } from '../js/engine/ops.js';
 import { rename, slugOf } from '../js/engine/names.js';
@@ -19,13 +18,12 @@ import { flick } from '../js/engine/scenes.js';
 import { feuding, paused, runFeuds, settle, whyNotSettle } from '../js/engine/feuds.js';
 import { goAway, whyNotHoliday } from '../js/engine/away.js';
 import { YEAR, isLoadBearing, undo } from '../js/engine/temporary.js';
-import { climbOut, dig, holePot, runAssistant, search, thump, trueAccuracy } from '../js/engine/desperate.js';
+import { runAssistant, search, thump, trueAccuracy } from '../js/engine/desperate.js';
 import { explain, receipt, runReceipts, untold } from '../js/engine/receipts.js';
 import { estate } from '../js/engine/legacy.js';
 import { catHost, denyCat, runCat, shoo } from '../js/engine/cat.js';
 import { fiddle, isSulking, levelOf, pet, runFiddler, tempt, whyNotFiddle } from '../js/engine/fiddler.js';
 import { STREET, canLoop, runFinales, runStreet, shareWifi } from '../js/engine/finales.js';
-import { addPack, removePack } from '../js/engine/packs.js';
 import { scoreOf } from '../js/engine/score.js';
 import { excuse } from '../js/excuses.js';
 import { narrate } from '../js/ui/format.js';
@@ -157,7 +155,8 @@ export const LATER = {
   'cloud: cheap and easy, until the manufacturer goes': () => {
     const s = lab(3);
     s.hw = s.hw.filter((h) => !hardware.get(h.id).hub);
-    const id = 'light-bulb';
+    const id = 'light-strip';
+    assert(!smartThings.has('light-bulb'), 'the ceiling light has been removed');
     refused(convert(s, id)); // no hub
     const def = smartThings.get(id);
     assert(cloudPrice(def) < def.price);
@@ -189,12 +188,12 @@ export const LATER = {
   'cloud: the internet going takes it with it, and local things carry on': () => {
     const s = lab(3, ['hagreen']);
     must(convert(s, 'light-strip', 'cloud'));
-    must(convert(s, 'light-bulb', 'cloud'));
+    must(convert(s, 'light-dimmer', 'cloud'));
     s.routesOut['street-duct'] = s.hour + 100;
     const d = derive(s);
     assert(!d.network.up);
     equal(d.smart.lost, 2);
-    assert(/online/.test(whySilent(s, d, 'light-bulb')));
+    assert(/online/.test(whySilent(s, d, 'light-strip')));
   },
   'feuds: two rules meet, and one more rule ends it': () => {
     const s = lab(4, ['hagreen', 'zbt2', 'zbt2']);
@@ -289,18 +288,6 @@ export const LATER = {
       return item.status === 'ok';
     });
     assert(mended > 0.38 && mended < 0.58, `mended ${mended}`);
-  },
-  'rabbit hole: deeper pays more, and can fall in': () => {
-    const s = lab(2, [], 'hole');
-    refused(climbOut(s));
-    must(dig(s)); equal(s.hole.depth, 1);
-    const pot = holePot(s);
-    const { rep } = s;
-    equal(again(s).hole, s.hole);
-    must(climbOut(s)); equal(s.rep, rep + pot);
-    refused(dig(s));
-    const fell = often(60, (seed) => { const t = lab(2, [], seed); for (let i = 0; i < 9; i++) { t.sanity = 100; dig(t); if (!t.hole.depth) return true; } equal(t.hole.depth, 9); refused(dig(t)); return false; });
-    assert(fell > 0.7 && fell < 1, `fell ${fell}`);
   },
   'assistant: certain every time, right some of the time': () => {
     let [right, tried] = [0, 0];
@@ -435,11 +422,14 @@ export const LATER = {
     must(act.deploy(s, 'adblock')); run(s, 400);
     equal(sorted(again(s)), sorted(s));
     const old = JSON.parse(exportSave(s));
-    for (const k of ['alerts', 'pile', 'auction', 'cloud', 'feuds', 'temps', 'receipts', 'hole', 'cat', 'fiddler', 'street', 'declined', 'heir', 'gardenDoor']) delete old[k];
+    for (const k of ['alerts', 'pile', 'auction', 'cloud', 'feuds', 'temps', 'receipts', 'cat', 'fiddler', 'street', 'declined', 'heir', 'gardenDoor']) delete old[k];
     const back = importSave(JSON.stringify(old));
     run(back, 200);
     const odd = importSave(JSON.stringify({ ...old, alerts: 7, pile: [{ id: 'tower', uid: 'x' }, null], auction: { lots: [{ id: 'nope', uid: 5 }] }, cloud: { 'fun-tv': 'nobody' }, fiddler: { mood: 'sad', tempt: { id: 'x' } }, cat: { on: 99999 }, heir: -4, street: { homes: 1e9 } }));
     equal([odd.pile, odd.auction.lots, odd.cloud, odd.fiddler.tempt, odd.cat.on, odd.heir, odd.street.homes], [[], [], {}, null, null, 0, STREET]);
+    const legacy = importSave(JSON.stringify({ ...old, packs: [{ key: 'legacy', source: '{}' }], active: [{ uid: 90000, id: 'legacy/uncle-tidied', at: 1, deadline: 9 }] }));
+    assert(!Object.hasOwn(legacy, 'packs'), 'old pack data is ignored');
+    equal(legacy.active, [], 'incidents from removed packs are discarded');
     run(odd, 100);
   },
   'modes: the hobby is gentler, and DNS is DNS': () => {
@@ -460,42 +450,6 @@ export const LATER = {
     assert(TONES[4].asides.includes(narrate(s.log[1]).aside));
     equal(narrate(s.log[1]), narrate(again(s).log[1]), 'and it does not change its story');
   },
-  'packs: a good one works, survives a save and a journey, and comes out again': () => {
-    const s = lab(3, ['minipc', 'usbhdd']);
-    const u = itemOf(s, 'minipc').uid;
-    s.services.blog = { host: u, vol: u, busyUntil: 0, busyWhy: null, downUntil: 0, copy: null };
-    must(addPack(s, readFileSync(new URL('../packs/example.json', import.meta.url), 'utf8')));
-    refused(addPack(s, readFileSync(new URL('../packs/example.json', import.meta.url), 'utf8')));
-    const id = `${s.packs[0].key}/uncle-tidied`;
-    s.hour = 1000;
-    assert(eligible(s, derive(s)).some((d) => d.id === id));
-    assert(!eligible(lab(3, ['minipc']), derive(lab(3, ['minipc']))).some((d) => d.pack), 'only in a lab that has it');
-    const inc = startIncident(s, id, 'blog');
-    equal(again(s).active.length, 1);
-    equal(sorted(again(s).packs), sorted(s.packs));
-    must(act.decideIncident(s, inc.uid, 'bodge'));
-    assert(`${s.packs[0].key}:colours` in s.flags);
-    s.hour += 200;
-    assert(eligible(s, derive(s)).some((d) => d.id.endsWith('uncle-returns')), 'the bodge comes back');
-    equal(alertLines(s).length >= 0, true);
-    must(removePack(s, s.packs[0].key));
-    assert(!eligible(s, derive(s)).some((d) => d.pack) && !s.temps.length);
-  },
-  'packs: a bad one is refused, and says where': () => {
-    const good = () => JSON.parse(readFileSync(new URL('../packs/example.json', import.meta.url), 'utf8'));
-    const bad = (change, words) => { const p = good(); change(p, p.incidents[0]); const s = lab(3); const before = JSON.stringify(s); const r = refused(addPack(s, JSON.stringify(p))); assert(words.test(r.text), `${words}: ${r.text}`); equal(JSON.stringify(s), before); };
-    refused(addPack(lab(3), 'hello')); refused(addPack(lab(3), '[]')); refused(addPack(lab(3), 'x'.repeat(50000)));
-    bad((p, i) => { i.fix.effects = { money: 1e9 }; }, /money.*from/);
-    bad((p, i) => { i.bodge.effects = { __proto__: null, kettle: 5, chaos: 2 }; }, /kettle/);
-    bad((p, i) => { i.bodge.effects.chaos = 0; }, /chaos/);
-    bad((p, i) => { i.when = { constructor: 1 }; }, /condition/);
-    bad((p, i) => { i.target = { service: 'nope' }; }, /target/);
-    bad((p, i) => { i.ignore.outcomes[0].p = 0.1; }, /add up/);
-    bad((p, i) => { i.title = 'x'.repeat(500); }, /title/);
-    bad((p) => { p.incidents[1].id = p.incidents[0].id; }, /twice/);
-    bad((p) => { p.incidents[1].when.flag = 'other'; }, /flag/);
-    bad((p, i) => { i.desc = 7; }, /desc/);
-  },
   'excuses: live ones when asked, built-in ones whenever that fails': async () => {
     const reply = (body, ok = true) => async () => ({ ok, json: async () => body });
     equal((await excuse(true, reply({ reason: 'A goose.' }))), { text: 'A goose.', live: true });
@@ -515,7 +469,7 @@ export const LATER = {
     equal(again(s).hw.map((h) => h.inside), s.hw.map((h) => h.inside));
   },
   'ops: everything new can be asked for from another computer, and nonsense is refused': () => {
-    for (const name of ['rename', 'chase', 'triage', 'setLevel', 'listForSale', 'reuse', 'tip', 'retire', 'bid', 'collect', 'rescue', 'unsmart', 'settle', 'goAway', 'undo', 'search', 'thump', 'giveExcuse', 'dig', 'climbOut', 'explain', 'shoo', 'denyCat', 'fiddle', 'pet', 'tempt', 'shareWifi', 'setGardenDoor']) {
+    for (const name of ['rename', 'chase', 'triage', 'setLevel', 'listForSale', 'reuse', 'tip', 'retire', 'bid', 'collect', 'rescue', 'unsmart', 'settle', 'goAway', 'undo', 'search', 'thump', 'giveExcuse', 'explain', 'shoo', 'denyCat', 'fiddle', 'pet', 'tempt', 'shareWifi', 'setGardenDoor']) {
       assert(OPS[name], name);
       if (name === 'goAway') continue;
       for (const args of [[], ['nonsense'], [-1, 'x'], [null, null]]) { const r = perform(lab(3), name, args); assert(typeof r.ok === 'boolean' && typeof r.text === 'string', `${name} ${JSON.stringify(args)}`); }

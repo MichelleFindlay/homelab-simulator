@@ -1,15 +1,16 @@
 // The lab itself in three dimensions: furniture for the stage, every device you own, its lights and cables, and boxes.
 // Positions come from the engine's own packing, so a full shelf here is a full shelf there.
 import * as T from '../vendor/three.module.min.js';
-import { box, cylinder, paint } from './garage.js';
+import { PRINT_BENCH, box, cylinder, paint } from './garage.js';
+import { colour } from './bake.js';
 import * as tex from './textures.js';
-import { CABLES, CELL, UNIT, BAY } from '../ui/rack.js';
+import { CABLES, CELL, UNIT, BAY, patchLeads } from '../ui/rack.js';
 import { deviceStatus } from '../ui/format.js';
-import { hardware, links, nameOf, stageOf } from '../engine/content.js';
+import { hardware, nameOf, stageOf } from '../engine/content.js';
 import { NOTES, NOTE_COLOURS } from '../data/notes.js';
 import { hashSeed } from '../engine/rng.js';
 import { isHeavy, parcelName } from '../engine/parcels.js';
-import { racksOf } from '../engine/shelf.js';
+import { ROUTER_U, racksOf, routerSize, routerSlot } from '../engine/shelf.js';
 
 const M = 0.12 / CELL; // metres per drawing unit
 const RACK = { x: 0.62, bottom: 0.12, unit: UNIT * M, width: BAY * M };
@@ -20,10 +21,15 @@ const PLACES = {
 };
 /** The row down the middle of the garage. Each rack faces the bench. x: the front, z: the near side of the first, step: from one to the next. */
 const MIDDLE = { x: 0.24, z: 2.2, step: 0.8, deep: 0.5 };
+/** The crash cart, out of the way under the whiteboard by the garage door. */
+export const CART = { x: 3.33, z: 6.56 };
 const LADDER = { y: 2.42, x: 0.5 }; // the cable ladder overhead
 /** Where the cable goes in and the light is, for each size of router. */
 const ROUTERS = [{ y: 2.33, z: 0.26, light: [-1.04, 2.34, 0.243], thick: 0.006 }, { y: 2.34, z: 0.3, light: [-0.97, 2.35, 0.276], thick: 0.01 }, { y: 2.33, z: 0.33, light: [-0.86, 2.445, 0.306], thick: 0.016 }];
-export const routerSize = (state) => Math.min(ROUTERS.length - 1, Math.max(0, [...links.keys()].indexOf(state.links[0])));
+export const routerMount = (state) => {
+  const at = routerSlot(state);
+  return at === null ? null : { x: RACK.x + RACK.width / 2, y: RACK.bottom + at * RACK.unit + 0.026, z: 0.43 };
+};
 const placeOf = (stage) => PLACES[Math.min(3, stage.n)];
 const LED = { ok: '#7ddc96', warn: '#f5c04e', bad: '#ff8f7a', off: '#59636a', info: '#8cc4ff' };
 
@@ -34,6 +40,7 @@ export function labColliders(state) {
   if (state.hw.some((x) => hardware.get(x.id).spot === 'roof')) out.push({ x0: -3.5, x1: -3.0, z0: 7.0, z1: 7.7 });
   if (state.pile.length > 2) out.push({ x0: 1.3, x1: 2.2, z0: 5.95, z1: 6.7 });
   if (stageOf(state).rackU) out.push({ x0: 0.55, x1: 1.38, z0: 0, z1: 0.62 });
+  if (state.upgrades.includes('crashcart')) out.push({ x0: CART.x - 0.22, x1: 3.6, z0: CART.z - 0.27, z1: CART.z + 0.27 });
   const row = racksOf(state).length - 1;
   if (row > 0) out.push({ x0: MIDDLE.x - 0.04, x1: MIDDLE.x + MIDDLE.deep + 0.04, z0: MIDDLE.z - 0.06, z1: MIDDLE.z + (row - 1) * MIDDLE.step + 0.76 });
   return out;
@@ -41,6 +48,13 @@ export function labColliders(state) {
 
 const labels = new Map();
 const labelFor = (text) => { if (!labels.has(text)) labels.set(text, tex.label(text)); return labels.get(text); };
+const rackTag = (parent, text, x, y, z, maxWidth) => {
+  const map = labelFor(text);
+  const height = 0.025;
+  const face = new T.Mesh(new T.PlaneGeometry(Math.min(maxWidth, height * map.ratio), height), new T.MeshBasicMaterial({ map, transparent: true, side: T.DoubleSide }));
+  face.position.set(x, y, z);
+  parent.add(face);
+};
 const faces = new Map();
 const ledGeometry = { ok: new T.SphereGeometry(0.0085, 10, 8), warn: new T.ConeGeometry(0.013, 0.02, 3), bad: new T.BoxGeometry(0.026, 0.007, 0.007), off: new T.TorusGeometry(0.008, 0.002, 6, 14) };
 const cableMaterials = Object.fromEntries([...CABLES, '#8a949a', '#59636a', LED.ok, LED.warn, LED.bad].map((c) => [c, new T.MeshStandardMaterial({ color: c, roughness: 0.6 })]));
@@ -113,7 +127,7 @@ export function createLab(scene) {
     into.add(o);
   }
 
-  function furniture(stage) {
+  function furniture(stage, state, d) {
     const place = placeOf(stage);
     const width = stage.cells * CELL * M + 0.05;
     const mid = place.x + width / 2 - 0.025;
@@ -134,6 +148,50 @@ export function createLab(scene) {
       for (const x of [RACK.x - 0.025, RACK.x + RACK.width + 0.025]) for (const z of [0.1, 0.56]) box(group, 0.045, h + 0.2, 0.045, x, (h + 0.2) / 2, z, paint.dark);
       for (const y of [0.09, h + 0.18]) box(group, RACK.width + 0.1, 0.04, 0.52, cx, y, 0.33, paint.dark);
       box(group, RACK.width, h, 0.01, cx, RACK.bottom + h / 2, 0.09, paint.dark);
+      if (state.upgrades.includes('rackfeet')) {
+        for (const x of [RACK.x - 0.025, RACK.x + RACK.width + 0.025]) for (const z of [0.1, 0.56]) box(group, 0.09, 0.05, 0.09, x, 0.035, z, paint.dark);
+      }
+      const rackSlots = d.shelf.rack.slots.filter((slot) => slot.rack === 0);
+      if (state.upgrades.includes('blankingpanels')) {
+        const { router } = d.shelf.rack;
+        for (let unit = 0; unit < stage.rackU; unit++) {
+          if (router !== null && unit >= router && unit < router + ROUTER_U) continue;
+          if (rackSlots.some((slot) => unit >= slot.at && unit < slot.at + slot.u)) continue;
+          const y = RACK.bottom + (unit + 0.5) * RACK.unit;
+          box(group, RACK.width * 0.88, RACK.unit * 0.86, 0.025, cx, y, 0.6, paint.dark);
+          box(group, RACK.width * 0.56, 0.008, 0.006, cx, y, 0.615, paint.steel, { cast: false });
+        }
+      }
+      if (state.upgrades.includes('racklabels')) {
+        for (const slot of rackSlots) {
+          const item = state.hw[slot.index];
+          rackTag(group, (item.name || hardware.get(item.id).tag).slice(0, 12).toUpperCase(), cx, RACK.bottom + slot.at * RACK.unit + 0.015, 0.616, RACK.width * 0.72);
+        }
+      }
+      if (state.upgrades.includes('drivecaddies')) {
+        for (let i = 0; i < 3; i++) {
+          const y = RACK.bottom + (i * 3 + 1.5) * RACK.unit;
+          box(group, 0.035, 0.1, 0.28, RACK.x + RACK.width + 0.045, y, 0.33, paint.steel);
+          box(group, 0.008, 0.055, 0.16, RACK.x + RACK.width + 0.066, y, 0.33, paint.dark, { cast: false });
+        }
+      }
+      if (state.upgrades.includes('cablecombs')) {
+        box(group, RACK.width * 0.8, 0.025, 0.035, cx, h + 0.2, 0.58, paint.dark);
+        for (let i = 0; i < 8; i++) box(group, 0.012, 0.045, 0.025, RACK.x + 0.08 + i * 0.065, h + 0.22, 0.58, i % 2 ? paint.steel : paint.red);
+      }
+    }
+    if (state.upgrades.includes('cablecombs')) {
+      for (const y of place.rows) {
+        box(group, Math.min(0.7, width * 0.7), 0.025, 0.025, mid, y + 0.015, back + 0.035, paint.dark);
+        for (let i = 0; i < 7; i++) box(group, 0.012, 0.045, 0.025, mid - 0.27 + i * 0.09, y + 0.045, back + 0.035, i % 2 ? paint.steel : paint.red);
+      }
+    }
+    if (state.upgrades.includes('shelfbins')) {
+      const x = mid + width / 2 + 0.08;
+      for (let i = 0; i < 3; i++) {
+        box(group, 0.14, 0.12, 0.2, x, 0.28 + i * 0.15, 0.36, paint.dark);
+        box(group, 0.11, 0.025, 0.008, x, 0.28 + i * 0.15, 0.466, i === 1 ? paint.red : paint.steel, { cast: false });
+      }
     }
     return { mid, width, place };
   }
@@ -153,7 +211,7 @@ export function createLab(scene) {
     blinkers = [];
     spinners = [];
     const { stage } = d;
-    const { place, mid, width } = furniture(stage);
+    const { place, mid, width } = furniture(stage, state, d);
     const spots = [];
 
     const device = (index, x, y, z, w, depth, row = 0) => {
@@ -200,7 +258,8 @@ export function createLab(scene) {
 
     // Cables: everything to the biggest switch, and that to the router.
     const port = ROUTERS[routerSize(state)];
-    const router = { x: -1.12, y: port.y, z: port.z };
+    const mount = routerMount(state);
+    const router = mount ? { x: mount.x, y: mount.y + 0.15, z: mount.z + 0.13, def: { u: 1 }, w: 0, h: 0 } : { x: -1.12, y: port.y, z: port.z };
     const near = spots.filter((p) => !p.row); // the row has its own way of doing things, overhead
     const hub = near.filter((p) => p.def.portsAdded && p.item.status !== 'failed').sort((a, b) => b.def.portsAdded - a.def.portsAdded)[0];
     const host = near.find((p) => p.def.cpu);
@@ -216,7 +275,9 @@ export function createLab(scene) {
       const colour = usb ? '#8a949a' : CABLES[i % CABLES.length];
       if (p.def.u && goal.def?.u) {
         const side = RACK.x + RACK.width + 0.02 + (i % 4) * 0.012;
-        const bulge = state.hw.some((x) => x.id === 'patch') ? 0 : 0.03 + (i % 3) * 0.02 + sag * 0.4;
+        const tidy = mount || state.hw.some((x) => x.id === 'patch') || state.upgrades.includes('cablecombs');
+        const bulge = tidy ? 0 : 0.03 + (i % 3) * 0.02 + sag * 0.4;
+        for (const y of [p.y, goal.y]) box(group, 0.022, 0.012, 0.022, RACK.x + RACK.width - 0.014, y, 0.582, paint.white, { cast: false });
         cable([[RACK.x + RACK.width - 0.012, p.y, 0.58], [side + bulge / 2, p.y, 0.61], [side + bulge, (p.y + goal.y) / 2, 0.62 + bulge], [side + bulge / 2, goal.y, 0.61], [RACK.x + RACK.width - 0.012, goal.y, 0.58]], colour, 0.0035);
         return;
       }
@@ -225,12 +286,32 @@ export function createLab(scene) {
       const low = Math.min(from[1], target[1]) - sag;
       cable([from, [from[0] * 0.8 + target[0] * 0.2, low, Math.max(from[2], target[2]) + 0.035], [from[0] * 0.25 + target[0] * 0.75, (low + target[1]) / 2, Math.max(from[2], target[2]) + 0.03], target], colour);
     });
+    for (const { x, y, colour } of patchLeads(near.map((p) => ({ ...p, x: 0, y: p.y / M })), 0)) {
+      const at = (lead, up) => [RACK.x + lead * M, up * M, 0.576];
+      const [a, b] = [at(x[0], y[0]), at(x[1], y[1])];
+      cable([a, [a[0], a[1], 0.6], [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 0.012, 0.612], [b[0], b[1], 0.6], b], colour, 0.0028);
+    }
     strays(state, near, mess, end, place, mid, width);
     notes(state, near, place, mid, width);
     fluff(d.dust, place, mid, width);
     heap(state);
-    cable([[-1.18, 2.33, 0.1], [-1.2, 2.7, 0.05], [-1.2, 3.05, 0.04]], routerLevel === 'off' ? '#59636a' : LED[routerLevel], port.thick);
-    led(routerLevel, ...port.light);
+    if (mount) {
+      // Up the left of the rack, where nothing else goes, and over to the ladder.
+      const [side, y] = [RACK.x - 0.075, mount.y + 0.1];
+      cable([[RACK.x + 0.012, y, 0.58], [side + 0.02, y, 0.61], [side, y + 0.08, 0.57], [side, LADDER.y - 0.25, 0.5], [LADDER.x, LADDER.y - 0.05, 0.3], [LADDER.x, LADDER.y + 0.15, 0.12], [LADDER.x, 3.05, 0.04]], routerLevel === 'off' ? '#59636a' : LED[routerLevel], port.thick * 0.6);
+      led(routerLevel, mount.x + 0.235, mount.y + 0.148, mount.z + 0.14);
+      // The aerials are shut in the rack, so a round access point does the wireless from where the router used to be.
+      const [ax, ay] = [-1.42, 2.4];
+      cylinder(group, 0.115, 0.02, ax, ay, 0.012, paint.white, { rx: Math.PI / 2 });
+      cylinder(group, 0.09, 0.022, ax, ay, 0.032, paint.white, { rx: Math.PI / 2, top: 0.11 });
+      const ring = new T.Mesh(new T.TorusGeometry(0.034, 0.004, 8, 32), new T.MeshBasicMaterial({ color: { off: '#59636a', bad: LED.bad }[routerLevel] ?? '#5aa9ff', toneMapped: false }));
+      ring.position.set(ax, ay, 0.044);
+      group.add(ring);
+      cable([[ax, ay + 0.1, 0.014], [ax, ay + 0.35, 0.012], [ax, 3.05, 0.012]], CABLES[4 % CABLES.length], 0.005);
+    } else {
+      cable([[-1.18, 2.33, 0.1], [-1.2, 2.7, 0.05], [-1.2, 3.05, 0.04]], routerLevel === 'off' ? '#59636a' : LED[routerLevel], port.thick);
+      led(routerLevel, ...port.light);
+    }
 
     // Somewhere to aim when you are holding a new device.
     const slotHit = hitBox(group, width + 0.05, stage.n === 1 ? 0.4 : place.rows[0] + 0.35, place.depth, mid, stage.n === 1 ? place.rows[0] + 0.1 : (place.rows[0] + 0.35) / 2, place.front - place.depth / 2);
@@ -245,8 +326,9 @@ export function createLab(scene) {
     // Flattened boxes, leaning towards becoming a problem.
     if (state.cardboard) {
       const tall = 0.03 + Math.min(24, state.cardboard) * 0.03;
-      const pile = box(group, 0.62, tall, 0.5, 2.78, tall / 2, 6.5, flat, { ry: 0.08 });
-      const hit = hitBox(group, 0.7, Math.max(0.3, tall + 0.06), 0.58, 2.78, Math.max(0.15, tall / 2), 6.5);
+      const [px, pz] = state.upgrades.includes('crashcart') ? [-1.85, 6.62] : [2.78, 6.5];
+      const pile = box(group, 0.62, tall, 0.5, px, tall / 2, pz, flat, { ry: 0.08 });
+      const hit = hitBox(group, 0.7, Math.max(0.3, tall + 0.06), 0.58, px, Math.max(0.15, tall / 2), pz);
       hit.userData.kind = 'cardboard';
       targets.push(hit);
       pile.castShadow = true;
@@ -260,6 +342,7 @@ export function createLab(scene) {
     const more = d.shelf.rack.racks.slice(1);
     if (!more.length) return;
     const patch = state.hw.some((x) => x.id === 'patch');
+    const tidy = patch || state.upgrades.includes('cablecombs') || Boolean(routerMount(state));
     const far = MIDDLE.z + (more.length - 1) * MIDDLE.step + RACK.width;
     const { x: over, y: top } = LADDER;
     // Two rails, and a rung every hand's width, hung from the roof.
@@ -282,13 +365,41 @@ export function createLab(scene) {
       sign.position.set(w / 2, h + 0.18, 0.004);
       g.add(sign);
       const slots = d.shelf.rack.slots.filter((s) => s.rack === i + 1);
+      if (state.upgrades.includes('rackfeet')) {
+        for (const x of [-0.025, w + 0.025]) for (const z of [-0.02, -deep + 0.02]) box(g, 0.09, 0.05, 0.09, x, 0.035, z, paint.dark);
+      }
+      if (state.upgrades.includes('blankingpanels')) {
+        for (let unit = 0; unit < total; unit++) {
+          if (slots.some((slot) => unit >= slot.at && unit < slot.at + slot.u)) continue;
+          const y = RACK.bottom + (unit + 0.5) * RACK.unit;
+          box(g, w * 0.88, RACK.unit * 0.86, 0.025, w / 2, y, 0.02, paint.dark);
+          box(g, w * 0.56, 0.008, 0.006, w / 2, y, 0.035, paint.steel, { cast: false });
+        }
+      }
+      if (state.upgrades.includes('cablecombs')) {
+        box(g, w * 0.8, 0.025, 0.035, w / 2, h + 0.2, 0.01, paint.dark);
+        for (let k = 0; k < 8; k++) box(g, 0.012, 0.045, 0.025, 0.08 + k * 0.065, h + 0.22, 0.01, k % 2 ? paint.steel : paint.red);
+      }
+      if (state.upgrades.includes('racklabels')) {
+        for (const slot of slots) {
+          const item = state.hw[slot.index];
+          rackTag(g, (item.name || hardware.get(item.id).tag).slice(0, 12).toUpperCase(), w / 2, RACK.bottom + slot.at * RACK.unit + 0.015, 0.037, w * 0.72);
+        }
+      }
+      if (state.upgrades.includes('drivecaddies')) {
+        for (let k = 0; k < 3; k++) {
+          const y = RACK.bottom + (k * 3 + 1.5) * RACK.unit;
+          box(g, 0.035, 0.1, 0.28, w + 0.045, y, -deep / 2, paint.steel);
+          box(g, 0.008, 0.055, 0.16, w + 0.066, y, -deep / 2, paint.dark, { cast: false });
+        }
+      }
       for (const slot of slots) device(slot.index, 0, RACK.bottom + slot.at * RACK.unit, 0.005, w, 0.42, i + 1);
       // Up the side in a bundle, then along the ladder.
       const mine = spots.filter((s) => s.row === i + 1 && s.def.ports);
       mine.forEach((s, n) => {
         const colour = CABLES[(i * 2 + n) % CABLES.length];
         const side = w + 0.03 + (n % 4) * 0.008;
-        const loose = patch ? 0.02 : 0.045 + (n % 3) * 0.02;
+        const loose = tidy ? 0.02 : 0.045 + (n % 3) * 0.02;
         cable([[w - 0.012, s.y, 0.012], [side, s.y, loose], [side, s.y + 0.08, loose], [side, h + 0.2, loose * 0.6], [side - 0.05, top - 0.12, -0.16], [w * 0.75, top + 0.02, -0.24]], colour, 0.0035);
       });
       into = group;
@@ -297,7 +408,7 @@ export function createLab(scene) {
       for (let n = 0; n < bundle; n++, lane++) {
         const x = over - 0.12 + ((lane * 0.031) % 0.24);
         const y = top + 0.012 + Math.floor((lane * 0.031) / 0.24) * 0.01;
-        const wander = patch ? 0 : ((lane * 37) % 7) / 140;
+        const wander = tidy ? 0 : ((lane * 37) % 7) / 140;
         cable([[x, y, from], [x + wander, y, from * 0.6 + 0.2], [x, y, 0.5], [x + 0.1, y - 0.06, 0.36], [RACK.x + 0.12 + (lane % 6) * 0.03, 2.24, 0.34]], CABLES[(i * 2 + n) % CABLES.length], 0.0045);
       }
       const hit = hitBox(g, w + 0.1, h + 0.2, deep, w / 2, (h + 0.2) / 2, -deep / 2);
@@ -412,11 +523,11 @@ export function createLab(scene) {
         aim(0.5, 2.2, 0.5, -3.25, 1.1, 7.5);
       } else {
         const z = 2.62 - n * 0.6;
-        box(group, 0.16, 0.95, 0.5, 3.5, 1.72, z, paint.white); box(group, 0.01, 0.5, 0.05, 3.415, 1.8, z, paint.dark);
-        led(levels[i], 3.41, 1.4, z);
-        cylinder(group, 0.014, 0.8, 3.56, 2.55, z, paint.steel);
+        box(group, 0.16, 0.95, 0.5, 3.5, 1.96, z, paint.white); box(group, 0.01, 0.5, 0.05, 3.415, 2.04, z, paint.dark);
+        led(levels[i], 3.41, 1.64, z); // high enough to clear the back of the printer's bench
+        cylinder(group, 0.014, 0.56, 3.56, 2.7, z, paint.steel);
         if (!n) { box(group, 0.14, 0.4, 0.34, 3.51, 2.45, 3.12, paint.cabinet); }
-        aim(0.22, 1.0, 0.54, 3.48, 1.72, z);
+        aim(0.22, 1.0, 0.54, 3.48, 1.96, z);
       }
     });
   }
@@ -433,14 +544,35 @@ export function createLab(scene) {
       doormat: () => box(group, 0.7, 0.012, 1.0, -3.1, 0.012, 4.9, paint.wood),
       trolley: () => { box(group, 0.4, 1.15, 0.03, -3.45, 0.6, 4.02, paint.red, { ry: Math.PI / 2, rz: 0 }); box(group, 0.25, 0.02, 0.4, -3.33, 0.04, 4.02, paint.steel); for (const z of [3.8, 4.24]) cylinder(group, 0.1, 0.05, -3.49, 0.1, z, paint.dark, { rx: Math.PI / 2 }); },
       whiteboard: () => { box(group, 0.03, 0.8, 1.2, 3.57, 1.75, 6.25, paint.steel); box(group, 0.01, 0.74, 1.14, 3.55, 1.75, 6.25, paint.white); for (let i = 0; i < 5; i++) box(group, 0.004, 0.012, 0.25 + ((i * 37) % 50) / 100, 3.543, 1.98 - i * 0.1, 6.1 + (i % 2) * 0.2, i % 2 ? paint.red : paint.cloth); },
-      rug: () => box(group, 0.03, 1.3, 1.9, -3.57, 1.9, 6.0, paint.red),
+      rug: () => box(group, 0.03, 0.95, 1.35, -3.57, 1.9, 0.95, colour('#76504a')),
       chair: () => { box(group, 0.5, 0.09, 0.5, -2.1, 0.47, 1.75, paint.cloth); box(group, 0.5, 0.6, 0.08, -2.1, 0.8, 2.02, paint.cloth); cylinder(group, 0.03, 0.4, -2.1, 0.24, 1.75, paint.steel); for (const a of [0, 1.57]) box(group, 0.5, 0.04, 0.05, -2.1, 0.05, 1.75, paint.dark, { ry: a }); },
-      secondchair: () => { box(group, 0.42, 0.05, 0.42, -3.25, 0.45, 5.85, paint.wood); box(group, 0.04, 0.45, 0.42, -3.45, 0.72, 5.85, paint.wood); for (const x of [-3.43, -3.07]) for (const z of [5.67, 6.03]) box(group, 0.035, 0.45, 0.035, x, 0.22, z, paint.wood); },
       toolkit: () => { box(group, 0.45, 0.85, 0.7, 3.33, 0.43, 2.55, paint.red); for (let i = 0; i < 4; i++) box(group, 0.02, 0.02, 0.5, 3.1, 0.2 + i * 0.19, 2.55, paint.steel); },
-      dehumidifier: () => { box(group, 0.3, 0.55, 0.22, 1.5, 0.28, 0.2, paint.white); box(group, 0.2, 0.1, 0.01, 1.5, 0.42, 0.315, paint.dark); },
+      dehumidifier: () => {
+        const [x, z] = [1.56, 0.17];
+        box(group, 0.24, 0.36, 0.22, x, 0.4, z, paint.white);
+        for (let k = 0; k < 6; k++) box(group, 0.18, 0.014, 0.012, x, 0.36 + k * 0.032, z + 0.112, paint.steel, { rx: 0.5 });
+        // The tank, with today's garage in it.
+        box(group, 0.24, 0.17, 0.2, x, 0.125, z, paint.dark);
+        box(group, 0.15, 0.1, 0.006, x, 0.12, z + 0.102, colour('#6fb7d6', { roughness: 0.2 }));
+        for (const k of [-0.08, 0.08]) box(group, 0.03, 0.04, 0.18, x + k, 0.02, z, paint.dark);
+        for (const k of [-0.06, 0.06]) box(group, 0.014, 0.04, 0.02, x + k, 0.6, z, paint.dark);
+        box(group, 0.134, 0.014, 0.02, x, 0.622, z, paint.dark);
+        led('ok', x + 0.08, 0.565, z + 0.112);
+      },
       aircon: () => { box(group, 0.42, 0.8, 0.38, -3.0, 0.4, 6.7, paint.white); box(group, 0.3, 0.1, 0.01, -3.0, 0.62, 6.505, paint.dark); },
       robot: () => cylinder(group, 0.17, 0.08, 0.9, 0.05, 6.5, paint.dark),
-      crashcart: () => { box(group, 0.5, 0.03, 0.4, 1.9, 0.8, 1.2, paint.steel); box(group, 0.5, 0.03, 0.4, 1.9, 0.25, 1.2, paint.steel); for (const x of [1.68, 2.12]) for (const z of [1.03, 1.37]) box(group, 0.025, 0.8, 0.025, x, 0.4, z, paint.steel); box(group, 0.4, 0.27, 0.03, 1.9, 1.0, 1.15, paint.dark); },
+      crashcart: () => {
+        // Drawn facing forwards, then turned to face the room.
+        const o = new T.Group();
+        o.position.set(CART.x, 0, CART.z);
+        o.rotation.y = -Math.PI / 2;
+        group.add(o);
+        for (const y of [0.25, 0.8]) box(o, 0.5, 0.03, 0.4, 0, y, 0, paint.steel);
+        for (const x of [-0.22, 0.22]) for (const z of [-0.17, 0.17]) box(o, 0.025, 0.8, 0.025, x, 0.4, z, paint.steel);
+        box(o, 0.16, 0.012, 0.12, 0, 0.821, -0.1, paint.dark); box(o, 0.04, 0.08, 0.03, 0, 0.86, -0.12, paint.dark);
+        box(o, 0.4, 0.27, 0.03, 0, 1.02, -0.1, paint.dark); box(o, 0.37, 0.235, 0.004, 0, 1.02, -0.083, colour('#24476e'), { cast: false });
+        box(o, 0.34, 0.016, 0.12, 0, 0.823, 0.09, paint.dark);
+      },
       plaque: () => box(group, 0.3, 0.15, 0.02, 1.9, 2.55, 0.02, new T.MeshStandardMaterial({ color: '#c9a24a', metalness: 0.7, roughness: 0.35 })),
       sign: () => { const map = labelFor('COMPUTERS MENDED'); box(group, 0.05, 1.3, 0.05, 2.95, 0.65, 14.4, paint.wood); for (const k of [0, Math.PI]) { const o = new T.Mesh(new T.PlaneGeometry(1.3, 1.3 / map.ratio), new T.MeshStandardMaterial({ map })); o.position.set(2.95, 1.42, 14.4 + (k ? -0.03 : 0.03)); o.rotation.y = k; group.add(o); } },
       greenhouse: () => {
@@ -452,7 +584,36 @@ export function createLab(scene) {
         for (const x of [5.25, 6.1, 6.95]) for (const z of [7.35, 9.05]) box(group, 0.05, 2.1, 0.05, x, 1.05, z, paint.white);
         for (const x of [5.6, 6.1, 6.6]) { cylinder(group, 0.16, 1.7, x, 0.85, 8.2, paint.green, { top: 0.08 }); for (let i = 0; i < 4; i++) cylinder(group, 0.05, 0.08, x + (i % 2 ? 0.14 : -0.14), 0.9 + i * 0.22, 8.34, paint.red); }
       },
-      coldaisle: () => box(group, 0.02, 1.7, 0.9, 1.5, 1.1, 0.55, new T.MeshStandardMaterial({ color: '#cfe3ea', transparent: true, opacity: 0.35 }), { cast: false }),
+      coldaisle: () => {
+        // It is a shower curtain, on a rail, down the side of the rack.
+        const film = new T.MeshStandardMaterial({ color: '#cfe3ea', transparent: true, opacity: 0.4, roughness: 0.25, side: T.DoubleSide, depthWrite: false });
+        const x = 1.415;
+        cylinder(group, 0.01, 0.66, x, 2.12, 0.34, paint.steel, { rx: Math.PI / 2 });
+        for (let k = 0; k < 9; k++) {
+          const z = 0.05 + k * 0.072;
+          box(group, 0.004, 1.95, 0.078, x, 1.12, z, film, { cast: false, ry: k % 2 ? 0.45 : -0.45 });
+          if (k % 2) cylinder(group, 0.016, 0.006, x, 2.12, z, paint.white, { rx: Math.PI / 2 });
+        }
+      },
+      printer: () => {
+        // Drawn facing forwards, then turned to face the room with the bench it stands on.
+        const o = new T.Group();
+        o.position.set(PRINT_BENCH.x - 0.06, PRINT_BENCH.top + 0.013, PRINT_BENCH.z + 0.35);
+        o.rotation.y = -Math.PI / 2;
+        group.add(o);
+        box(o, 0.42, 0.025, 0.34, 0, 0, 0, paint.dark);
+        for (const dx of [-0.17, 0.17]) for (const dz of [-0.13, 0.13]) box(o, 0.025, 0.34, 0.025, dx, 0.18, dz, paint.steel);
+        box(o, 0.38, 0.025, 0.025, 0, 0.36, -0.13, paint.steel);
+        box(o, 0.33, 0.02, 0.24, 0, 0.05, 0.015, paint.red);
+        box(o, 0.16, 0.012, 0.13, 0, 0.07, 0.015, paint.white);
+        box(o, 0.05, 0.08, 0.045, 0.04, 0.31, -0.11, paint.dark);
+        cylinder(o, 0.018, 0.05, 0.04, 0.25, -0.11, paint.red);
+        const spool = new T.Mesh(new T.TorusGeometry(0.065, 0.012, 8, 20), new T.MeshStandardMaterial({ color: '#52b9a2', roughness: 0.65 }));
+        spool.position.set(-0.23, 0.2, -0.08);
+        spool.rotation.y = Math.PI / 2;
+        o.add(spool);
+        cylinder(o, 0.012, 0.04, -0.23, 0.2, -0.08, paint.steel, { rz: Math.PI / 2 });
+      },
     };
     for (const id of Object.keys(add)) if (has(id)) add[id]();
   }

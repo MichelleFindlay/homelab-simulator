@@ -193,6 +193,12 @@ kbd { font: 700 .9rem/1 var(--mono); background: var(--ink); color: #131a16; bor
 
 /* The opening screen */
 #fps { position: fixed; right: 1rem; bottom: .8rem; z-index: 2; color: #fff; text-shadow: 0 1px 2px #000; } #fps[hidden], .at-title #fps { display: none; }
+#dev-tools { position: fixed; right: 1rem; bottom: 1rem; z-index: 15; width: min(20rem, calc(100vw - 2rem)); padding: .7rem; color: var(--ink); background: #101613f2; border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 8px 26px #0009; }
+#dev-tools[hidden] { display: none; }
+#dev-tools .dev-tools { display: grid; gap: .55rem; }
+#dev-tools summary { cursor: pointer; font-weight: 700; }
+#dev-tools p { margin: 0; }
+#dev-tools .dev-stage-buttons { display: flex; flex-wrap: wrap; gap: .35rem; }
 dialog.dialog-title { margin: auto auto auto clamp(1rem, 6vw, 6rem); width: min(27rem, calc(100vw - 2rem)); background: none; border: 0; padding: 0; text-shadow: 0 1px 3px #000; }
 .at-title dialog.dialog-title::backdrop { background: linear-gradient(90deg, #060a08e0, #060a0899 28%, #060a0800 58%); }
 .title-sign { display: grid; justify-items: start; gap: .3rem; } .dialog-title .title-sign .tape-label { font-size: clamp(1.9rem, 5.4vw, 3.3rem); text-shadow: 0 1px 0 #0006; box-shadow: 0 3px 10px #000a; }
@@ -239,6 +245,21 @@ select { font: inherit; color: var(--ink); background: #0c110e; border: 1px soli
 .dialog-window.win-photo { background: #3a2f1c; border: 8px solid #8a6a2a; border-radius: 3px; text-align: center; } .win-photo .portrait { max-width: 13rem; margin: 0 auto; }
 .dialog-window .card, .dialog-window .costs > div { background: #0b100e8c; } .dialog-window .bar .track { background: #0a0e0cb0; } .dialog-window .empty { border-color: currentColor; } .dialog-window th, .dialog-window td { border-color: #ffffff2e; }
 .dialog-window:not(.win-freezer) .dim { color: #ccd4cb; }
+.dialog-window.win-phone { width: min(29rem, calc(100vw - 1.5rem)); padding: .8rem; border: 7px solid #4b555d; border-radius: 2rem; background: #101518; }
+.win-phone .phone-screen { max-height: min(70dvh, 48rem); overflow-y: auto; display: grid; gap: .75rem; padding: .8rem; border-radius: 1.4rem; background: #e9eff3; color: #19242b; }
+.win-phone .phone-statusbar, .win-phone .phone-app-head { display: flex; justify-content: space-between; align-items: center; gap: .7rem; }
+.win-phone .phone-statusbar { font-size: .75rem; font-weight: 700; }
+.win-phone .phone-app-head { justify-content: start; }
+.win-phone .phone-app-head .dim, .win-phone .phone-device .dim { color: #52616a; }
+.win-phone .phone-app-icon { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: .75rem; color: white; background: #1687c9; font-weight: 800; }
+.win-phone .phone-warning { padding: .55rem; border-radius: .5rem; background: #ffe3b0; color: #4a3210; }
+.win-phone .phone-room h3 { margin: .15rem 0 .4rem; font-size: 1rem; }
+.win-phone .phone-devices { list-style: none; padding: 0; display: grid; gap: .4rem; }
+.win-phone .phone-device { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .35rem .7rem; padding: .55rem; border-radius: .65rem; background: white; color: #19242b; }
+.win-phone .phone-device > div:first-child { display: grid; gap: .15rem; }
+.win-phone .phone-device .switch { grid-column: 2; grid-row: 1 / span 2; }
+.win-phone .phone-device .ways { grid-column: 1 / -1; color: #19242b; }
+.win-phone .phone-homebar { justify-self: center; width: 5rem; height: .22rem; border-radius: 2rem; background: #26343b; }
 @media (max-width: 760px) {
   dialog.dialog-title { margin: auto auto 1rem; } .at-title dialog.dialog-title::backdrop { background: linear-gradient(0deg, #060a08f0 45%, #060a0800 85%); }
   dialog.dialog-character { margin: auto auto .75rem; max-height: 66dvh; padding: 1rem; } .person { font-size: .74rem; } .portrait { max-width: 3.6rem; }
@@ -261,3 +282,15 @@ select { font: inherit; color: var(--ink); background: #0c110e; border: 1px soli
 .pad-up { grid-area: 1 / 2; } .pad-left { grid-area: 2 / 1; } .pad .pad-ok { grid-area: 2 / 2; background: #f4f1ea; } .pad-right { grid-area: 2 / 3; } .pad-down { grid-area: 3 / 2; } .pad :focus-visible { outline-color: #1a1208; }
 @media (max-width: 34rem) { .fiddler { grid-template-columns: minmax(0, 1fr); justify-items: center; border-radius: 22px; } }
 .pack-says p { margin: 0; } .heir { width: 100%; }
+
+/* Controllers: the highlight shows wherever it was moved to, and the four dots are the buttons under your right thumb. */
+.using-pad :focus { outline: 3px solid var(--info); outline-offset: 2px; } .using-pad .flip:focus, .using-pad label:focus-within { outline: 3px solid var(--info); outline-offset: 2px; }
+.face { display: inline-grid; place-items: center; padding: .1em .2em; vertical-align: middle; } .face svg { display: block; }
+
+/* The air controller */
+.dialog-window.win-climate { background: #26332f; border-color: #c9d0cd; } .air-face { display: flex; align-items: baseline; gap: .4rem 1.4rem; flex-wrap: wrap; background: #8fd0a4; color: #10201a; border-radius: 6px; padding: .7rem 1rem; font: 600 1rem var(--mono); } .air-face b { font-size: 2.2rem; line-height: 1.1; } .air-target { font-size: 1.5rem; min-width: 3.2rem; text-align: center; }
+
+/* What a smart thing does */
+.does { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; } .now { font-size: .85rem; opacity: .85; } .now.on { font-weight: 700; opacity: 1; }
+.win-phone .phone-device .does { grid-column: 2; justify-content: end; max-width: 11rem; } .win-phone .phone-device .ways > .does { max-width: none; justify-content: start; } .win-phone .phone-device .now, .win-phone .phone-device .switch { color: #19242b; }
+.win-phone .phone-device .btn { color: #fff; background: #1b6a96; border-color: #1b6a96; } .win-phone .phone-device .btn:not(.primary) { color: #19242b; background: #dde5ea; border-color: #8fa0ab; } .win-phone .phone-device .btn[aria-disabled="true"] { color: #52616a; background: #eef2f4; }

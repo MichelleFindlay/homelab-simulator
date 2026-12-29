@@ -109,7 +109,8 @@ export function whyNotOrder(state, id) {
   if (!packShelf([...state.hw.map((h) => h.id), ...coming, id], stageOf(state), racksOf(state)).fits) return def.u ? 'No room left in the rack' : 'No room for it on the shelves';
   const ports = portStatus(state);
   const claimed = coming.reduce((n, x) => n + (hardware.get(x).ports ?? 0) - (hardware.get(x).portsAdded ?? 0), 0);
-  if ((def.ports ?? 0) > ports.total - ports.used - claimed) return 'No free network port, you need a switch';
+  // Being short of ports only stops what needs one. A switch is how you get out of it.
+  if (def.ports && def.ports > ports.total - ports.used - claimed) return 'No free network port, you need a switch';
   return short(state, def.price);
 }
 
@@ -135,7 +136,7 @@ export function whyNotFit(state) {
   const def = hardware.get(p.id);
   if (!packShelf([...state.hw.map((h) => h.id), p.id], stageOf(state), racksOf(state)).fits) return def.u ? 'No room left in the rack' : 'No room for it on the shelves';
   const ports = portStatus(state);
-  if ((def.ports ?? 0) > ports.total - ports.used) return 'No free network port, fit a switch first';
+  if (def.ports && def.ports > ports.total - ports.used) return 'No free network port, fit a switch first';
   return null;
 }
 
@@ -160,7 +161,7 @@ export function bringIn(state, uid) {
   const held = carried(state);
   if (held && held !== p) return no('Your hands are full');
   if (!held) { const up = pickUp(state, uid); if (!up.ok) return up; }
-  const result = p.kind !== 'job' ? fit(state) : p.ready ? putDown(state, { outside: true }) : putOnBench(state);
+  const result = p.kind !== 'job' ? fit(state) : p.ready ? putDown(state) : putOnBench(state);
   if (!result.ok) putDown(state);
   return result;
 }
@@ -208,6 +209,7 @@ function unplug(state, item) {
   const { uid } = item;
   state.hw = state.hw.filter((h) => h !== item);
   state.nodes = state.nodes.filter((n) => n !== uid);
+  state.pool.disks = state.pool.disks.filter((n) => n !== uid);
   for (const s of Object.values(state.services)) if (s.copy === uid) s.copy = null;
   if (hardware.get(item.id).genW) state.generator = { fuel: 0, ranAt: 0, on: false, auto: false };
 }
@@ -271,6 +273,10 @@ export function whyNotUpgrade(state, id) {
   if (state.parcels.some((p) => p.kind === 'upgrade' && p.id === id)) return 'On its way';
   if (state.changes.some((c) => c.id === id)) return 'Booked in';
   if (def.after && !state.upgrades.includes(def.after)) return `Needs ${upgrades.get(def.after).name}`;
+  if (def.requiresLeasedLine && !state.links.some((id) => links.get(id)?.leased)) return 'Needs a leased line';
+  if (def.requiresLink && !state.links.includes(def.requiresLink)) return `Needs ${links.get(def.requiresLink).name}`;
+  if (def.requiresLinks?.some((link) => !state.links.includes(link))) return `Needs ${def.requiresLinks.filter((link) => !state.links.includes(link)).map((link) => links.get(link).name).join(' and ')}`;
+  if (def.requiresAnyUpgrade && !def.requiresAnyUpgrade.some((upgradeId) => state.upgrades.includes(upgradeId))) return `Needs ${def.requiresAnyUpgrade.map((upgradeId) => upgrades.get(upgradeId).name).join(' or ')}`;
   if (def.requiresTag && !state.hw.some((h) => hardware.get(h.id).tags.includes(def.requiresTag))) return `Needs a ${[...hardware.values()].find((h) => h.tags.includes(def.requiresTag)).name}`;
   if (def.requiresService && !state.services[def.requiresService]) return `Needs ${services.get(def.requiresService).name}`;
   if (state.rep < def.rep) return `Needs ${def.rep} Reputation`;
@@ -298,14 +304,25 @@ export function upgrade(state, id) {
 export function whyNotLink(state, id) {
   const def = links.get(id);
   if (!def || def.stage > state.stage) return 'Not available yet';
-  return state.links[0] === id ? 'Your current plan' : null;
+  const selectedAt = state.links.indexOf(id);
+  if (selectedAt >= 0) return selectedAt === 0 ? 'Primary connection' : 'Standby connection';
+  if (def.leased && state.links.filter((link) => links.get(link)?.leased).length >= 2) return 'You already have two leased lines';
+  return null;
 }
 
 export function switchLink(state, id) {
   const why = whyNotLink(state, id);
   if (why) return no(why);
-  state.links[0] = id;
-  const text = `Internet changed to ${links.get(id).name}. You were only on hold for the length of a film.`;
+  const def = links.get(id);
+  if (def.leased) {
+    const leased = state.links.filter((link) => links.get(link)?.leased);
+    if (leased.length === 0) state.links = [id];
+    else if (leased.length === 1) state.links = [...state.links.filter((link) => links.get(link)?.leased), id];
+    else state.links = [id, ...state.links.filter((link) => link !== id)];
+  } else state.links = [id];
+  const text = def.leased && state.links.length === 2
+    ? `${def.name} added. The other leased line is available as a standby with BGP.`
+    : `Internet changed to ${def.name}. You were only on hold for the length of a film.`;
   log(state, 'info', text);
   return yes(text);
 }

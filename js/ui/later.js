@@ -1,16 +1,15 @@
-// Smaller parts of pages: alerts, temporary fixes, feuds, the rabbit hole, the bank statement, the street, holidays, the garden and the cat.
+// Smaller parts of pages: alerts, temporary fixes, feuds, the bank statement, the street, holidays, the garden and the cat.
 import { h, button, bar } from './dom.js';
 import { facts, reason, status } from './panels.js';
 import { money } from './format.js';
 import { picture } from './icons.js';
 import { ASSISTANT } from '../data/words.js';
-import { HOLE } from '../data/hole.js';
 import { hardware, incidents, nameOf, services } from '../engine/content.js';
 import { dateText, durationText } from '../engine/calendar.js';
 import { LEVELS, alertLines, alertsPerDay, whyNotLevel, whyNotTriage } from '../engine/alerts.js';
 import { ageOf, isLoadBearing, undoCost, whyNotUndo } from '../engine/temporary.js';
 import { feuding, paused, whyNotSettle } from '../engine/feuds.js';
-import { claims, holePot, whyNotDig } from '../engine/desperate.js';
+import { claims } from '../engine/desperate.js';
 import { STORIES, sting, untold } from '../engine/receipts.js';
 import { holidayCost, whyNotHoliday } from '../engine/away.js';
 import { STREET, streetIncome, streetUp } from '../engine/finales.js';
@@ -62,18 +61,6 @@ export function assistantCard(state) {
   const { aiTried, aiRight } = state.stats;
   return h('div', { class: 'card', 'data-key': 'ai' }, h('h3', {}, `${ASSISTANT.name}, your AI operations assistant`), h('div', { class: 'figures' }, h('div', { class: 'figure ok' }, h('b', { class: 'num' }, `${claims}%`), h('span', {}, `accurate, according to ${ASSISTANT.name}`)), h('div', { class: `figure ${aiTried && aiRight / aiTried < 0.6 ? 'bad' : ''}` }, h('b', { class: 'num' }, aiTried ? `${Math.round((aiRight / aiTried) * 100)}%` : 'No idea'), h('span', {}, aiTried ? `accurate, according to the ${aiTried} ${aiTried === 1 ? 'time' : 'times'} so far` : 'accurate, so far. It has not tried anything yet'))),
     h('p', { class: 'dim' }, 'It retrains itself every fortnight, and comes back sure of different things.'));
-}
-
-// ---- On the Start page ----
-export function holeCard(state) {
-  const { depth } = state.hole;
-  const why = whyNotDig(state);
-  const next = HOLE[depth];
-  return h('section', { class: 'card hole', 'data-key': 'hole', 'aria-label': 'The rabbit hole', style: `--deep:${depth / HOLE.length}` }, h('h3', {}, depth ? 'The Rabbit Hole' : 'That light bulb wants changing'),
-    depth ? h('ol', { class: 'steps' }, HOLE.slice(0, depth).map((s, i) => h('li', { 'data-key': i }, s.name))) : h('p', { class: 'dim' }, 'It will take two minutes.'),
-    depth ? h('p', {}, HOLE[depth - 1].say) : null,
-    h('div', { class: 'row' }, button(depth ? `Deeper: ${next ? next.name.toLowerCase() : 'nothing'}` : 'Change it', 'dig', { why, kind: depth && !why ? '' : '' }), depth ? button(`Climb out, with ${holePot(state)} Reputation`, 'climbOut', { kind: 'primary' }) : null),
-    why ? reason(why) : next ? h('p', { class: 'dim' }, `Sanity −${next.sanity}.${next.risk ? ` ${Math.round(next.risk * 100)}% chance it all falls in, and you come back with nothing.` : ''}`) : null);
 }
 
 // ---- On Natter ----

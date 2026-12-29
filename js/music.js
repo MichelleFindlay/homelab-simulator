@@ -58,7 +58,7 @@ async function update() {
   }
   if (audio) { if (document.hidden) { audio.pause(); level = 0; } else fade(); }
 }
-for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { if (wanted() && (!audio || audio.paused)) update(); });
+for (const type of ['pointerdown', 'keydown', 'padpress']) addEventListener(type, () => { if (wanted() && (!audio || audio.paused)) update(); });
 document.addEventListener('visibilitychange', update);
 
 export const music = {

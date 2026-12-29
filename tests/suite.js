@@ -8,10 +8,13 @@ import * as act from '../js/engine/actions.js';
 import { startIncident, isBlocked, eligible, scheduleNext } from '../js/engine/incidents.js';
 import { exportSave, importSave } from '../js/engine/save.js';
 import { effectiveLatency, resolveWan, singlePointsOfFailure } from '../js/engine/network.js';
+import { ispIncome, runIsp } from '../js/engine/isp.js';
 import { batteryWh, deviceWatts, monthlyPowerCost, runtimeHours, tripChance } from '../js/engine/power.js';
 import { backupStatus, failureChance } from '../js/engine/storage.js';
 import { cascade } from '../js/engine/services.js';
-import { packShelf } from '../js/engine/shelf.js';
+import { LINKS } from '../js/data/links.js';
+import { nextBox, stick } from '../js/ui/gamepad.js';
+import { ROUTER_U, packLab, packShelf } from '../js/engine/shelf.js';
 import { STAGES } from '../js/data/stages.js';
 import { postMortem, postMortemText } from '../js/engine/postmortem.js';
 import { applyEffects } from '../js/engine/effects.js';
@@ -22,6 +25,11 @@ import { readBoard, recordRun } from '../js/board.js';
 import { autoplay } from './bot.js';
 import { MORE } from './more.js';
 import { LATER } from './later.js';
+import { perform } from '../js/engine/ops.js';
+import { atticCapacity, atticConditions, whyNotEnterAttic } from '../js/engine/attic.js';
+import { isLocalDevHost, unlockAllFeatures, unlockToStage } from '../js/engine/devtools.js';
+import { racksOf } from '../js/engine/shelf.js';
+import { effectFacts } from '../js/ui/panels.js';
 
 const assert = (ok, message = 'expected true') => { if (!ok) throw new Error(message); };
 const equal = (a, b, message = '') => {
@@ -74,6 +82,19 @@ const statusOf = (s, id) => derive(s).services[id].status;
 
 export const TESTS = {
   'content: data files are consistent': () => equal(validateContent(), []),
+  'dev tools: localhost gates the panel and unlocks all test features': () => {
+    assert(isLocalDevHost('localhost') && isLocalDevHost('127.0.0.1') && isLocalDevHost('[::1]'));
+    assert(!isLocalDevHost('example.com'));
+    const s = newGame('dev-tools');
+    unlockToStage(s, 3);
+    equal([s.stage, s.money >= 100000, s.rep >= 100000], [3, true, true]);
+    unlockAllFeatures(s);
+    equal(s.stage, STAGES.length);
+    equal(racksOf(s), [STAGES.at(-1).rackU, STAGES.at(-1).rackU, STAGES.at(-1).rackU, STAGES.at(-1).rackU], 'middle racks are full height');
+    for (const upgrade of upgrades.values()) effectFacts(upgrade.effects);
+    assert(s.upgrades.includes('ispLicence') && s.attic.upgrades.includes('ladder'));
+    equal(s.links, ['lease-a', 'lease-b']);
+  },
   'content: at least 15 incidents, all with three choices': () => {
     assert(incidents.size >= 15);
     for (const i of incidents.values()) assert(i.fix && i.bodge && i.ignore, i.id);
@@ -177,6 +198,121 @@ export const TESTS = {
     for (const { at, u } of rack.slots) for (let i = at; i < at + u; i++) { assert(!taken.has(i) && i < 24); taken.add(i); }
     equal(packShelf(Array(7).fill('gpu4u'), STAGES[3]).fits, false);
   },
+  'controller: sticks have a dead zone, and the highlight goes to the nearest thing that way': () => {
+    equal(stick(0.1, 0.1), { x: 0, y: 0, size: 0 });
+    equal(stick(1, 0), { x: 1, y: 0, size: 1 });
+    assert(stick(0.5, 0).x > 0.4 && stick(0.5, 0).x < 0.42);
+    const box = (left, top) => ({ left, top, right: left + 50, bottom: top + 20 });
+    const grid = [box(0, 0), box(60, 0), box(0, 30), box(60, 30), box(60, 200)];
+    equal(['right', 'down', 'left', 'up'].map((dir) => nextBox(grid[0], grid, dir)), [1, 2, -1, -1]);
+    equal(['left', 'up', 'down'].map((dir) => nextBox(grid[3], grid, dir)), [2, 1, 4]);
+  },
+  'rack: the biggest router sits at U24, moves kit up, and gives way when every rack is full': () => {
+    const s = quiet(bigLab('router-rack'));
+    s.stage = 5;
+    s.upgrades = [];
+    const own = (n) => { s.hw = Array.from({ length: n }, (_, i) => ({ ...s.hw[0], id: 'node1u', uid: 7000 + i })); return packLab(s); };
+    const names = LINKS.map((x) => x.id);
+    s.links = [names.at(-1)];
+    for (const n of [4, 20, 30, 32]) {
+      const { rack, fits } = own(n);
+      equal([fits, rack.router + ROUTER_U, rack.slots.length], [true, 24, n]);
+      const taken = new Set([0, 1, 2, 3].map((i) => rack.router + i));
+      for (const { at, u } of rack.slots) for (let i = at; i < at + u; i++) { assert(!taken.has(i) && i < 36, `U${i} is used once`); taken.add(i); }
+    }
+    equal([own(33).rack.router, own(36).fits], [null, true], 'devices come first');
+    s.upgrades = ['row1'];
+    equal([own(36).rack.router, own(68).fits, own(68).rack.router, own(72).rack.router, own(72).fits], [20, true, 20, null, true], 'the next rack takes the overflow');
+    s.links = [names[0]];
+    equal(own(4).rack.router, null, 'the small ones stay on the wall');
+  },
+  '3D printer: printed shelf and rack kits unlock from the printer and have effects': () => {
+    const s = quiet(bigLab('printer-projects'));
+    s.stage = 4;
+    assert(act.whyNotUpgrade(s, 'familyprints').includes('3D Printer'));
+    for (const id of ['printer', 'cablecombs', 'shelfbins', 'familyprints', 'gardenprints', 'rackfeet', 'blankingpanels', 'racklabels', 'drivecaddies']) {
+      must(getUpgrade(s, id));
+    }
+    const { mods } = derive(s);
+    equal([mods.noiseMul, mods.heatMul, mods.dustMul], [0.92, 0.94, 0.92]);
+    equal([mods.tidy, mods.approval, mods.sanity], [0.28, 6, 2]);
+  },
+  'attic: Stage 3 expeditions cost time and Sanity and stop after three actions': () => {
+    const s = quiet(newGame('attic-visit'));
+    assert(whyNotEnterAttic(s).includes('Stage 3'));
+    assert(!perform(s, 'atticVisit').ok);
+    s.stage = 3;
+    const [hour, sanity] = [s.hour, s.sanity];
+    must(perform(s, 'atticVisit'));
+    equal([s.hour - hour, s.attic.actionsLeft, s.attic.active, s.attic.radioSignal], [3, 3, true, 1]);
+    assert(s.sanity < sanity - 3.9 && s.sanity > sanity - 4.2, 'the visit costs four Sanity');
+    assert(!perform(s, 'atticUpgrade', ['boarding']).ok, 'upgrades are fitted between visits');
+    must(perform(s, 'atticSearch'));
+    must(perform(s, 'atticSearch'));
+    must(perform(s, 'atticSearch'));
+    equal([s.attic.actionsLeft, s.attic.active], [0, false]);
+    assert(!perform(s, 'atticSearch').ok, 'a fourth action is refused');
+  },
+  'attic: improvements reduce exposure and the ladder reduces visit costs': () => {
+    const s = quiet(newGame('attic-upgrades'));
+    s.stage = 3;
+    s.hour = 110 * 24;
+    s.money = 1000;
+    const before = atticConditions(s);
+    must(perform(s, 'atticUpgrade', ['boarding']));
+    must(perform(s, 'atticUpgrade', ['ventilation']));
+    must(perform(s, 'atticUpgrade', ['sensors']));
+    must(perform(s, 'atticUpgrade', ['ladder']));
+    const after = atticConditions(s);
+    equal([atticCapacity(s), after.damp < before.damp, after.pests < before.pests, after.heat < before.heat], [5, true, true, true]);
+    const [hour, sanity] = [s.hour, s.sanity];
+    must(perform(s, 'atticVisit'));
+    equal(s.hour - hour, 1);
+    assert(s.sanity > sanity - 2.2 && s.sanity < sanity - 1.9, 'the ladder visit costs two Sanity');
+  },
+  'attic: stored hardware wears faster without boarding, ventilation and sensors': () => {
+    const make = (seed) => {
+      const s = quiet(newGame(seed));
+      s.stage = 3;
+      s.hour = 110 * 24;
+      s.attic.stash.push({ uid: 100, id: 'sd128', wear: 0.2, at: s.hour });
+      return s;
+    };
+    const exposed = make('attic-exposed');
+    const protectedAttic = make('attic-protected');
+    protectedAttic.attic.upgrades.push('boarding', 'ventilation', 'sensors');
+    run(exposed, 24);
+    run(protectedAttic, 24);
+    assert(exposed.attic.stash[0].wear > protectedAttic.attic.stash[0].wear);
+    assert(protectedAttic.attic.stash[0].wear > 0.2, 'improvements reduce risk rather than removing it');
+  },
+  'attic: cable clues lead to the original Pi and improve the radio signal': () => {
+    const s = quiet(newGame('attic-cable'));
+    s.stage = 3;
+    s.attic.clues = 3;
+    must(perform(s, 'atticVisit'));
+    must(perform(s, 'atticTrace'));
+    must(perform(s, 'atticTrace'));
+    must(perform(s, 'atticTrace'));
+    equal([s.attic.active, s.attic.cableStage, s.attic.clues], [false, 3, 1]);
+    must(perform(s, 'atticVisit'));
+    must(perform(s, 'atticTrace'));
+    equal([s.attic.cableStage, s.attic.radioSignal, s.stats.mysteries], [4, 2, 1]);
+    assert(!perform(s, 'atticTrace').ok, 'the completed cable cannot be traced again');
+  },
+  'attic: found hardware and improvements survive save round trips': () => {
+    const s = quiet(newGame('attic-save'));
+    s.stage = 3;
+    s.attic.upgrades.push('boarding');
+    s.attic.stash.push({ uid: 100, id: 'sd128', wear: 0.7, at: 24 });
+    s.nextUid = 101;
+    const loaded = importSave(exportSave(s));
+    equal(loaded.attic, s.attic);
+    equal(loaded.nextUid, 101);
+    const legacy = { ...s };
+    delete legacy.attic;
+    equal(importSave(exportSave(legacy)).attic.stash, []);
+  },
   'rack: AI needs a GPU server and runs on it': () => {
     const s = deployAll(rackLab(), ['dns', 'proxy']);
     assert(act.whyNotDeploy(s, 'ai').includes('GPU'));
@@ -198,6 +334,37 @@ export const TESTS = {
     equal(singlePointsOfFailure([a, sky]), []);
     equal(resolveWan([a, sky], new Set(['duct']), { failover: true }).active.id, 'sky');
     equal(resolveWan([a, sky], new Set(['duct']), { failover: false }).up, false);
+  },
+  'network: leased lines save both independent routes and BGP fails over': () => {
+    const s = quiet(newGame('leased'));
+    s.stage = 5; s.money = 10000; s.rep = 10000;
+    must(act.switchLink(s, 'lease-a'));
+    must(act.switchLink(s, 'lease-b'));
+    equal(s.links, ['lease-a', 'lease-b']);
+    must(act.upgrade(s, 'bgp'));
+    s.routesOut['lease-trench-a'] = 100;
+    equal(derive(s).network.active.id, 'lease-b');
+    equal(singlePointsOfFailure(derive(s).network.list), []);
+    equal(importSave(exportSave(s)).links, ['lease-a', 'lease-b']);
+  },
+  'ISP: address allocation and licence create requests, upload demand and recurring income': () => {
+    const s = quiet(newGame('isp'));
+    s.stage = 5; s.money = 10000; s.rep = 10000;
+    must(act.switchLink(s, 'lease-b'));
+    must(act.upgrade(s, 'ipv6'));
+    must(act.upgrade(s, 'ispLicence'));
+    const before = derive(s);
+    s.isp.customers = 1;
+    equal(derive(s).network.demand - before.network.demand, 8);
+    equal(derive(s).income - before.income, ispIncome(s));
+    s.isp.customers = 0;
+    runIsp(s, derive(s).network, true);
+    s.hour = s.isp.nextRequestAt;
+    runIsp(s, derive(s).network, true);
+    assert(s.isp.request, 'a household asks to join');
+    must(perform(s, 'acceptIspCustomer'));
+    equal([s.isp.customers, derive(s).network.demand - before.network.demand], [1, 8]);
+    equal(importSave(exportSave(s)).isp, s.isp);
   },
   'network: a cut duct downs internet services and spares household ones': () => {
     const s = deployAll(bigLab(), ['adblock', 'blog', 'media']);
@@ -313,7 +480,7 @@ export const TESTS = {
     assert(s.upgrades.includes('foam'));
     assert(act.whyNotUpgrade(s, 'toolkit').startsWith('Needs'), 'chains are in order');
   },
-  'repairs: drive, bench, drive, paid': () => {
+  'repairs: drive, bench, shelf, paid': () => {
     const s = quiet(newGame('mend'));
     s.nextJobAt = 1;
     tick(s);
@@ -322,12 +489,18 @@ export const TESTS = {
     equal([job.kind, job.where], ['job', 'drive']);
     must(pickUp(s, job.uid));
     assert(!act.fit(s).ok, 'it is not yours');
+    assert(!putDown(s, { repairShelf: true }).ok, 'unfinished repair was accepted');
     must(putOnBench(s));
     assert(!pickUp(s, job.uid).ok);
     run(s, jobs.get(job.id).hours);
-    must(pickUp(s, job.uid));
     const { money } = s;
+    must(act.bringIn(s, job.uid));
+    equal([s.money, job.where], [money, 'garage'], 'bringing a finished repair inside does not pay it');
+    must(pickUp(s, job.uid));
     must(putDown(s, { outside: true }));
+    equal(s.money, money, 'the driveway is no longer the payout point');
+    must(pickUp(s, job.uid));
+    must(putDown(s, { repairShelf: true }));
     equal([s.money - money, s.parcels.length, s.stats.jobs], [jobFee(s, jobs.get(job.id)), 0, 1]);
   },
   'dust: builds up, heats the lab, faster with the door open, and blows out': () => {

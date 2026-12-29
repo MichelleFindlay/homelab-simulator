@@ -41,9 +41,12 @@ export function networkStatus(state, demand, impacts) {
   const cut = new Set(impacts.routes);
   for (const [route, until] of Object.entries(state.routesOut)) if (until > state.hour) cut.add(route);
   const list = state.links.map((id) => links.get(id));
-  const wan = resolveWan(list, cut);
+  const failover = state.upgrades.includes('bgp');
+  const wan = resolveWan(list, cut, { failover });
   return {
-    ...wan, list, cut, demand,
+    ...wan, list, cut, demand, failover,
+    wifiSignal: Math.min(2, state.attic?.radioSignal ?? 0),
+    wifiName: ['Limited', 'Good', 'Excellent'][Math.min(2, state.attic?.radioSignal ?? 0)],
     capacity: wan.active?.up ?? 0,
     latency: wan.active ? effectiveLatency(wan.active, demand) : null,
     congested: wan.up && demand > wan.active.up,

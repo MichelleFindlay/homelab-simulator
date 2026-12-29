@@ -1,7 +1,8 @@
 // The walk-around garage: what you can see, what you are looking at, and what E does to it.
 import * as T from '../vendor/three.module.min.js';
-import { buildGarage, loadModels, DOOR, STORE } from './garage.js';
-import { createLab, hitBox, labColliders, parcelMesh } from './lab.js';
+import { buildGarage, loadModels, BICYCLE, DOOR, PRINT_BENCH, STORE } from './garage.js';
+import { CART, createLab, hitBox, labColliders, parcelMesh, routerMount } from './lab.js';
+import { routerSize } from '../engine/shelf.js';
 import { buildHouse, footing, HOME_X, levelOf, roomUpstairs, SPOTS } from './house.js';
 import { createGardenKit } from './gardenkit.js';
 import { createAir } from './airside.js';
@@ -25,7 +26,7 @@ import { deviceStatus } from '../ui/format.js';
 import { incidentPlace } from '../ui/places.js';
 import * as act from '../engine/actions.js';
 import { carried, isHeavy, parcelName, whyNotRecycle, whyNotStore } from '../engine/parcels.js';
-import { hardware, nameOf } from '../engine/content.js';
+import { hardware, nameOf, upgrades } from '../engine/content.js';
 import { titleOf, visible } from '../engine/incidents.js';
 import { smartThings, whySilent } from '../engine/smart.js';
 import { answers } from '../engine/hub.js';
@@ -88,11 +89,23 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
   // ---- Places that never move ----
   const fixed = [
     ['laptop', 0.55, 0.42, 0.45, -2.0, 1.03, 0.5], ['notebook', 0.24, 0.16, 0.28, -1.45, 0.92, 0.55], ['bench', 0.5, 0.4, 0.5, -2.7, 1.05, 0.5],
+    ['repairShelf', 0.55, 0.25, 0.9, -3.36, 0.84, 5.95],
     ['meter', 0.2, 0.5, 0.68, 3.5, 1.55, 3.2], ['router', 0.4, 0.3, 0.3, -1.12, 2.36, 0.18], ['kettle', 0.4, 0.42, 0.36, -3.3, 0.98, 3.02], ['radio', 0.36, 0.4, 0.32, -3.38, 0.98, 3.48],
     ['housedoor', 0.2, 2.1, 1.0, -3.5, 1.05, 4.9], ['doorbutton', 0.26, 0.32, 0.2, 2.85, 1.26, 6.93], ['doorbutton', 0.26, 0.32, 0.2, 2.85, 1.26, 7.3],
     ['freezer', 0.75, 1.9, 0.65, 2.05, 0.95, 0.4], ['bicycle', 0.65, 1.0, 1.2, 3.15, 0.55, 1.35], ['mower', 0.8, 0.9, 0.9, -3.05, 0.5, 1.55], ['bin', 0.7, 1.1, 0.8, 3.3, 0.55, 7.75],
     ['storage', 0.6, 1.9, 1.56, STORE.x, 0.97, STORE.z], ['recycling', 0.66, 0.75, 0.6, 3.25, 0.38, 8.65], ['climate', 0.12, 0.34, 0.44, -3.55, 1.45, 2.36], ['photo', 0.06, 0.5, 0.42, -3.57, 1.75, 3.2], ['drawer', 0.5, 0.8, 0.6, 3.36, 0.4, 3.35],
   ].map(([kind, ...where]) => { const hit = hitBox(scene, ...where); hit.userData.kind = kind; hit.userData.outside = where[5] > DOOR.z; return hit; });
+  // The printer's bench is a bench like the other one, once you have it.
+  const secondBench = hitBox(scene, 0.55, 0.4, 1.1, PRINT_BENCH.x, 1.05, PRINT_BENCH.z - 0.35);
+  Object.assign(secondBench.userData, { kind: 'bench', second: true, absent: true, outside: false });
+  fixed.push(secondBench);
+  // Things you bought that only stand there. Pointing at one says what it is.
+  const bought = [
+    ['dehumidifier', 0.28, 0.64, 0.26, 1.56, 0.32, 0.18], ['coldaisle', 0.05, 2.0, 0.66, 1.415, 1.12, 0.34], ['aircon', 0.44, 0.82, 0.4, -3.0, 0.41, 6.7], ['robot', 0.36, 0.12, 0.36, 0.9, 0.06, 6.5],
+    ['toolkit', 0.47, 0.87, 0.72, 3.33, 0.44, 2.55], ['crashcart', 0.44, 1.2, 0.54, CART.x, 0.6, CART.z],
+  ].map(([id, ...where]) => { const hit = hitBox(scene, ...where); Object.assign(hit.userData, { kind: 'bought', uid: id, absent: true, outside: false }); return hit; });
+  fixed.push(...bought);
+  let mendOn = null; // which bench the current repair was put down on
   const doorHit = hitBox(scene, DOOR.half * 2, DOOR.height, 0.12, 0, DOOR.height / 2, DOOR.z - 0.06);
   Object.assign(doorHit.userData, { kind: 'doorbutton', both: true });
   fixed.push(doorHit);
@@ -163,6 +176,13 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
 
   // ---- Between the garage and the house ----
   const ENTER = { house: [HOME_X + 11.35, 3.75, Math.PI / 2], garage: [-2.95, 4.9, -Math.PI / 2] };
+  /** Just inside the garage, by the door to the house: the one place no rack is ever put. */
+  function comeIn() {
+    go('garage');
+    const [x, z, yaw] = ENTER.garage;
+    Object.assign(player, { x, y: 0, z, yaw, pitch: -0.08 });
+  }
+  comeIn(); // however the game was started
   function go(to) {
     if (area === to) return;
     area = to;
@@ -337,7 +357,8 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
         mesh.position.set(0, -0.36 - h * 0.25, -0.5 - w * 0.35);
       } else {
         scene.add(mesh);
-        if (p.where === 'bench') mesh.position.set(-2.7, 0.87 + h / 2, 0.5);
+        if (p.where === 'bench' && mendOn === secondBench) { mesh.position.set(PRINT_BENCH.x - 0.05, PRINT_BENCH.top + h / 2, PRINT_BENCH.z - 0.35); mesh.rotation.y = -Math.PI / 2; }
+        else if (p.where === 'bench') mesh.position.set(-2.7, 0.87 + h / 2, 0.5);
         else if (p.where === 'shelf') {
           const wide = isHeavy(p);
           mesh.position.set(STORE.x, STORE.levels[Math.floor(p.slot / 2)] + h / 2, STORE.z + (wide ? 0 : (p.slot % 2 ? 0.36 : -0.36)));
@@ -412,9 +433,13 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     if (kind === 'cardboard') return holding ? ['Your hands are full. Q puts it down', null] : ['Pick up the cardboard', () => done(game.do('takeCardboard'), 'parcel')];
     if (kind === 'bench') {
       const mending = state.parcels.find((p) => p.where === 'bench');
-      if (holding?.kind === 'job' && !holding.ready) return mending ? ['The bench is taken', null] : [`Mend ${parcelName(holding)}`, () => done(game.do('putOnBench'), 'parcel')];
+      if (holding?.kind === 'job' && !holding.ready) return mending ? ['The bench is taken', null] : [`Mend ${parcelName(holding)}`, () => { mendOn = target; done(game.do('putOnBench'), 'parcel'); }];
       if (mending?.ready && !holding) return [`Pick up ${parcelName(mending)}, mended`, () => done(game.do('pickUp', mending.uid), 'parcel')];
       return ['Look at the workbench', () => app.openWindow('bench')];
+    }
+    if (kind === 'repairShelf') {
+      if (holding?.kind === 'job' && holding.ready) return [`Hand over ${parcelName(holding)} for payment`, () => done(game.do('putDown', { repairShelf: true }), 'parcel')];
+      return [holding?.kind === 'job' ? 'Finish mending it on the workbench first' : 'Finished repairs go here to be paid', null];
     }
     if (kind === 'parcel') {
       const p = state.parcels.find((x) => x.uid === uid);
@@ -431,6 +456,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
       if (latest && whySilent(state, latest, uid)) return [`See why the ${name} is not answering`, more];
       return [`${verbOf(state, uid)}: ${name}${actOf(uid).press ? '' : `, which is ${howIs(state, uid).toLowerCase()}`}`, () => app.done(game.do('use', uid)), more];
     }
+    if (kind === 'bought') { const def = upgrades.get(uid); return [`Look at the ${def.name.replace(/^A /, '')}`, () => app.toast(def.desc)]; }
     if (kind === 'person') { const { name } = HOUSEHOLD.find((p) => p.id === uid); return [whyNotTalk(state, uid) ? `See how ${name} is` : `Talk to ${name}`, () => app.openWindow('person', uid)]; }
     if (kind === 'frontdoor') return ['Take the family out', () => app.openWindow('frontdoor')];
     if (kind === 'garagedoor') return [`${card('house')}Go back to the garage`, () => { cross(false); go('garage'); sound.play('open', { volume: 0.4, rate: 1.3 }); refresh(); }];
@@ -457,7 +483,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
       cat: look(whyNotShoo(state) ? 'Attend to the cat' : `Attend to the cat, which is on ${nameOf(catHost(state))}`),
       radio: look(game.settings.radio ? 'Turn the radio off, or over' : 'Turn the radio on'),
       pile: look('Face the pile'),
-      kitdesk: look('See what Kit is running'), lofthatch: look('Look up at the loft hatch'), sparebed: look('Look at the spare room'), boxdesk: look('Look at Sam\'s desk'), airing: look('Look in the airing cupboard'),
+      kitdesk: look('See what Kit is running'), lofthatch: () => [state.stage < 3 ? 'Look up at the loft hatch' : state.attic.active ? 'Continue the attic visit' : 'Open the attic hatch', () => app.openWindow('lofthatch')], sparebed: look('Look at the spare room'), boxdesk: look('Look at Sam\'s desk'), airing: look('Look in the airing cupboard'),
       meter: look('Read the electricity meter'),
       router: look('Look at the router'),
       storage: look('Look along the storage shelf'),
@@ -493,7 +519,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     const outside = player.z > DOOR.z;
     const holding = Boolean(carried(game.state));
     const all = area === 'house' ? [...indoorTargets(), ...(catPlace === 'house' ? [catHit] : [])].filter((t) => !t.userData.hold || holding) : [...fixed, ...things.targets('garage'), ...(catPlace === 'garage' ? [catHit] : []), ...benchKit.targets(), ...lab.targets(), ...[...parcels.values()].filter((p) => p.mesh.visible && p.where[0] !== 'c').map((p) => p.hit)]
-      .filter((t) => (!t.userData.hold || holding) && (t.userData.both || t.userData.outside === undefined || t.userData.outside === outside)
+      .filter((t) => !t.userData.absent && (!t.userData.hold || holding) && (t.userData.both || t.userData.outside === undefined || t.userData.outside === outside)
         && (t.userData.kind !== 'doorbutton' || !t.userData.both || door < 0.5));
     ray.setFromCamera(middle, camera);
     const shut = door < 0.5;
@@ -548,21 +574,44 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     const first = run !== state;
     run = state;
     latest = d;
-    if (first) { actedAt = state.acted.n; if (!show) go('garage'); for (const [, e] of parcels) e.mesh.removeFromParent(); parcels.clear(); door = state.doorOpen ? 1 : 0; vanAt = null; garage.van.position.x = -90; }
+    if (first) { actedAt = state.acted.n; if (!show) comeIn(); for (const [, e] of parcels) e.mesh.removeFromParent(); parcels.clear(); door = state.doorOpen ? 1 : 0; vanAt = null; garage.van.position.x = -90; }
     if (lab.sync(state, d)) shadowsStale = true;
     syncParcels(state, first);
     garage.setPower(!d.power.on ? 0 : d.power.onBattery ? 0.5 : 1);
+    for (const hit of bought) hit.userData.absent = !state.upgrades.includes(hit.userData.uid);
+    if (garage.setEmpties(state.upgrades.includes('crashcart'))) shadowsStale = true;
+    const printing = state.upgrades.includes('printer');
+    if (garage.setPrinterBench(printing)) {
+      shadowsStale = true;
+      secondBench.userData.absent = !printing;
+      const at = printing ? BICYCLE.outside : BICYCLE.inside;
+      const bike = fixed.find((t) => t.userData.kind === 'bicycle');
+      bike.position.set(at.x, bike.position.y, at.z);
+      bike.userData.outside = printing;
+    }
     if (weather.sync(state.hour, d.weather)) shadowsStale = true;
     if (things.sync(state, (id) => answers(state, d, id), d.power.grid)) shadowsStale = true;
     for (const k of [kit, benchKit, garden]) if (k.sync(state, d)) shadowsStale = true;
     if (air.sync(state, d)) shadowsStale = true;
     acted(state);
     const size = routerSize(state);
-    if (size !== routerIs) { routerIs = size; garage.setRouter(size); const hit = fixed.find((t) => t.userData.kind === 'router'); hit.scale.set([1, 1.25, 1.75][size], [1, 1.25, 1.7][size], 1.15); shadowsStale = true; }
+    const mount = routerMount(state);
+    const mountedAt = mount ? `${mount.x}:${mount.y}:${mount.z}` : '';
+    if (size !== routerIs || mountedAt !== routerMountedAt) {
+      routerIs = size;
+      routerMountedAt = mountedAt;
+      garage.setRouter(size, mount);
+      const hit = fixed.find((t) => t.userData.kind === 'router');
+      if (mount) hit.position.set(mount.x, mount.y + 0.09, mount.z + 0.02);
+      else hit.position.set(-1.12, 2.36, 0.18);
+      hit.scale.set([1, 1.25, 1.75][size], mount ? 0.74 : [1, 1.25, 1.85][size], 1.15);
+      shadowsStale = true;
+    }
     placeCat(state);
     garage.setRadio(game.settings.radio && d.power.on, STATIONS.findIndex((x) => x.id === game.settings.station) / (STATIONS.length - 1));
     const lamp = (id, dim = 1) => [things.lit(id) || state.smart[id] === undefined ? dim : 0.12];
-    home.setLamps(d.power.grid ? 1 : 0, { living: [things.lit('light-bulb') ? 1 : 0.18], hall: lamp('light-switch'), kitchen: lamp('light-dimmer', state.smart['light-dimmer'] === undefined ? 1 : 0.6), bedroom: state.smart['light-strip'] !== undefined && things.lit('light-strip') ? [0.9, '#c9a0ff'] : [1] });
+    home.setLamps(d.power.grid ? 1 : 0, { hall: lamp('light-switch'), kitchen: lamp('light-dimmer', state.smart['light-dimmer'] === undefined ? 1 : 0.6), bedroom: state.smart['light-strip'] !== undefined && things.lit('light-strip') ? [0.9, '#c9a0ff'] : [1] });
+    if (home.setPrints(state.upgrades)) shadowsStale = true;
     garage.setBag(state.recycling.bag / BALANCE.cardboard.bag);
     framePhoto(state.character);
     garage.flask.visible = !state.upgrades.includes('kettle');
@@ -587,6 +636,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     markers.forEach((m, i) => { m.visible = Boolean(spots[i]); if (spots[i]) m.position.copy(spots[i]).add(new T.Vector3(0, 0.24, 0.1)); });
   }
   let routerIs = -1;
+  let routerMountedAt = '';
   const refresh = () => app.draw();
 
   function resize() {
@@ -676,14 +726,19 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     setActive(on) { active = on; if (!on) player.unlock(); },
     sights, lock: () => player.lock(),
     /** For tests and for the title screen: stand somewhere, facing somewhere. */
+    comeIn,
     stand(x, z, yaw, pitch = -0.1, where = 'garage', y = 0) { go(where); Object.assign(player, { x: x + (where === 'house' ? HOME_X : 0), y, z, yaw, pitch }); },
     /** How close the lab is, 1 beside it, and whether there is a wall in the way. */
     hearing: () => (show || area === 'house' ? { near: levelOf(player.y) ? 0.1 : 0.5, wall: true } : { near: 1 - Math.min(1, Math.max(0, Math.hypot(player.x + 0.3, player.z - 0.6) - 1) / 12), wall: player.z > DOOR.z && door < 0.4 }),
+    generatorHearing: () => ({
+      near: 1 - Math.min(1, Math.max(0, Math.hypot(player.x + 2.95, player.z - 8.85) - 1) / 12),
+      wall: area === 'house' || (player.z <= DOOR.z && door < 0.4),
+    }),
     room: () => (area === 'house' ? roomAt(player.x - HOME_X, player.z, player.y) : 'garage'),
     area: () => area,
     target: () => looking?.userData ?? null,
     solids: colliders,
-    everything: () => ({ house: indoorTargets(), garage: [...fixed, ...things.targets('garage'), ...benchKit.targets(), ...lab.targets()] }),
+    everything: () => ({ house: indoorTargets(), garage: [...fixed.filter((t) => !t.userData.absent), ...things.targets('garage'), ...benchKit.targets(), ...lab.targets()] }),
     status: (uid) => deviceStatus(game.state, latest, game.state.hw.find((h) => h.uid === uid)),
   };
 }

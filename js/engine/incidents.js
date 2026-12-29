@@ -9,7 +9,6 @@ import { chance, pick, pickWeighted, random } from './rng.js';
 import { cableFor } from './drawer.js';
 import { isMystery, owe } from './docs.js';
 import { isBuried } from './alerts.js';
-import { hasPack } from './packs.js';
 import { remember } from './temporary.js';
 
 export const fillText = (text, inc) => text.replaceAll('{target}', inc.targetName ?? 'it').replaceAll('{cable}', cableFor(inc));
@@ -41,7 +40,6 @@ export function isBlocked(state, id) {
 export function eligible(state, derived) {
   const cooldown = BALANCE.incidents.cooldownDays * 24;
   return [...incidents.values()].filter((def) => {
-    if (def.pack && !hasPack(state, def.pack)) return false;
     if (!def.weight || state.stage < def.stages[0] || state.stage > def.stages[1]) return false;
     if (state.active.some((i) => i.id === def.id) || isBlocked(state, def.id)) return false;
     const seen = state.seen[def.id];

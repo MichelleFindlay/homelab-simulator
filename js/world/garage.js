@@ -9,6 +9,10 @@ import { car, createHorizon, lamppost, suburbs, tree, villa } from './skyline.js
 
 export const ROOM = { half: 3.6, depth: 7, height: 3 };
 export const STORE = { z: 4.75, x: 3.3, levels: [0.155, 0.755, 1.355] };
+/** The bench the printer lives on, against the right-hand wall. top: how high the worktop is. */
+export const PRINT_BENCH = { x: 3.23, z: 1.13, top: 0.865 };
+/** Where the bicycle leans: indoors, until its place is wanted for the printer. */
+export const BICYCLE = { inside: { x: 3.15, z: 1.35 }, outside: { x: 3.15, z: 10.35 } };
 export const DOOR = { half: 2.4, height: 2.35, z: 7 };
 const MODELS = ['bench', 'toolcase', 'freezer', 'box', 'bicycle', 'mower', 'tyre', 'hoe', 'laptop', 'van', 'hedge', 'cat', 'birch', 'apple', 'bin'];
 
@@ -197,20 +201,65 @@ export function buildGarage(models) {
 
   // The things that were in here first
   put('bench', -2.05, 0.42);
+  // The second bench, along the right-hand wall. It needs the bicycle's place, so the bicycle goes out on the drive.
+  const printerBench = put('bench', PRINT_BENCH.x, PRINT_BENCH.z, { ry: -Math.PI / 2 });
+  printerBench.visible = false;
+  const bicycle = put('bicycle', BICYCLE.inside.x, BICYCLE.inside.z, { ry: 0.12 });
+  const bicycleHome = bicycle.position.clone();
+  const wallSolid = { x0: 2.75, x1: 3.6, z0: 0.6, z1: 2.0 };
+  const driveSolid = { x0: 2.75, x1: 3.6, z0: 0, z1: 0 };
+  colliders.push(wallSolid, driveSolid);
+  const setPrinterBench = (visible) => {
+    if (printerBench.visible === visible) return false;
+    printerBench.visible = visible;
+    const { inside, outside } = BICYCLE;
+    bicycle.position.copy(bicycleHome);
+    if (visible) { bicycle.position.x += outside.x - inside.x; bicycle.position.z += outside.z - inside.z; }
+    Object.assign(wallSolid, visible ? { x0: 2.85, z0: 0.08, z1: 2.18 } : { x0: 2.75, z0: 0.6, z1: 2.0 });
+    Object.assign(driveSolid, visible ? { z0: outside.z - 0.88, z1: outside.z + 0.88 } : { z0: 0, z1: 0 });
+    return true;
+  };
   put('toolcase', -2.4, 0.5, { ry: 0.3 });
   put('freezer', 2.05, 0.38);
   put('box', 2.0, 0.36, { y: 1.9, ry: 0.12, k: 0.95 });
-  put('bicycle', 3.15, 1.35, { ry: 0.12 });
   put('mower', -3.05, 1.55, { ry: 0.75 });
   put('tyre', -1.35, 0.72, { k: 0.85, ry: 0.15 });
   put('hoe', 2.75, 0.14, { rz: 0.05 });
-  put('box', 3.2, 5.9, { ry: -0.35 }); put('box', 3.22, 5.85, { ry: 0.2, y: 0.43, k: 0.8 });
-  solid(-3.1, -1.0, 0, 0.78); solid(1.72, 2.4, 0, 0.72); solid(2.75, 3.6, 0.6, 2.0); solid(-3.6, -2.6, 1.1, 2.0); solid(2.9, 3.6, 5.6, 6.2);
+  const empties = [put('box', 3.2, 5.9, { ry: -0.35 }), put('box', 3.22, 5.85, { ry: 0.2, y: 0.43, k: 0.8 })];
+  solid(-3.1, -1.0, 0, 0.78); solid(1.72, 2.4, 0, 0.72); solid(-3.6, -2.6, 1.1, 2.0); solid(2.9, 3.6, 5.6, 6.2);
+  const emptiesSolid = colliders.at(-1);
+  let emptiesMoved = false;
+  /** The empty boxes give up their corner to the crash cart, and go by the other side of the garage door. Returns whether they moved. */
+  const setEmpties = (moved) => {
+    if (moved === emptiesMoved) return false;
+    emptiesMoved = moved;
+    const by = moved ? [-5.72, 0.7] : [5.72, -0.7];
+    for (const o of empties) { o.position.x += by[0]; o.position.z += by[1]; }
+    Object.assign(emptiesSolid, moved ? { x0: -2.78, x1: -2.24, z0: 6.34, z1: 6.9 } : { x0: 2.9, x1: 3.6, z0: 5.6, z1: 6.2 });
+    return true;
+  };
 
   // The storage shelf, for deliveries that can wait
   for (const y of [0.14, 0.74, 1.34, 1.9]) box(scene, 0.56, 0.03, 1.5, 3.3, y, STORE.z, paint.steel);
   for (const x of [3.05, 3.55]) for (const z of [STORE.z - 0.75, STORE.z + 0.75]) box(scene, 0.04, 1.92, 0.04, x, 0.96, z, paint.dark);
+  const goodsIn = tex.label('GOODS IN', { back: '#233128', ink: '#f5eacb' });
+  const goodsSign = new T.Mesh(new T.PlaneGeometry(0.52, 0.52 / goodsIn.ratio), new T.MeshStandardMaterial({ map: goodsIn }));
+  goodsSign.position.set(STORE.x, 1.8, STORE.z + 0.758);
+  scene.add(goodsSign);
   solid(3.0, 3.6, STORE.z - 0.78, STORE.z + 0.78);
+
+  // A salvaged shelf, patched and braced beside the internal door.
+  const repairedShelf = new T.Group();
+  for (const y of [0.68, 1.16, 1.64, 1.82]) box(repairedShelf, 0.34, 0.045, 0.84, -3.37, y, 5.95, paint.wood);
+  for (const x of [-3.55, -3.2]) for (const z of [5.55, 6.35]) box(repairedShelf, 0.045, 1.82, 0.045, x, 0.92, z, paint.wood);
+  for (const z of [5.55, 6.35]) box(repairedShelf, 0.035, 0.035, 0.035, -3.37, 0.46, z, paint.steel);
+  scene.add(repairedShelf);
+  const repairsLabel = tex.label('REPAIRS', { back: '#233128', ink: '#f5eacb' });
+  const repairsSign = new T.Mesh(new T.PlaneGeometry(0.42, 0.12), new T.MeshStandardMaterial({ map: repairsLabel, transparent: true, side: T.DoubleSide }));
+  repairsSign.position.set(-3.15, 1.37, 5.95);
+  repairsSign.rotation.y = Math.PI / 2;
+  scene.add(repairsSign);
+  solid(-3.59, -3.12, 5.48, 6.42);
 
   // The recycling bag
   const bag = new T.Group();
@@ -291,11 +340,23 @@ export function buildGarage(models) {
     for (const k of [-1, 1]) box(g, 0.04, 0.21, 0.27, k * 0.29, 0.1, 0, paint.steel);
     for (let i = 0; i < 12; i++) { box(g, 0.028, 0.022, 0.004, -0.2 + i * 0.036, 0.035, 0.132, paint.steel, { cast: false }); box(g, 0.01, 0.006, 0.004, -0.2 + i * 0.036, 0.056, 0.133, new T.MeshBasicMaterial({ color: i % 5 === 4 ? '#f5c04e' : '#7ddc96', toneMapped: false }), { cast: false }); }
     box(g, 0.2, 0.05, 0.004, -0.13, 0.148, 0.132, new T.MeshBasicMaterial({ color: '#7cc4ff', toneMapped: false }), { cast: false });
-    for (let i = 0; i < 8; i++) { const a = -0.245 + i * 0.07; cylinder(g, 0.011, 0.34, a * 1.18, 0.36, -0.1, paint.dark, { rz: -a * 0.9 }); cylinder(g, 0.016, 0.06, a, 0.2, -0.1, paint.steel); }
-    box(g, 0.22, 0.02, 0.16, 0.12, 0.205, 0.03, paint.steel); cylinder(g, 0.07, 0.03, 0.12, 0.23, 0.03, paint.red, { top: 0.05 }); // something on top, spinning, for no reason
+    // On the wall the aerials stand up. In the rack they fold out flat behind.
+    const [up, folded] = [new T.Group(), new T.Group()];
+    folded.visible = false;
+    g.add(up, folded);
+    g.userData = { up, folded };
+    for (let i = 0; i < 8; i++) { const a = -0.245 + i * 0.07; cylinder(up, 0.011, 0.34, a * 1.18, 0.36, -0.1, paint.dark, { rz: -a * 0.9 }); cylinder(up, 0.016, 0.06, a, 0.2, -0.1, paint.steel); cylinder(folded, 0.011, 0.17, a, 0.17, -0.215, paint.dark, { rx: Math.PI / 2 }); }
+    box(up, 0.22, 0.02, 0.16, 0.12, 0.205, 0.03, paint.steel); cylinder(up, 0.07, 0.03, 0.12, 0.23, 0.03, paint.red, { top: 0.05 }); // something on top, spinning, for no reason
   }].map((draw, i) => { const g = new T.Group(); draw(g); g.visible = i === 0; router.add(g); return g; });
   /** size: 0 to 2, by which broadband you have. */
-  const setRouter = (size) => routers.forEach((g, i) => { g.visible = i === size; });
+  const setRouter = (size, mount = null) => {
+    routers.forEach((g, i) => { g.visible = i === size; });
+    const { up, folded } = routers[2].userData;
+    up.visible = !mount;
+    folded.visible = Boolean(mount);
+    if (mount) router.position.set(mount.x, mount.y, mount.z);
+    else router.position.set(-1.12, 2.3, 0.17);
+  };
   inside.add(router);
 
   // Laptop, notebook
@@ -387,5 +448,5 @@ export function buildGarage(models) {
   solid(3.1, 3.6, 3.07, 3.63);
   const van = put('van', -90, 18.2, { ry: Math.PI / 2 });
     const indoors = [...lamps, ...bounce].map((l) => l.light);
-  return { scene, colliders, setRadio, setHorizon, setDoor, setBag, setPower, put, van, router, setRouter, laptop, flask, kettle, mug, notebook, sun, hemi, dome, lawn, lamps, indoors };
+  return { scene, colliders, setRadio, setHorizon, setDoor, setBag, setPower, setPrinterBench, setEmpties, put, van, router, setRouter, laptop, flask, kettle, mug, notebook, sun, hemi, dome, lawn, lamps, indoors };
 }
