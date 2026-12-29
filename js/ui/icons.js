@@ -33,6 +33,7 @@ const SITE = {
   shadow: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M12 7h7.500M12 12h9M12 17h7.500', grid: 'M4 4h16v16H4zM4 9.300h16M4 14.600h16M9.300 4v16M14.600 4v16', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.500 2', sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400',
   download: 'M12 3v12M7 10.500l5 5 5-5M4 20h16', upload: 'M12 16V4M7 8.500l5-5 5 5M4 20h16', copy: 'M8 8h12v12H8zM16 8V4H4v12h4', restart: 'M5 12a7 7 0 1 0 2.200-5.100L4.500 9.500M4.500 4.500v5h5', shut: 'M5.500 5.500l13 13M18.500 5.500l-13 13', next: 'M9 5l7 7-7 7',
   radio: 'M3 9h18v11H3zM6 9l11-6M8 12a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM14 12.500h4M14 16h4', box: 'M3 8l9-4 9 4v9l-9 4-9-4zM3 8l9 4 9-4M12 12v9', bell: 'M6 17V11a6 6 0 0 1 12 0v6l1.500 1.500h-15zM10 21h4', chat: 'M4 5h16v11H11l-5 4v-4H4zM9 9.500h6',
+  stepback: 'M9 14.500L4 9.500l5-5M4 9.500h10.500a5 5 0 0 1 0 10H11',
   back: 'M19 12H5M11 6l-6 6 6 6', forward: 'M5 12h14M13 6l6 6-6 6',
 };
 export const icon = (id, size = 18) => s('svg', { viewBox: '0 0 24 24', width: size, height: size, class: 'icon', 'aria-hidden': 'true' }, s('path', { d: SITE[id], ...P }));

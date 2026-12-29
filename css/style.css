@@ -297,3 +297,4 @@ select { font: inherit; color: var(--ink); background: #0c110e; border: 1px soli
 #segue { position: fixed; left: 1rem; bottom: 4.2rem; z-index: 6; width: min(23rem, calc(100vw - 2rem)); display: grid; gap: .45rem; padding: .7rem .9rem; border-radius: 8px; background: #2a2140f2; color: #f4efff; border: 1px solid #7d62b0; font-size: .92rem; } #segue[hidden] { display: none; } #segue p { margin: 0; } #segue .dim { color: #cfc3ea; }
 
 .printer-strip { padding: 0.6rem 1.25rem; border-bottom: 1px solid #0002; }
+.step-back { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }

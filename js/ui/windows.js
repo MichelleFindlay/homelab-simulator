@@ -1,6 +1,7 @@
 // One window for each thing in the garage. They are live: the clock carries on while you look.
 // Each entry returns { title, nodes }. The panels they borrow from are the laptop's.
 import { h, s, button, bar } from './dom.js';
+import { icon } from './icons.js';
 import { money, signed, trimNumber } from './format.js';
 import { effectFacts, facts, flowSection, generatorSection, inspector, linkCards, logPanel, reason, solarSection, status, upsSection } from './panels.js';
 import { hubSection, smartControl } from './pages.js';
@@ -379,6 +380,6 @@ const WINDOWS = { driver: driverWindow, spaghettron: printerWindow, climate, rad
 export function windowNodes(kind, state, d, ui) {
   const { title, nodes } = WINDOWS[kind](state, d, ui);
   // No two windows look alike, and none looks like the laptop.
-  return [h('div', { class: 'win-head', 'data-key': 'head' }, h('h2', { id: 'dialog-title', tabindex: '-1' }, title), button(ui.walk ? 'Step back' : 'Close', 'close', { small: true, attrs: { title: 'E or Esc' } })),
+  return [h('div', { class: 'win-head', 'data-key': 'head' }, h('h2', { id: 'dialog-title', tabindex: '-1' }, title), button([icon('stepback', 16), ui.walk ? 'Step back' : 'Close'], 'close', { small: true, kind: 'step-back', attrs: { title: 'E or Esc' } })),
     h('div', { class: 'win-body', 'data-key': 'body' }, nodes)];
 }
