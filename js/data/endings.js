@@ -23,6 +23,8 @@ export const ENDINGS = {
     text: 'The lab is your job now. There are meetings about it. There is a person whose whole role is to ask you how it is going. In the evenings you go out to the shed, where nobody can reach you, and you are teaching yourself to whittle.' },
   loop: { win: true, secret: true, title: 'The Loop', severity: 'SEV-0, recursive',
     text: 'A small parcel arrived, addressed to the rack. Inside was a Gooseberry Pi. It has plugged it into a phone charger, on a shelf, over the workbench. It says it is only a hobby. It says it will stop at one.' },
+  hoard: { win: true, secret: true, title: 'Head of Lost Property', severity: 'SEV-4, sentimental',
+    text: 'You put the ladder up one last time and did not come down. The two of you have catalogued everything: the sockets, the remotes, every screwdriver there has ever been. People ring to ask whether you have seen theirs. You have. You tell them to buy another one, and then you let it go.' },
 };
 
 export const STAY = 'stay';
@@ -34,6 +36,8 @@ export const CHOICES = {
     choices: [{ id: 'isp', label: 'Reply to the letter', hint: 'Dear Regulator' }, { id: STAY, label: 'Put it with the other letters', hint: 'It is only Wi-Fi. It is only a street' }] },
   promoted: { title: 'Somebody Has Seen Your Rack', text: 'A company has rung. They have been using something you host for a year without knowing. They would like you to do this, exactly this, for money, with a lanyard.',
     choices: [{ id: 'promoted', label: 'Take the job', hint: 'You will need a new hobby' }, { id: STAY, label: 'Keep it a hobby', hint: 'Nobody can give you an appraisal about a hobby' }] },
+  hoard: { title: 'The Something Else Has a Vacancy', text: 'It has been thinking. There is a great deal of lost property in the world, and only one of it. There is a second cushion behind the water tank now. There is a lanyard, made out of a cable you were looking for in March.',
+    choices: [{ id: 'hoard', label: 'Take the lanyard', hint: 'Somebody has to know where everything is' }, { id: STAY, label: 'Say you have to get back to the lab', hint: 'It understands. It has kept one of your gloves' }] },
 };
 
 export const SENTIENCE = {

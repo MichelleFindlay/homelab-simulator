@@ -697,6 +697,32 @@ export const INCIDENTS = [
       { p: 0.4, good: true, effects: { sanity: 2, rep: 1 }, text: 'It is faster now. You have added the cat as a reviewer.' },
       { p: 0.6, effects: { downTarget: 50, rep: -4 }, text: 'The cat has gone to sleep. The cat is not on call.' }] } },
 
+  // ---- The Spaghettron 3000. The printer starts these itself: see engine/printer.js ----
+  { id: 'printer-nest', title: 'It Has Printed a Nest',
+    desc: 'The print let go of the bed, and the printer carried on for hours without it. There is now a large ball of string with a nozzle in the middle. It looks comfortable.',
+    stages: [2, 5], weight: 0, when: { upgrade: 'printer' }, impact: { sanity: -1 },
+    fix: { label: 'Take the head apart and clean it', cost: 6, hours: 5, effects: { sanity: 1, printer: { cal: 0.1, scrap: 40 } }, text: 'It came off in one piece, like a wig. You have kept the wig.' },
+    bodge: { label: 'Pull', effects: { chaos: 4, printer: { cal: -0.25, wear: 0.15, scrap: 40 } }, text: 'It came off. Some of the printer came off with it, but nothing that had a name.' },
+    ignore: { label: 'See if a bird comes', outcomes: [
+      { p: 0.4, good: true, effects: { sanity: 2, printer: { scrap: 40 } }, text: 'It cooled, shrank and fell off by itself. No bird came, but one looked.' },
+      { p: 0.6, effects: { printer: { wear: 0.35, cal: -0.2 } }, text: 'It has set. The nozzle is now a fossil, and you are the first person to have found one alive.' }] } },
+  { id: 'printer-smoke', title: 'A Smell of Hot Plastic',
+    desc: 'You left the printer alone, and it got hotter than it was asked to. Nothing is on fire. Something has been thinking about it.',
+    stages: [2, 5], weight: 0, when: { upgrade: 'printer' }, impact: { approval: -5, sanity: -2 },
+    fix: { label: 'Unplug it, open the door, and replace the heater', cost: 22, hours: 8, effects: { approval: 4, printer: { wear: -1 } }, text: 'New heater, new wires, new respect. The garage smells of lemon and regret.' },
+    bodge: { label: 'Turn it down a bit, and point a fan at it', effects: { chaos: 8, printer: { cal: -0.2 } }, text: 'The fan is also the thing that is cooling the server. They have agreed to share.' },
+    ignore: { label: 'Say it is toast', outcomes: [
+      { p: 0.2, good: true, effects: {}, text: 'They believed you. Somebody asked for toast. You have had to make toast.' },
+      { p: 0.8, effects: { approval: -10, sanity: -4, printer: { wear: 0.5 } }, text: 'There is a brown patch on the ceiling, the shape of a printer. The household has seen it, and has gone quiet.' }] } },
+  { id: 'printer-soft', title: 'A Printed Part Has Let Go',
+    desc: '{target}: no longer {target}. It did its best, in the heat, with the layers it was given.',
+    stages: [2, 5], weight: 0, when: { upgrade: 'printer' }, impact: { sanity: -1 },
+    fix: { label: 'Fit a proper one, from a shop', cost: 18, hours: 3, effects: { partBack: true }, text: 'It is moulded, and smooth, and fits first time. You feel nothing.' },
+    bodge: { label: 'Glue it, tape it, and turn it round', effects: { chaos: 5 }, text: 'It is holding, in the sense that it is still in the garage.' },
+    ignore: { label: 'It was only plastic', outcomes: [
+      { p: 0.6, good: true, effects: { sanity: 1 }, text: 'Nobody has missed it. You could print another. You know you are going to print another.' },
+      { p: 0.4, effects: { chaos: 4, sanity: -2 }, text: 'A piece of it went into a fan. The fan has opinions, and is sharing them with the other fans.' }] } },
+
   // ---- New Game+ ----
   { id: 'inheritance', title: 'The Last Person Left a Script Running',
     desc: 'Something you inherited runs every night at 2am. It touches {target}. It is called "dave.sh". There is no Dave.',

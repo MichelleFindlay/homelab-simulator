@@ -1,4 +1,5 @@
 // Picks incidents, and carries out Fix, Bodge and Ignore.
+import { fixedWith, useDriver, valueOf } from './driver.js';
 import { BALANCE } from '../data/balance.js';
 import { modeOf } from '../data/modes.js';
 import { hardware, incidents, nameOf, services, upgrades, stageOf } from './content.js';
@@ -116,8 +117,10 @@ export function decide(state, inc, choice, derived, { byDefault = false, inPerso
     inc.fixUntil = state.hour + fixHours(derived, def, inPerson, inc.unclear, inc.tip);
     const text = `Fixing "${def.title}": ${def.fix.label.toLowerCase()}.`;
     log(state, 'info', text);
+    const used = useDriver(state, { value: valueOf(state, inc.target) });
+    if (used.id) inc.driver = used.id;
     if (inc.tip === 'old' && chance(state, 0.4)) { state.chaos = clamp(state.chaos + 6); log(state, 'warn', 'The advice from 2009 has also switched on something called "legacy mode". Chaos +6.'); }
-    return text;
+    return used.text ? `${text} ${used.text}` : text;
   }
   close(state, inc);
   if (choice === 'bodge') {
@@ -148,6 +151,7 @@ export function progressIncidents(state, derived) {
       applyEffects(state, def.fix.effects, inc);
       state.chaos = clamp(state.chaos - BALANCE.chaos.fixRelief);
       log(state, 'good', `Fixed. ${fillText(def.fix.text, inc)}`, true);
+      fixedWith(state, inc.driver);
     } else if (inc.fixUntil === null && state.hour >= inc.deadline) {
       decide(state, inc, 'ignore', derived, { byDefault: true });
     }

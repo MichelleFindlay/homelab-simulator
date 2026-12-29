@@ -2,6 +2,7 @@
 import { CABLES, FINDS } from '../data/drawer.js';
 import { applyEffects } from './effects.js';
 import { hashSeed, pickWeighted } from './rng.js';
+import { turnUp } from './driver.js';
 import { log } from './state.js';
 
 const EVERY = 30;
@@ -29,6 +30,8 @@ export function rummage(state) {
     applyEffects(state, find.effects);
     text = `${find.text}${wanted ? ` It is not ${wanted}.` : ''}`;
   }
+  const driver = turnUp(state);
+  if (driver) text += ` ${driver}`;
   log(state, 'info', `The Drawer of Cables: ${text}`);
   return { ok: true, text };
 }

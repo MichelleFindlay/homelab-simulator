@@ -1,5 +1,7 @@
 // Every sound but the music: a few short recordings, and some that are made on the spot, such as the servers and the doorbell.
 // Browsers only allow any of it after the first click or key.
+import { GADGETS } from './noises.js';
+
 const NAMES = ['step', 'alert', 'open', 'close', 'click', 'parcel'];
 const VOICES = 14; // the most servers you can tell apart
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
@@ -70,6 +72,7 @@ export function createSound() {
   }
 
   // ---- Smart things ----
+  let way = null; // where the noise being made goes on its way out
   const tone = (hz, at, long, loud, type = 'sine', to = hz) => {
     const osc = audio.createOscillator();
     const gain = audio.createGain();
@@ -80,7 +83,7 @@ export function createSound() {
     gain.gain.exponentialRampToValueAtTime(loud, at + 0.012);
     gain.gain.setValueAtTime(loud, at + Math.max(0.013, long - 0.05));
     gain.gain.exponentialRampToValueAtTime(0.0001, at + long);
-    osc.connect(gain).connect(audio.destination);
+    osc.connect(gain).connect(way ?? audio.destination);
     osc.start(at);
     osc.stop(at + long + 0.03);
   };
@@ -99,27 +102,23 @@ export function createSound() {
     gain.gain.setValueAtTime(0.0001, at);
     gain.gain.exponentialRampToValueAtTime(loud, at + long * 0.25);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + long);
-    source.connect(filter).connect(gain).connect(audio.destination);
+    source.connect(filter).connect(gain).connect(way ?? audio.destination);
     source.start(at);
     source.stop(at + long + 0.05);
   };
-  const GADGETS = {
-    ping: (at) => { tone(1320, at, 0.09, 0.07); tone(1760, at + 0.1, 0.16, 0.07); },
-    card: (at) => tone(2350, at, 0.13, 0.08, 'square'),
-    alarm: (at) => { for (const wait of [0, 0.32, 0.64]) tone(3100, at + wait, 0.2, 0.07, 'square'); },
-    steam: (at) => { hiss(at, 1.6, 0.09, 'highpass', 2400, 5200); tone(210, at, 1.1, 0.03, 'triangle', 330); },
-    water: (at) => { hiss(at, 1.4, 0.12, 'bandpass', 900, 1700); for (let i = 0; i < 5; i++) tone(500 + i * 90, at + 0.12 + i * 0.17, 0.07, 0.04, 'sine', 900 + i * 60); },
-    notes: (at) => [523, 659, 784, 1047].forEach((hz, i) => tone(hz, at + i * 0.16, 0.2, 0.07, 'triangle')),
-    crumbs: (at) => { for (let i = 0; i < 9; i++) hiss(at + i * 0.055, 0.05, 0.12, 'bandpass', 1800 + (i % 3) * 700); },
-    spark: (at) => { hiss(at, 0.03, 0.25, 'highpass', 3000); tone(180, at, 0.05, 0.06, 'square'); },
-    air: (at) => hiss(at, 1.2, 0.1, 'lowpass', 300, 1100),
-    motor: (at) => { tone(120, at, 1.1, 0.045, 'sawtooth', 165); hiss(at, 1.1, 0.04, 'bandpass', 700); hiss(at + 1.08, 0.06, 0.2, 'lowpass', 500); },
-    scene: (at) => { [392, 523, 659].forEach((hz, i) => tone(hz, at + i * 0.09, 0.4, 0.06)); hiss(at + 0.3, 0.03, 0.2, 'highpass', 2500); },
-  };
-  /** One of the noises the house makes. Returns false if nobody could hear it. */
-  function gadget(name) {
+  /** One of the noises the house makes. near: false is the same thing heard through a wall or two. Returns false if nobody could hear it. */
+  function gadget(name, { near = true, on = true } = {}) {
     if (!sound.on || !audio || !GADGETS[name]) return false;
-    GADGETS[name](audio.currentTime + 0.01);
+    const level = audio.createGain();
+    const wall = audio.createBiquadFilter();
+    level.gain.value = near ? 1 : 0.5;
+    wall.type = 'lowpass';
+    wall.frequency.value = near ? 16000 : 1700;
+    level.connect(wall).connect(audio.destination);
+    way = level;
+    GADGETS[name](audio.currentTime + 0.01, { tone, hiss }, on);
+    way = null;
+    setTimeout(() => wall.disconnect(), 6000);
     return true;
   }
 

@@ -22,7 +22,7 @@ import { clusterStatus } from './cluster.js';
 import { carried, parcelName, pendingHardware, pickUp, putDown, putOnBench, sendParcel, unpack } from './parcels.js';
 import { chance } from './rng.js';
 import { testRun } from './generator.js';
-import { migrate } from './migrate.js';
+import { makeRoom, migrate, roomFor } from './migrate.js';
 import { canLoop } from './finales.js';
 import { drillStatus, startDrill, whyNotDrill } from './drills.js';
 
@@ -44,7 +44,7 @@ export function whyNotDeploy(state, id) {
   if (missing.length) return `Needs ${missing.map((m) => services.get(m).name).join(' and ')} first`;
   if (short(state, def.cost)) return short(state, def.cost);
   if (def.gpu && !state.hw.some((h) => hardware.get(h.id).gpu)) return 'Needs a computer with a GPU';
-  if (!hostsFor(state, def).length) return `No computer ${def.gpu ? 'with a GPU ' : ''}has ${def.ram} GB of memory free`;
+  if (!hostsFor(state, def).length && !roomFor(state, def)) return `No computer ${def.gpu ? 'with a GPU ' : ''}has ${def.ram} GB of memory free, even after moving things about`;
   if (!volumesFor(state, def).length) return `No disk has ${def.gb.toLocaleString('en-GB')} GB free`;
   return null;
 }
@@ -54,14 +54,18 @@ export function deploy(state, id) {
   if (why) return no(why);
   const def = services.get(id);
   spend(state, def.cost);
+  const free = hostsFor(state, def)[0];
+  const room = free ? { uid: free.item.uid, plan: {} } : roomFor(state, def);
+  makeRoom(state, room.plan);
+  const shifted = Object.keys(room.plan).map((x) => services.get(x).name);
   state.services[id] = {
-    host: hostsFor(state, def)[0].item.uid, vol: volumesFor(state, def)[0].item.uid,
+    host: room.uid, vol: volumesFor(state, def)[0].item.uid,
     busyUntil: state.hour + def.hours, busyWhy: 'install', downUntil: 0, copy: null,
   };
   if (id === 'backup') state.backup = { good: chance(state, BALANCE.backup.goodChance), testedAt: null };
   state.stats.peakServices = Math.max(state.stats.peakServices, Object.keys(state.services).length);
   owe(state, 1.2);
-  const text = `Installing ${def.name}.`;
+  const text = `Installing ${def.name}.${shifted.length ? ` ${shifted.length > 2 ? `${shifted.length} services` : shifted.join(' and ')} moved over to make room.` : ''}`;
   log(state, 'info', text, true);
   return yes(text);
 }

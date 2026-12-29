@@ -30,6 +30,10 @@ export const BALANCE = {
   generator: { tank: 40, perKwh: 0.34, idle: 0.4, pricePerLitre: 1.55, noise: 14, startOdds: 0.97, stale: 0.55, staleDays: 200, wear: 0.3 },
   pool: { stage: 5, minDisks: 3, minGb: 1000, perHour: 6, keepFree: 0.05, uneven: 0.08 }, // see engine/pool.js
   cluster: { minNodes: 3, moveHours: 1, copyPerHour: 1, keepFree: 0.12, shiftsPerHour: 8, uneven: 0.05 },
+  // nerves: how many times likelier a drop gets over something costing `dear` or more. See engine/driver.js.
+  driver: { nerves: 2, dear: 1500, worst: 0.35, most: 9, mostLost: 20, ceiling: 0.5, ceilingApproval: 6, turnsUp: 0.3, segue: 0.12, segueGap: 240, segueHours: 10, hoardSanity: 10 },
+  // risk: the chance each hour of an unwatched print overheating. See engine/printer.js.
+  printer: { noise: 5, dryerW: 35, risk: 0.0015, probeKeeps: 0.9, calibration: 0.4, wear: 0.3, wearPerHour: 0.004, cracked: 0.2, nozzle: 6, mostGrams: 5000, gearPrice: 38, giftDays: 30, nest: 0.35, fails: 0.012, watchSanity: 0.2 },
   drill: { hours: 12, grace: 3, freshDays: 120 },
   delivery: { minHours: 18, maxHours: 66, outsideHours: 144, neighbourHours: 30 },
   jobs: { firstAfterDays: 9, minDays: 7, spreadDays: 9, maxWaiting: 2, patienceDays: 14 },

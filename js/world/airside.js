@@ -33,9 +33,9 @@ export function createAir(garage, home) {
   const spins = (name, o, axis, speed) => moving.push({ name, spin: (t) => { o.rotation[axis] = (t * speed) % (S * 2); } });
 
   // Two wall units and their boxes outside
-  [[-3.46, 1.75, E], [3.46, 1.35, -E]].forEach(([x, z, ry], i) => make(`unit${i}`, garage, (o) => {
+  [[-3.46, 1.75, E, 2.42], [3.46, 1.35, -E, 2.65]].forEach(([x, z, ry, y], i) => make(`unit${i}`, garage, (o) => {
     const g = new T.Group();
-    g.position.set(x, 2.42, z);
+    g.position.set(x, y, z); // the second one clears the wall batteries
     g.rotation.y = ry;
     o.add(g);
     box(g, 1.0, 0.3, 0.2, 0, 0, 0, colour(WHITE)); box(g, 0.96, 0.02, 0.01, 0, 0.08, 0.102, colour(GREY));

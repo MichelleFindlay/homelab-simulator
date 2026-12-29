@@ -11,6 +11,7 @@ import { backupStatus, usageByDevice } from '../engine/storage.js';
 import { fixCost, fixHours, fillText, isBlocked, titleOf, visible } from '../engine/incidents.js';
 import { whyNotExcuse, whyNotSearch } from '../engine/desperate.js';
 import { exportPrice, tripChance } from '../engine/power.js';
+import { bare, driverNow } from '../engine/driver.js';
 import { whyNotProtected } from '../engine/cluster.js';
 import { inPool, whyNotPool } from '../engine/pool.js';
 import { pastNote } from '../engine/docs.js';
@@ -240,7 +241,7 @@ export function incidentChoices(state, d, inc, inPerson = false) {
     h('button', { type: 'button', class: 'choice-btn', 'data-act': 'decide', 'data-arg': `${inc.uid}:${id}`, 'aria-disabled': why ? 'true' : null },
       h('span', { class: 'tape-label' }, word), h('span', { class: 'choice-text' }, label), h('span', { class: 'dim' }, why ?? hint)));
   return h('div', { class: 'choices' },
-    choice('fix', 'Fix', dark ? 'Work it out from first principles' : def.fix.label, `${inc.tip === 'genius' ? 'Free, thanks to a stranger' : state.drawer.part ? 'Free, with the part from the drawer' : money(cost)}, takes ${durationText(fixHours(d, def, inPerson, dark, inc.tip))}${dark ? ', because nobody wrote it down' : ''}`, whyFix),
+    choice('fix', 'Fix', dark ? 'Work it out from first principles' : def.fix.label, `${inc.tip === 'genius' ? 'Free, thanks to a stranger' : state.drawer.part ? 'Free, with the part from the drawer' : money(cost)}, takes ${durationText(fixHours(d, def, inPerson, dark, inc.tip))}${dark ? ', because nobody wrote it down' : ''}, with ${driverNow(state) ? `the ${bare(driverNow(state))}` : 'a coin'}`, whyFix),
     choice('bodge', 'Bodge', dark ? 'Try something' : def.bodge.label, `Instant, +${def.bodge.effects.chaos} Chaos`),
     choice('ignore', 'Ignore', dark ? 'Pretend you know what it is' : def.ignore.label, dark ? 'There is no telling' : oddsText(def)),
     h('div', { class: 'row meanwhile', 'data-key': 'meanwhile' }, button('Ask a forum', 'search', { arg: inc.uid, small: true, why: whySearch }), button('Give an excuse', 'excuse', { arg: inc.uid, small: true, why: whyExcuse }),

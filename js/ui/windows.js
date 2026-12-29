@@ -24,8 +24,10 @@ import * as act from '../engine/actions.js';
 import { bagSpace, carried, jobFee, parcelDef, parcelName, spacesUsed, whyNotRecycleAll } from '../engine/parcels.js';
 import { tripChance } from '../engine/power.js';
 import { clockText, dateText, durationText } from '../engine/calendar.js';
+import { driverWindow } from './driver.js';
+import { printerWindow } from './printer.js';
 import { ATTIC_UPGRADES } from '../data/attic.js';
-import { atticCapacity, atticConditions, whyNotAtticUpgrade, whyNotClearWasps, whyNotRetrieveAttic, whyNotSearchAttic, whyNotTraceCable } from '../engine/attic.js';
+import { atticCapacity, atticConditions, whyNotAtticUpgrade, whyNotClearWasps, whyNotRetrieveAttic, whyNotSearchAttic, whyNotTraceCable, whyNotVisitHoard } from '../engine/attic.js';
 
 const pence = (n) => (n < 1 ? `${(n * 100).toFixed(1)}p` : `£${n.toFixed(2)}`);
 const good = (text) => status({ glyph: '●', level: 'ok' }, text);
@@ -256,7 +258,7 @@ const pile = (state) => ({ title: 'The Pile', nodes: [h('p', { 'data-key': 'say'
 const kitdesk = (state, d) => ({ title: 'Kit\'s Desk', nodes: [
   h('p', { 'data-key': 'say' }, 'Three energy drinks, a sock, and a screen showing your graphs. You did not give anybody your graphs.'),
   rows([['Ping', d.network.up && d.network.latency !== null ? `${Math.round(d.network.latency)} ms. Kit has opinions` : 'None. Kit has more opinions'], ['Block game', state.services.game ? 'Open' : 'Not installed. You have been told'], ['Password', 'The same as yours. You should change yours'], ['Homework', 'Rendering']])] });
-const attic = (state, d) => {
+const attic = (state, d, ui) => {
   const { active, actionsLeft, cableStage, clues, stash, upgrades } = state.attic;
   const conditions = atticConditions(state);
   const whySearch = whyNotSearchAttic(state);
@@ -282,15 +284,25 @@ const attic = (state, d) => {
       ['Wi-Fi signal', d.network.wifiName],
       ['Stash', `${stash.length} of ${atticCapacity(state)} spaces used`],
       ['Cable clues', String(clues)],
+      ['Screwdrivers lost up here', String(state.driver.lost.filter((x) => x.where === 'in the attic').length)],
+      ...(state.driver.ceilings ? [['Holes in the bedroom ceiling', String(state.driver.ceilings)]] : []),
     ]),
-    state.stage < 3 ? null : active
+    // With a pair of legs, the attic is a place, and things are done where they are.
+    state.stage >= 3 && ui.walk && (active || ui.inAttic) ? h('div', { class: 'row', 'data-key': 'legs' },
+      ui.inAttic ? null : button('Climb up', 'atticUp', { kind: 'primary' }),
+      ui.inAttic && !active ? button(upgrades.includes('ladder') ? 'Start another look round, 1 hour and Sanity −2' : 'Start another look round, 3 hours and Sanity −4', 'atticVisit') : null,
+      button(ui.inAttic ? 'Climb back down' : 'Call it a day', 'atticDown'))
+      : state.stage < 3 ? null : active
       ? h('div', { class: 'row', 'data-key': 'actions' },
         button('Search the eaves', 'atticSearch', { why: whySearch, kind: whySearch ? '' : 'primary' }),
         button('Trace the mystery cable', 'atticTrace', { why: whyTrace }),
         state.attic.wasps ? button('Clear the wasp nest', 'atticClear', { why: whyNotClearWasps(state) }) : null,
+        state.driver.hoard === 1 ? button('Look behind the water tank', 'atticHoard', { why: whyNotVisitHoard(state) }) : null,
         button('Climb back down', 'atticLeave'))
       : h('div', { class: 'row', 'data-key': 'visit' },
         button(upgrades.includes('ladder') ? 'Climb up, 1 hour and Sanity −2' : 'Climb up, 3 hours and Sanity −4', 'atticVisit', { kind: 'primary' })),
+    state.stage >= 3 && !upgrades.includes('boarding') ? h('p', { class: 'dim', 'data-key': 'joists' }, 'There is no floor yet. Anything you drop may go through the ceiling, and the household sleeps under it.') : null,
+    state.driver.hoard ? h('div', { class: 'card', 'data-key': 'hoard' }, h('h3', {}, state.driver.hoard === 2 ? 'The Something Else' : 'Behind the water tank'), h('p', { class: 'dim' }, state.driver.hoard === 2 ? 'It has 212 screwdrivers, nine 10mm sockets and a system. It nodded at you. You have never been so understood.' : 'Something is glinting. Something else is keeping very still.')) : null,
     stash.length ? h('ul', { class: 'cards', 'data-key': 'stash' }, stash.map((item) => h('li', { class: 'card', 'data-key': item.uid },
       h('h3', {}, hardware.get(item.id).name), h('p', { class: 'dim' }, `Stored up here. Wear: ${Math.round(item.wear * 100)}%.`),
       button('Bring downstairs', 'atticRetrieve', { arg: item.uid, why: whyNotRetrieveAttic(state, item.uid) })))) : null,
@@ -362,7 +374,7 @@ function climate(state, d) {
   ] };
 }
 
-const WINDOWS = { climate, radio, pile, kitdesk, attic, lofthatch: attic, sparebed, boxdesk, airing, phone, fiddler: fiddlerWindow, meter, router, device, bench, storage, recycling, cardboard, notebook, kettle, frontdoor, thing, person, drawer, cat, freezer, bicycle, mower, bin, photo };
+const WINDOWS = { driver: driverWindow, spaghettron: printerWindow, climate, radio, pile, kitdesk, attic, lofthatch: attic, sparebed, boxdesk, airing, phone, fiddler: fiddlerWindow, meter, router, device, bench, storage, recycling, cardboard, notebook, kettle, frontdoor, thing, person, drawer, cat, freezer, bicycle, mower, bin, photo };
 
 export function windowNodes(kind, state, d, ui) {
   const { title, nodes } = WINDOWS[kind](state, d, ui);

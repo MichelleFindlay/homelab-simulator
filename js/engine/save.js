@@ -1,4 +1,8 @@
 // Turning a run into text and back. Imported files are checked field by field.
+import { LOST_IN, SPONSORS } from '../data/drivers.js';
+import { driverOf } from './driver.js';
+import { FITTINGS, MATERIALS, PRINTS } from '../data/printer.js';
+import { materialOf, printOf } from './printer.js';
 import { HOLDERS, POWERLESS, READERS, newAccess } from './access.js';
 import { MODES as AIR } from './climate.js';
 import { incidents, jobs, hardware, services, upgrades, links, lastStage, activities } from './content.js';
@@ -93,7 +97,7 @@ export function importSave(text) {
     uid: i.uid, id: i.id, target: incidents.get(i.id).target ? i.target : null,
     targetName: typeof i.targetName === 'string' ? i.targetName : null,
     at: num(i.at, s.hour), deadline: num(i.deadline, s.hour + 72), fixUntil: numOrNull(i.fixUntil), unclear: i.unclear === true,
-    ...(i.buried === true && i.fixUntil == null ? { buried: true } : {}), ...(['old', 'genius'].includes(i.tip) ? { tip: i.tip } : {}), ...(whole(i.asked) ? { asked: whole(i.asked, 9) } : {}), ...(i.helped === true ? { helped: true } : {}), ...(i.excused === true ? { excused: true } : {}),
+    ...(i.buried === true && i.fixUntil == null ? { buried: true } : {}), ...(['old', 'genius'].includes(i.tip) ? { tip: i.tip } : {}), ...(whole(i.asked) ? { asked: whole(i.asked, 9) } : {}), ...(driverOf.has(i.driver) ? { driver: i.driver } : {}), ...(i.helped === true ? { helped: true } : {}), ...(i.excused === true ? { excused: true } : {}),
   }));
   const shelves = { hw: hardware, upgrade: upgrades, job: jobs, cardboard: { has: (id) => id === 'flat' } };
   const hands = new Set();
@@ -191,6 +195,32 @@ function later(s, raw, seenUids) {
     fobs: whole(f?.fobs, FOBS.length), desk: whole(f?.desk, DESKTOP.length), tempt: known(f?.tempt) ? { id: f.tempt.id, until: num(f.tempt.until, s.hour + 72) } : null,
     nextTempt: num(f?.nextTempt, 0), awkward: list(f?.awkward).filter(known).slice(0, 6).map((x) => ({ id: x.id, at: num(x.at, s.hour + 24) })),
   };
+  const dr = isObject(raw.driver) ? raw.driver : null;
+  if (dr) {
+    const count = numberMap(dr.have);
+    s.driver = {
+      hands: driverOf.has(dr.hands) ? dr.hands : null, have: Object.fromEntries([...driverOf.keys()].filter((id) => count[id] > 0).map((id) => [id, whole(count[id], 30)])),
+      lost: list(dr.lost).filter((x) => isObject(x) && driverOf.has(x.id)).slice(-BALANCE.driver.mostLost).map((x) => ({ id: x.id, at: num(x.at, 0), where: x.where === 'in the attic' || LOST_IN.includes(x.where) ? x.where : LOST_IN[0] })),
+      drops: whole(dr.drops), found: whole(dr.found), ceilings: whole(dr.ceilings), hoard: whole(dr.hoard, 2),
+      segue: SPONSORS.some((x) => x.id === dr.segue?.id) ? { id: dr.segue.id, until: num(dr.segue.until, s.hour) } : null, segueAt: num(dr.segueAt, 0),
+    };
+  }
+  const pr = isObject(raw.printer) ? raw.printer : null;
+  if (pr) {
+    const { job } = pr;
+    const real = isObject(job) && (job.id === 'level' || (printOf.has(job.id) && materialOf.has(job.mat)));
+    const from = (v) => (['dave', 'buy', 'self'].includes(v) ? v : null);
+    s.printer = {
+      job: real ? { id: job.id, mat: job.id === 'level' ? null : job.mat, at: Math.min(s.hour, num(job.at, s.hour)), until: range(job.until, s.hour, s.hour + 48, s.hour + 1), odds: range(job.odds, 0, 1, 0.5), watch: job.watch === true } : null,
+      fil: Object.fromEntries(MATERIALS.map((m) => [m.id, range(pr.fil?.[m.id], 0, 9999, 0)])),
+      parts: list(pr.parts).filter((x, i, all) => isObject(x) && PRINTS.some((p) => p.id === x.id && p.effects) && all.findIndex((y) => y?.id === x.id) === i && (x.bought === true || materialOf.has(x.mat)))
+        .map((x) => ({ id: x.id, mat: x.bought === true ? null : x.mat, quality: range(x.quality, 0.1, 1, 0.5), heat: range(x.heat, 0, 200, 50), at: num(x.at, s.hour), bought: x.bought === true })),
+      fitted: FITTINGS.map((x) => x.id).filter((id) => list(pr.fitted).includes(id)),
+      cal: range(pr.cal, 0, 1, 0.5), wear: range(pr.wear, 0, 1, 0), scrap: range(pr.scrap, 0, 1e6, 0), done: whole(pr.done), failed: whole(pr.failed), art: pr.art === true,
+      gear: whole(pr.gear, 2), from: from(pr.from), gearAt: numOrNull(pr.gearAt), giftAt: numOrNull(pr.giftAt),
+    };
+    if (!s.printer.from) s.printer.gearAt = null;
+  }
   s.street = { open: raw.street?.open === true, homes: whole(raw.street?.homes, STREET) };
   s.isp = {
     customers: whole(raw.isp?.customers, ISP_MAX_HOMES),

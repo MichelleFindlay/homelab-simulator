@@ -5,6 +5,8 @@ import { automate } from './automation.js';
 import { join, joinAll, leave } from './cluster.js';
 import { gatherPool, joinPool, leavePool, poolAll } from './pool.js';
 import { setWindow } from './changes.js';
+import { buyDriver, holdDriver, skipSegue } from './driver.js';
+import { askGear, buyPart, buySpool, fitPrinter, levelPrinter, makeArt, newNozzle, startPrint, stopPrint, watchPrint } from './printer.js';
 import { derive } from './derive.js';
 import { workOut } from './docs.js';
 import { rummage } from './drawer.js';
@@ -33,7 +35,7 @@ import { fiddle, pet, tempt } from './fiddler.js';
 import { shareWifi } from './finales.js';
 import { acceptIspCustomer, declineIspCustomer } from './isp.js';
 import { tick } from './sim.js';
-import { clearWasps, enterAttic, improveAttic, leaveAttic, retrieveAttic, searchAttic, traceCable } from './attic.js';
+import { clearWasps, enterAttic, improveAttic, leaveAttic, retrieveAttic, searchAttic, traceCable, visitHoard } from './attic.js';
 
 const { bringIn, clean, deploy, remove, move, order, fit, sell, repair, upgrade, switchLink, doActivity, decideIncident, advanceStage, signOff } = act;
 const spendAtticTime = (state, result, hours) => {
@@ -60,6 +62,9 @@ export const OPS = {
   passDoor: (state, inwards) => pass(state, inwards === true),
   giveCard, setAccess,
   atticVisit: (state) => spendAtticTime(state, enterAttic(state), state.attic.upgrades.includes('ladder') ? 1 : 3),
+  startPrint: (state, id, mat, watch) => startPrint(state, derive(state), id, mat, watch === true),
+  watchPrint, stopPrint, levelPrinter, newNozzle, buySpool, buyPart, fitPrinter, askGear, makeArt,
+  buyDriver, holdDriver, skipSegue, atticHoard: timedAtticAction(visitHoard),
   atticSearch: timedAtticAction(searchAttic),
   atticTrace: timedAtticAction(traceCable),
   atticClear: timedAtticAction(clearWasps),

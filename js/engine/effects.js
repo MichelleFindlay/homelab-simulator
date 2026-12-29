@@ -6,6 +6,7 @@ import { clamp, log } from './state.js';
 import { standIn } from './pool.js';
 import { restoreOutcome } from './storage.js';
 import { hashSeed } from './rng.js';
+import { partBack } from './printer.js';
 
 const meter = (key) => (state, n) => { state[key] = clamp(state[key] + n); };
 
@@ -78,6 +79,8 @@ export const EFFECTS = {
   climate: (s, mode) => { s.climate.mode = mode; },
   fuelLost: (s, part) => { s.generator.fuel *= 1 - part; },
   dirtTarget: (s, n, inc) => { const h = s.hw.find((x) => x.uid === inc.target); if (h) h.dust = Math.min(1, Math.max(0, h.dust + n)); },
+  printer: (s, { cal = 0, wear = 0, scrap = 0 }) => { const p = s.printer; p.cal = clamp(p.cal + cal, 0, 1); p.wear = clamp(p.wear + wear, 0, 1); p.scrap += scrap; },
+  partBack: (s, on, inc) => partBack(s, inc.targetName),
   restoreTest: (s) => restoreTest(s),
   upsRenew: (s) => { for (const h of batteries(s)) repairHardware(s, h.uid, 'fix'); s.upsTestedAt = s.hour; },
   upsFlat: (s) => { for (const h of batteries(s)) h.charge = 0; },

@@ -1,7 +1,7 @@
 // The lab itself in three dimensions: furniture for the stage, every device you own, its lights and cables, and boxes.
 // Positions come from the engine's own packing, so a full shelf here is a full shelf there.
 import * as T from '../vendor/three.module.min.js';
-import { PRINT_BENCH, box, cylinder, paint } from './garage.js';
+import { box, cylinder, paint } from './garage.js';
 import { colour } from './bake.js';
 import * as tex from './textures.js';
 import { CABLES, CELL, UNIT, BAY, patchLeads } from '../ui/rack.js';
@@ -57,7 +57,8 @@ const rackTag = (parent, text, x, y, z, maxWidth) => {
 };
 const faces = new Map();
 const ledGeometry = { ok: new T.SphereGeometry(0.0085, 10, 8), warn: new T.ConeGeometry(0.013, 0.02, 3), bad: new T.BoxGeometry(0.026, 0.007, 0.007), off: new T.TorusGeometry(0.008, 0.002, 6, 14) };
-const cableMaterials = Object.fromEntries([...CABLES, '#8a949a', '#59636a', LED.ok, LED.warn, LED.bad].map((c) => [c, new T.MeshStandardMaterial({ color: c, roughness: 0.6 })]));
+const GARDEN = '#d9772b'; // the armoured cable from the shed
+const cableMaterials = Object.fromEntries([...CABLES, GARDEN, '#8a949a', '#59636a', LED.ok, LED.warn, LED.bad].map((c) => [c, new T.MeshStandardMaterial({ color: c, roughness: 0.6 })]));
 const hitMaterial = new T.MeshBasicMaterial({ visible: false });
 const flat = new T.MeshStandardMaterial({ map: tex.texture(tex.flatEdges), roughness: 0.95 });
 const cell = new T.MeshStandardMaterial({ color: '#1d3358', roughness: 0.18, metalness: 0.4 });
@@ -290,6 +291,13 @@ export function createLab(scene) {
       const at = (lead, up) => [RACK.x + lead * M, up * M, 0.576];
       const [a, b] = [at(x[0], y[0]), at(x[1], y[1])];
       cable([a, [a[0], a[1], 0.6], [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 0.012, 0.612], [b[0], b[1], 0.6], b], colour, 0.0028);
+    }
+    if (state.hw.some((x) => x.id === 'gardencable')) {
+      // In through the ceiling, and down the back of the rack. Before there is a rack, it goes to the router.
+      const [x, z] = stage.rackU ? [RACK.x + RACK.width * 0.72, 0.17] : [-0.98, 0.12];
+      const low = stage.rackU ? stage.rackU * RACK.unit + 0.14 : 2.32;
+      cylinder(group, 0.04, 0.025, x, 2.985, z, paint.dark);
+      cable([[x, 3, z], [x, 2.85, z], [x + 0.012, (2.85 + low) / 2, z], stage.rackU ? [x, low, z + 0.02] : [-1.04, low, 0.2]], GARDEN, 0.013);
     }
     strays(state, near, mess, end, place, mid, width);
     notes(state, near, place, mid, width);
@@ -594,25 +602,6 @@ export function createLab(scene) {
           box(group, 0.004, 1.95, 0.078, x, 1.12, z, film, { cast: false, ry: k % 2 ? 0.45 : -0.45 });
           if (k % 2) cylinder(group, 0.016, 0.006, x, 2.12, z, paint.white, { rx: Math.PI / 2 });
         }
-      },
-      printer: () => {
-        // Drawn facing forwards, then turned to face the room with the bench it stands on.
-        const o = new T.Group();
-        o.position.set(PRINT_BENCH.x - 0.06, PRINT_BENCH.top + 0.013, PRINT_BENCH.z + 0.35);
-        o.rotation.y = -Math.PI / 2;
-        group.add(o);
-        box(o, 0.42, 0.025, 0.34, 0, 0, 0, paint.dark);
-        for (const dx of [-0.17, 0.17]) for (const dz of [-0.13, 0.13]) box(o, 0.025, 0.34, 0.025, dx, 0.18, dz, paint.steel);
-        box(o, 0.38, 0.025, 0.025, 0, 0.36, -0.13, paint.steel);
-        box(o, 0.33, 0.02, 0.24, 0, 0.05, 0.015, paint.red);
-        box(o, 0.16, 0.012, 0.13, 0, 0.07, 0.015, paint.white);
-        box(o, 0.05, 0.08, 0.045, 0.04, 0.31, -0.11, paint.dark);
-        cylinder(o, 0.018, 0.05, 0.04, 0.25, -0.11, paint.red);
-        const spool = new T.Mesh(new T.TorusGeometry(0.065, 0.012, 8, 20), new T.MeshStandardMaterial({ color: '#52b9a2', roughness: 0.65 }));
-        spool.position.set(-0.23, 0.2, -0.08);
-        spool.rotation.y = Math.PI / 2;
-        o.add(spool);
-        cylinder(o, 0.012, 0.04, -0.23, 0.2, -0.08, paint.steel, { rz: Math.PI / 2 });
       },
     };
     for (const id of Object.keys(add)) if (has(id)) add[id]();

@@ -31,6 +31,7 @@ export function runChores(state) {
     if (state.smart[id] === undefined) { delete state.chores[id]; continue; }
     if (until > state.hour) continue;
     turn(state, id, false);
+    seen(state, id, true);
     const { done, worth } = JOBS.get(id);
     log(state, 'info', `${smartThings.get(id).name}: ${done}${enjoy(state, worth)}`);
   }
@@ -51,7 +52,7 @@ function enjoy(state, worth) {
   return Object.entries(worth).map(([meter, n]) => { state[meter] = clamp(state[meter] + n); return ` ${meter === 'sanity' ? 'Sanity' : 'Household Approval'} +${n}.`; }).join('');
 }
 /** Tells everybody's screen that something just happened, so that they can show it. */
-function seen(state, id) { state.acted = { n: (state.acted.n + 1) % 1e6, id }; }
+function seen(state, id, over = false) { state.acted = { n: (state.acted.n + 1) % 1e6, id, ...(over ? { over } : {}) }; }
 const abroad = (state, id) => (state.cloud[id] ? ` It went by way of ${makerOf(state.cloud[id]).name}, abroad.` : '');
 
 function turn(state, id, on) {

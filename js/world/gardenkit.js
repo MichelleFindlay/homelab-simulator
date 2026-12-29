@@ -12,8 +12,8 @@ const [WHITE, STEEL, DARK] = ['#eef1ef', '#8d9793', '#23282a'];
 const DRAW = {
   // On a bracket beside the shed door, in a weatherproof box with a window.
   shednode(g) { box(g, 0.4, 0.5, 0.2, 12.0, 1.15, 20.62, colour('#c9d0cd')); box(g, 0.32, 0.3, 0.01, 12.0, 1.2, 20.515, colour(DARK)); for (let i = 0; i < 4; i++) box(g, 0.24, 0.012, 0.008, 12.0, 1.12 + i * 0.05, 20.508, colour('#59636a')); box(g, 0.05, 0.9, 0.05, 12.0, 0.45, 20.66, colour('#8a6844')); return [[12.12, 1.02, 20.51], [0.5, 0.7, 0.35, 12.0, 1.1, 20.6]]; },
-  // It comes up out of the flower bed at both ends. The middle is where the spade goes.
-  gardencable(g) { for (const [x, z, long, ry] of [[12.6, 18.6, 3.9, 0], [12.25, 14.2, 5.0, 0]]) box(g, 0.035, 0.03, long, x, 0.02, z, colour('#d9772b'), { ry }); box(g, 0.4, 0.03, 0.035, 12.42, 0.02, 16.68, colour('#d9772b')); cylinder(g, 0.02, 0.9, 11.75, 0.45, 20.68, colour('#d9772b')); box(g, 0.02, 0.5, 0.3, 12.95, 0.32, 18.0, colour('#f5c04e')); box(g, 0.03, 0.5, 0.03, 12.95, 0.1, 18.0, colour(DARK)); return [[12.93, 0.44, 18.0], [0.35, 0.7, 0.5, 12.85, 0.35, 18.0]]; },
+  // It goes into the ground by the shed, and comes out above the rack: see lab.js. The post marks where not to dig.
+  gardencable(g) { cylinder(g, 0.02, 0.9, 11.75, 0.45, 20.68, colour('#d9772b')); cylinder(g, 0.045, 0.07, 11.75, 0.035, 20.68, colour(DARK)); box(g, 0.02, 0.5, 0.3, 12.95, 0.32, 18.0, colour('#f5c04e')); box(g, 0.03, 0.5, 0.03, 12.95, 0.1, 18.0, colour(DARK)); return [[12.93, 0.44, 18.0], [0.35, 0.7, 0.5, 12.85, 0.35, 18.0]]; },
   gardenradio(g) { cylinder(g, 0.025, 2.4, 11.35, 1.2, 20.75, colour(STEEL)); for (const [x, y, z, ry] of [[11.35, 2.35, 20.62, Math.PI], [11.75, 2.55, 9.45, 0]]) { const d = new T.Group(); d.position.set(x, y, z); d.rotation.y = ry; g.add(d); cylinder(d, 0.19, 0.06, 0, 0, 0, colour(WHITE), { rx: Math.PI / 2, top: 0.12 }); cylinder(d, 0.015, 0.14, 0, 0, 0.08, colour(DARK), { rx: Math.PI / 2 }); } return [[11.35, 1.3, 20.71], [0.45, 1.7, 0.4, 11.35, 1.6, 20.7]]; },
   // Flat on both slopes of the shed, from the eaves to just under the ridge.
   gardensolar(g) {

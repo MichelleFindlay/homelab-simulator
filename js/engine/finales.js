@@ -2,6 +2,7 @@
 import { hardware } from './content.js';
 import { clamp, log } from './state.js';
 import { chance } from './rng.js';
+import { metHoard } from './driver.js';
 import { running } from './automation.js';
 
 export const STREET = 24; // front doors
@@ -13,7 +14,7 @@ export const headhunted = (state) => state.stage >= 5 && state.stats.jobs >= 25 
 /** Whether the lab has both an opinion and a credit card. */
 export const canLoop = (state) => ['ai', 'swap'].every((id) => running(state).includes(id));
 
-const WAITING = [['enlightenment', justOnePi], ['isp', wholeStreet], ['promoted', headhunted]];
+const WAITING = [['enlightenment', justOnePi], ['isp', wholeStreet], ['promoted', headhunted], ['hoard', metHoard]];
 export function runFinales(state) {
   if (state.hour % DAY !== 12) return;
   for (const [id, test] of WAITING) if (state.declined[id] === undefined && !state.pendingChoice && test(state)) {

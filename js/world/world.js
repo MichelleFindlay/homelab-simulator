@@ -1,9 +1,9 @@
 // The walk-around garage: what you can see, what you are looking at, and what E does to it.
 import * as T from '../vendor/three.module.min.js';
-import { buildGarage, loadModels, BICYCLE, DOOR, PRINT_BENCH, STORE } from './garage.js';
+import { buildGarage, loadModels, BICYCLE, DOOR, PRINT_BENCH, STORE, cylinder } from './garage.js';
 import { CART, createLab, hitBox, labColliders, parcelMesh, routerMount } from './lab.js';
 import { routerSize } from '../engine/shelf.js';
-import { buildHouse, footing, HOME_X, levelOf, roomUpstairs, SPOTS } from './house.js';
+import { ATTIC, atticRoof, buildHouse, footing, HATCH, HOME_X, levelOf, roomUpstairs, SPOTS } from './house.js';
 import { createGardenKit } from './gardenkit.js';
 import { createAir } from './airside.js';
 import { createSights } from './effects.js';
@@ -14,6 +14,13 @@ import { racksOf } from '../engine/shelf.js';
 import { createThings } from './things.js';
 import { createHomeKit } from './homekit.js';
 import { createOthers } from './others.js';
+import { hear } from '../noises.js';
+import { createPrinter } from './printer.js';
+import { busyPrinting } from '../engine/printer.js';
+import { driverMesh } from './driver.js';
+import { bare, driverNow } from '../engine/driver.js';
+import { UPSTAIRS } from './upstairs.js';
+import { whyNotClearWasps, whyNotRetrieveAttic, whyNotSearchAttic, whyNotTraceCable, whyNotVisitHoard } from '../engine/attic.js';
 import { createWeather } from './weather.js';
 import { createPlayer } from './player.js';
 import { STATIONS } from '../data/radio.js';
@@ -99,12 +106,33 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
   const secondBench = hitBox(scene, 0.55, 0.4, 1.1, PRINT_BENCH.x, 1.05, PRINT_BENCH.z - 0.35);
   Object.assign(secondBench.userData, { kind: 'bench', second: true, absent: true, outside: false });
   fixed.push(secondBench);
+  const spaghettron = createPrinter(scene);
+  fixed.push(spaghettron.hit);
   // Things you bought that only stand there. Pointing at one says what it is.
   const bought = [
     ['dehumidifier', 0.28, 0.64, 0.26, 1.56, 0.32, 0.18], ['coldaisle', 0.05, 2.0, 0.66, 1.415, 1.12, 0.34], ['aircon', 0.44, 0.82, 0.4, -3.0, 0.41, 6.7], ['robot', 0.36, 0.12, 0.36, 0.9, 0.06, 6.5],
     ['toolkit', 0.47, 0.87, 0.72, 3.33, 0.44, 2.55], ['crashcart', 0.44, 1.2, 0.54, CART.x, 0.6, CART.z],
   ].map(([id, ...where]) => { const hit = hitBox(scene, ...where); Object.assign(hit.userData, { kind: 'bought', uid: id, absent: true, outside: false }); return hit; });
   fixed.push(...bought);
+  // The screwdriver in use lies on the bench. The hit box is bigger than it is, because it is very small.
+  const DRIVER_AT = { x: -1.67, y: 0.885, z: 0.6 };
+  const driverSpot = new T.Group();
+  driverSpot.position.set(DRIVER_AT.x, DRIVER_AT.y, DRIVER_AT.z);
+  driverSpot.rotation.y = 0.12;
+  scene.add(driverSpot);
+  // The rest of them stand in a pot, so that you can see what you own.
+  const pot = new T.Group();
+  pot.position.set(-1.28, DRIVER_AT.y - 0.005, 0.36);
+  cylinder(pot, 0.04, 0.095, 0, 0.0475, 0, new T.MeshStandardMaterial({ color: '#4f7f8a', roughness: 0.5 }), { top: 0.046 });
+  scene.add(pot);
+  const spares = new T.Group();
+  pot.add(spares);
+  let driverShown = null;
+  const driverHit = hitBox(scene, 0.13, 0.1, 0.24, DRIVER_AT.x, DRIVER_AT.y + 0.04, DRIVER_AT.z);
+  Object.assign(driverHit.userData, { kind: 'driver', outside: false });
+  const potHit = hitBox(scene, 0.14, 0.24, 0.14, -1.28, DRIVER_AT.y + 0.11, 0.36);
+  Object.assign(potHit.userData, { kind: 'driver', outside: false });
+  fixed.push(driverHit, potHit);
   let mendOn = null; // which bench the current repair was put down on
   const doorHit = hitBox(scene, DOOR.half * 2, DOOR.height, 0.12, 0, DOOR.height / 2, DOOR.z - 0.06);
   Object.assign(doorHit.userData, { kind: 'doorbutton', both: true });
@@ -207,6 +235,17 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
   home.group.visible = false;
   /** How high the ground is where somebody is standing. */
   const ground = (x, z, y) => (area === 'house' ? footing(x - HOME_X, z, y) : 0);
+
+  player.roof = (z, y) => (area === 'house' && levelOf(y) === 2 ? atticRoof(z) - 0.1 : Infinity);
+  const inAttic = () => area === 'house' && levelOf(player.y) === 2;
+  /** Through the hatch, one way or the other. */
+  function climb(up) {
+    go('house');
+    const [x, z, yaw] = up ? HATCH.up : HATCH.down;
+    Object.assign(player, { x: HOME_X + x, y: up ? ATTIC : UPSTAIRS, z, yaw, pitch: -0.1 });
+    sound.play('step', { volume: 0.5, rate: 0.7 });
+    if (!still()) view.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: 'ease-out' });
+  }
 
   // ---- Employee of the month ----
   const frameArt = new T.Group();
@@ -394,14 +433,9 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     if (state.acted.n === actedAt) return;
     actedAt = state.acted.n;
     const { id } = state.acted;
-    if (id.startsWith('scene:')) { sound.gadget('scene'); return; }
-    const act = actOf(id);
-    if (!act) return;
-    const at = things.whereIs(id, area, new T.Vector3());
-    if (at) sights.at(at.add(new T.Vector3(0, 0.05, 0)), act.sight, still());
-    if (id === 'sec-doorbell') { sound.doorbell({ volume: 0.5 }); return; }
-    if (id === 'sec-garage') { sound.play(state.doorOpen ? 'open' : 'close', { volume: area === 'garage' ? 0.7 : 0.25, rate: 0.6 }); return; }
-    if (at) sound.gadget(id.startsWith('safe-') && act.press && id !== 'safe-freezer' ? 'alarm' : act.kind === 'open' || act.kind === 'shut' ? 'motor' : act.sight);
+    const at = id.startsWith('scene:') ? null : things.whereIs(id, area, new T.Vector3());
+    if (at) sights.at(at.add(new T.Vector3(0, 0.05, 0)), actOf(id)?.sight, still());
+    hear(sound, state, Boolean(at), area === 'garage');
   }
 
   const livesAt = (p) => (p?.kind === 'hw' ? hardware.get(p.id).spot : null);
@@ -456,6 +490,18 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
       if (latest && whySilent(state, latest, uid)) return [`See why the ${name} is not answering`, more];
       return [`${verbOf(state, uid)}: ${name}${actOf(uid).press ? '' : `, which is ${howIs(state, uid).toLowerCase()}`}`, () => app.done(game.do('use', uid)), more];
     }
+    if (kind.startsWith('attic')) {
+      const { attic, driver } = state;
+      const closer = () => app.openWindow('attic');
+      const act = (words, why, name, ...args) => (why ? [why, null, closer] : [words, () => done(game.do(name, ...args), 'step'), closer]);
+      if (kind === 'attichatch') return ['Climb back down', () => { if (attic.active) game.do('atticLeave'); climb(false); app.draw(); }, closer];
+      if (kind === 'atticsearch') return act('Search the eaves', whyNotSearchAttic(state), 'atticSearch');
+      if (kind === 'atticcable') return attic.cableStage >= 4 ? ['The original Pi. It is still blinking', null, closer] : act(attic.cableStage ? 'Trace the next length of cable' : 'Trace the mystery cable', whyNotTraceCable(state), 'atticTrace');
+      if (kind === 'atticwasps') return act('Deal with the wasps', whyNotClearWasps(state), 'atticClear');
+      if (kind === 'atticstash') return act(`Bring the ${target.userData.name} downstairs`, whyNotRetrieveAttic(state, uid), 'atticRetrieve', uid);
+      if (kind === 'atticabout') return ['See how the attic is doing', closer];
+      return driver.hoard === 1 ? act('Look behind the water tank', whyNotVisitHoard(state), 'atticHoard') : driver.hoard ? ['Nod to the Something Else', () => app.toast('It nods back. It is holding one of yours.')] : ['Look at the water tank', () => app.toast('Forty gallons, a ball valve, and a definite feeling of being counted.')];
+    }
     if (kind === 'bought') { const def = upgrades.get(uid); return [`Look at the ${def.name.replace(/^A /, '')}`, () => app.toast(def.desc)]; }
     if (kind === 'person') { const { name } = HOUSEHOLD.find((p) => p.id === uid); return [whyNotTalk(state, uid) ? `See how ${name} is` : `Talk to ${name}`, () => app.openWindow('person', uid)]; }
     if (kind === 'frontdoor') return ['Take the family out', () => app.openWindow('frontdoor')];
@@ -480,6 +526,8 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
       notebook: look('Open the notebook'),
       kettle: look(state.upgrades.includes('kettle') ? 'See about the kettle' : 'See about the flask'),
       drawer: look('Open the Drawer of Cables'),
+      driver: look(driverNow(state) ? `Look at the ${bare(driverNow(state))}` : 'Look at where the screwdriver was'),
+      spaghettron: look(busyPrinting(state) ? 'See how the print is going' : 'Use the Spaghettron 3000'),
       cat: look(whyNotShoo(state) ? 'Attend to the cat' : `Attend to the cat, which is on ${nameOf(catHost(state))}`),
       radio: look(game.settings.radio ? 'Turn the radio off, or over' : 'Turn the radio on'),
       pile: look('Face the pile'),
@@ -501,7 +549,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
   // ---- Looking ----
   /** Which room somewhere indoors is in, so that nothing is reached through a wall. */
   function roomAt(x, z, y = 0) {
-    if (levelOf(y)) return roomUpstairs(x, z);
+    if (levelOf(y)) return levelOf(y) === 2 ? 'attic' : roomUpstairs(x, z);
     if (z > 9.2) return z < 12.4 && x > 3.4 && x < 8.8 ? 'conservatory' : 'garden';
     if (z > 4.6) return x < 6.05 ? 'living' : 'kitchen';
     if (x < 4.8) return 'bedroom';
@@ -509,7 +557,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     return z < 2.7 ? 'bathroom' : 'utility';
   }
   const inRoom = (t, room) => (t.userData.rooms ? t.userData.rooms.includes(room) : roomOf(t) === room);
-  const indoorTargets = () => [...home.doors, ...folk.map((p) => p.hit), ...kit.targets(), ...garden.targets(), ...things.targets('house')];
+  const indoorTargets = () => [...home.doors, ...home.attic.targets(), ...folk.map((p) => p.hit), ...kit.targets(), ...garden.targets(), ...things.targets('house')];
   const roomOf = ({ userData: { kind, uid, room } }) => room ?? (kind === 'thing' ? (uid === 'le-awning' ? 'garden' : smartThings.get(uid).place) : kind === 'person' ? roomAt(SPOTS[uid][0], SPOTS[uid][2], SPOTS[uid][1]) : kind === 'frontdoor' ? 'hall' : 'utility');
   const ray = new T.Raycaster();
   ray.far = REACH;
@@ -578,6 +626,28 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     if (lab.sync(state, d)) shadowsStale = true;
     syncParcels(state, first);
     garage.setPower(!d.power.on ? 0 : d.power.onBattery ? 0.5 : 1);
+    const inHand = driverNow(state)?.id ?? '';
+    const rest = Object.keys(state.driver.have).filter((id) => id !== inHand || state.driver.have[id] > 1);
+    if (`${inHand}|${rest}` !== driverShown) {
+      driverShown = `${inHand}|${rest}`;
+      spares.clear();
+      rest.forEach((id, i) => {
+        // Handle up, leaning on the rim.
+        const lean = new T.Group();
+        const turn = (i / Math.max(1, rest.length)) * Math.PI * 2;
+        const o = driverMesh(id);
+        o.rotation.x = -Math.PI / 2;
+        lean.add(o);
+        lean.position.set(Math.cos(turn) * 0.02, 0.115, Math.sin(turn) * 0.02);
+        lean.rotation.set(Math.sin(turn) * 0.22, 0, -Math.cos(turn) * 0.22);
+        spares.add(lean);
+      });
+      driverSpot.clear();
+      if (inHand) driverSpot.add(driverMesh(inHand));
+      shadowsStale = true;
+    }
+    if (spaghettron.sync(state)) shadowsStale = true;
+    if (home.attic.sync(state)) { home.relight(); shadowsStale = true; }
     for (const hit of bought) hit.userData.absent = !state.upgrades.includes(hit.userData.uid);
     if (garage.setEmpties(state.upgrades.includes('crashcart'))) shadowsStale = true;
     const printing = state.upgrades.includes('printer');
@@ -691,6 +761,8 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     player.sensitivity = game.settings.lookSpeed;
     player.update(dt, colliders(), active, !still(), ground);
     home.setStorey(area === 'house' ? levelOf(player.y) : 0);
+    spaghettron.animate(still() || game.paused ? null : now / 1000);
+    home.attic.animate(still() ? 0 : now / 1000);
     const ajar = game.state.gardenDoor ? 1 : 0;
     if (gardenDoor !== ajar) { gardenDoor = still() ? ajar : Math.abs(ajar - gardenDoor) < dt / 0.7 ? ajar : gardenDoor + Math.sign(ajar - gardenDoor) * (dt / 0.7); home.setGardenDoor(gardenDoor); shadowsStale = true; }
     if (show) { aimShowcase(now); people[showing].moves.update(still() ? 0 : dt); if (show === 'character') shadowsStale = true; }
@@ -734,6 +806,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
       near: 1 - Math.min(1, Math.max(0, Math.hypot(player.x + 2.95, player.z - 8.85) - 1) / 12),
       wall: area === 'house' || (player.z <= DOOR.z && door < 0.4),
     }),
+    climb, inAttic,
     room: () => (area === 'house' ? roomAt(player.x - HOME_X, player.z, player.y) : 'garage'),
     area: () => area,
     target: () => looking?.userData ?? null,

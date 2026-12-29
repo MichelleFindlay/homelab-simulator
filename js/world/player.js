@@ -90,6 +90,7 @@ export function createPlayer(camera, view, { onUnlock, isActive, onStep }) {
       if (Math.floor(stride) !== before) onStep();
     }
     camera.position.set(player.x, player.y + EYE + (bob && player.moving ? Math.abs(Math.sin(stride * Math.PI)) * 0.022 : 0), player.z);
+    camera.position.y = Math.min(camera.position.y, player.roof?.(player.z, player.y) ?? Infinity); // you duck without being asked
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
   }
   return Object.assign(player, { update, lock, unlock });

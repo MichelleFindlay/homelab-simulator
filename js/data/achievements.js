@@ -52,5 +52,8 @@ export const ACHIEVEMENTS = [
   { id: 'catadmin', name: 'Cat Any Any', desc: 'Try to remove the cat\'s access five times.', test: (s) => s.cat.rules >= 5 },
   { id: 'ferret', name: 'Ferret of Record', desc: 'Get Nibbles to the very top.', test: (s) => s.fiddler.xp >= 243 },
   { id: 'phantom', name: 'It Was You All Along', desc: 'Find out who has been ringing the doorbell.', test: (s) => s.stats.ferretDidIt > 0 },
+  { id: 'dropped', name: 'It Was in My Hand', desc: 'Get five lost screwdrivers back.', test: (s) => s.driver.found >= 5 },
+  { id: 'recursive', name: 'Recursive', desc: 'Make the printer print the part that mends the printer.', test: (s) => s.printer.gear === 2 && s.printer.from === 'self' },
+  { id: 'untitled', name: 'Mixed Failures on Worktop', desc: 'Turn your scrap into art.', test: (s) => s.printer.art },
   { id: 'naughty', name: 'An Awkward Conversation', desc: 'Fiddle with something that is not yours.', test: (s) => s.stats.naughty > 0 },
 ];

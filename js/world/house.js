@@ -5,7 +5,8 @@ import { box, cylinder } from './garage.js';
 import { hitBox } from './lab.js';
 import { bake, colour, pattern } from './bake.js';
 import * as tex from './textures.js';
-import { UPSTAIRS, TALL, UPSTAIRS_SPOTS, buildUpstairs, footing, levelOf, roomUpstairs } from './upstairs.js';
+import { UPSTAIRS, TALL, UPSTAIRS_SPOTS, buildUpstairs, footing, levelOf, roomUpstairs, ATTIC, atticRoof } from './upstairs.js';
+import { createAttic, HATCH } from './attic.js';
 import { suburbs, tree, villa } from './skyline.js';
 import { ROOM_DOORS } from '../data/doors.js';
 
@@ -232,6 +233,10 @@ export function buildHouse(models) {
 
   buildUpstairs({ still, white, plaster, wood, wall, brick, planks, checks, paper, run, door, pane, put, solid, storey });
 
+  storey(2);
+  const attic = createAttic(group, solid);
+  storey(0);
+
   // ---- The house from outside ----
   const clear = colour('#8fb0bf', { roughness: 0.1 });
   const rise = 2.1;
@@ -365,10 +370,16 @@ export function buildHouse(models) {
   /** power: 1 on, 0 when the street has no electricity. rooms: { name: [how bright, colour] } where a lamp has been told something. */
   const setLamps = (power, rooms) => {
     lit = [power, rooms];
+    if (storeyLit === 2) {
+      // Daylight through the slates and your phone's torch, until there is a proper bulb and something to run it.
+      const on = attic.lit() && power > 0;
+      lamps.forEach((l, i) => { l.intensity = i < 3 ? (on ? 7 * power : 2.1) : 0; l.color.set(on ? '#ffe6c0' : '#b9cbe6'); l.position.set([3.6, 9, 6.5][i % 3], ATTIC + 1.5, 4.6); });
+      return;
+    }
     LAMPS[storeyLit].forEach(([room, x, y, z, bright], i) => { lamps[i].position.set(x, y + (storeyLit ? UPSTAIRS : 0), z); lamps[i].intensity = bright * power * (rooms[room]?.[0] ?? 1); lamps[i].color.set(rooms[room]?.[1] ?? '#ffe6c0'); });
     for (const o of shades) o.material.color.set('#fff3d8').multiplyScalar(0.12 + 0.88 * power);
   };
-  const setStorey = (n) => { if (n !== storeyLit) { storeyLit = n; setLamps(...lit); } };
+  const setStorey = (n) => { if (n !== storeyLit) { storeyLit = n; attic.group.visible = n === 2; setLamps(...lit); } };
   setLamps(1, {});
 
   // ---- The conservatory door: two leaves, which open outwards ----
@@ -441,8 +452,8 @@ export function buildHouse(models) {
     }
     return changed;
   };
-  return { group, colliders, solids, lawn, doors, setLamps, setStorey, setGardenDoor, setPrints, swingDoors };
+  return { attic, relight: () => setLamps(...lit), group, colliders, solids, lawn, doors, setLamps, setStorey, setGardenDoor, setPrints, swingDoors };
 }
 /** Under a roof, so it does not rain on you. */
 export const indoors = (x, z) => z < 9.2 || (z < 12.45 && x > HOME_X + 3.4 && x < HOME_X + 8.8);
-export { footing, levelOf, roomUpstairs };
+export { ATTIC, HATCH, atticRoof, footing, levelOf, roomUpstairs };

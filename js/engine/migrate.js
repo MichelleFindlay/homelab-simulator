@@ -116,6 +116,38 @@ export function emptyPlan(state, kind, plan, uid) {
   return { plan: tidyPlan(state, kind, next), left };
 }
 
+/** What would have to move so a new service fits on some computer: { uid, plan }, with the fewest moves, or null. */
+export function roomFor(state, def) {
+  const others = layoutOf(state, 'host').filter((x) => !isOut(state, x.item));
+  const plans = others.filter((x) => !def.gpu || x.def.gpu).map((x) => clearFor(state, def, x, others)).filter(Boolean);
+  return plans.sort((a, b) => Object.keys(a.plan).length - Object.keys(b.plan).length)[0] ?? null;
+}
+function clearFor(state, def, target, lanes) {
+  const free = new Map(lanes.map((x) => [x.uid, x.size - x.used]));
+  const plan = {};
+  const able = target.ids.filter((id) => !whyNotLift(state, 'host', id)).map((id) => services.get(id)).filter((s) => s.ram > 0)
+    .sort((a, b) => Number(a.gpu ?? false) - Number(b.gpu ?? false) || b.ram - a.ram);
+  for (const s of able) {
+    if (free.get(target.uid) >= def.ram) break;
+    const to = lanes.filter((x) => x.uid !== target.uid && free.get(x.uid) >= s.ram && !whyNotLand(state, 'host', s.id, x.uid))
+      .sort((a, b) => Number(state.nodes.includes(b.uid)) - Number(state.nodes.includes(a.uid)) || a.cpu / a.def.cpu - b.cpu / b.def.cpu)[0];
+    if (!to) continue;
+    plan[s.id] = to.uid;
+    free.set(to.uid, free.get(to.uid) - s.ram);
+    free.set(target.uid, free.get(target.uid) + s.ram);
+  }
+  return free.get(target.uid) >= def.ram ? { uid: target.uid, plan } : null;
+}
+/** Carries out a roomFor plan. Inside the cluster nothing stops; anywhere else it is an ordinary move. */
+export function makeRoom(state, plan) {
+  for (const [id, uid] of Object.entries(plan)) {
+    const svc = state.services[id];
+    const live = state.nodes.includes(svc.host) && state.nodes.includes(uid);
+    svc.host = uid;
+    if (!live) { svc.busyUntil = state.hour + KINDS.host.hours; svc.busyWhy = 'move'; }
+  }
+}
+
 /** Moves everything in the plan at once, or nothing. */
 export function migrate(state, kind, plan) {
   const why = whyNotMigrate(state, kind, plan);

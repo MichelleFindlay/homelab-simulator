@@ -9,11 +9,16 @@ export const TALL = 2.43;
 const [S, E, W] = [Math.PI, Math.PI / 2, -Math.PI / 2];
 const HOLE = 2.45; // how far the stairwell reaches from the front of the house
 const HALF = 1.34; // feet above this are upstairs
+export const ATTIC = 5.24; // the attic floor
+const HIGH = 4; // feet above this are in the attic
+/** The underside of the rafters, which is what you hit your head on. z: from the front of the house. */
+export const atticRoof = (z) => 6.04 + (2.45 - Math.abs(z - 4.6)) * 0.42;
 
 /** Which floor somebody is on. y: how high their feet are. */
-export const levelOf = (y) => (y > HALF ? 1 : 0);
+export const levelOf = (y) => (y > HIGH ? 2 : y > HALF ? 1 : 0);
 /** How high the floor is under somebody whose feet were at y. x, z: from the corner of the house. */
 export function footing(x, z, y) {
+  if (y > HIGH) return ATTIC;
   const up = y > HALF;
   if (x < 4.8 || x > 5.69 || z > 3.09 || z < -0.2 || (y > UPSTAIRS - 0.45 && z > HOLE - 0.05)) return up ? UPSTAIRS : 0;
   return Math.min(1, Math.max(0, (3.09 - z) / 2.59)) * UPSTAIRS;

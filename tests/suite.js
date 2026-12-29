@@ -229,7 +229,7 @@ export const TESTS = {
   '3D printer: printed shelf and rack kits unlock from the printer and have effects': () => {
     const s = quiet(bigLab('printer-projects'));
     s.stage = 4;
-    assert(act.whyNotUpgrade(s, 'familyprints').includes('3D Printer'));
+    assert(act.whyNotUpgrade(s, 'familyprints').includes('Spaghettron'));
     for (const id of ['printer', 'cablecombs', 'shelfbins', 'familyprints', 'gardenprints', 'rackfeet', 'blankingpanels', 'racklabels', 'drivecaddies']) {
       must(getUpgrade(s, id));
     }

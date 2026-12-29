@@ -64,10 +64,10 @@ export function hudNodes(state, d, game) {
     h('ul', { class: 'hud-tasks', 'data-key': 'tasks', 'aria-label': 'To do' }, tasks(state, d).map(([glyph, text, level]) => h('li', { class: level ?? '' }, h('span', { 'aria-hidden': 'true' }, glyph), h('span', {}, text)))),
     h('div', { class: 'hud-right', 'data-key': 'right' },
       button(game.paused ? '▶ Paused' : `Ⅱ ${game.speed}x`, 'pause', { small: true, attrs: { 'aria-label': game.paused ? 'Paused. Resume' : `Running at ${game.speed} times speed. Pause` } }),
-      button('Phone', 'phone', { small: true }),
+      button('Phone (P)', 'phone', { small: true, attrs: { title: 'P', 'aria-label': 'Phone' } }),
       button('Menu', 'menu', { small: true }),
-      hasFiddler(state) ? button('Fiddler', 'openFiddler', { small: true, attrs: { title: 'F' } }) : null,
+      hasFiddler(state) ? button('Fiddler (F)', 'openFiddler', { small: true, attrs: { title: 'F', 'aria-label': 'Fiddler' } }) : null,
       carried(state) ? button('Put down', 'drop', { small: true }) : null),
-    h('p', { class: 'hud-keys', 'data-key': 'keys' }, game.usingPad ? 'Left stick to move, right stick to look. Bottom button use, right button put down, left trigger hurry, shoulders speed, Select pause, Start menu.' : `W A S D or arrows to move. Mouse to look. E use, Q put down, Shift hurry, Space pause, 1 2 3 speed, Esc menu.${hasFiddler(state) ? ' F Fiddler Nil.' : ''}`),
+    h('p', { class: 'hud-keys', 'data-key': 'keys' }, game.usingPad ? 'Left stick to move, right stick to look. Bottom button use, right button put down, left trigger hurry, shoulders speed, Select pause, Start menu.' : `W A S D or arrows to move. Mouse to look. E use, Q put down, Shift hurry, Space pause, 1 2 3 speed, P phone, Esc menu.${hasFiddler(state) ? ' F Fiddler Nil.' : ''}`),
   ];
 }

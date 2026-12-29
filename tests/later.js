@@ -5,8 +5,8 @@ import { tick } from '../js/engine/sim.js';
 import { derive } from '../js/engine/derive.js';
 import * as act from '../js/engine/actions.js';
 import { exportSave, importSave } from '../js/engine/save.js';
-import { fixCost, maybeStartIncident, startIncident, visible } from '../js/engine/incidents.js';
-import { hardware, incidents, nameOf } from '../js/engine/content.js';
+import { fixCost, maybeStartIncident, progressIncidents, startIncident, visible } from '../js/engine/incidents.js';
+import { hardware, incidents, nameOf, services } from '../js/engine/content.js';
 import { OPS, perform } from '../js/engine/ops.js';
 import { rename, slugOf } from '../js/engine/names.js';
 import { alertLines, alertsPerDay, buryChance, chase, setLevel, triage } from '../js/engine/alerts.js';
@@ -33,6 +33,15 @@ import { DESKTOP } from '../js/data/fiddler.js';
 import { FEUDS } from '../js/data/feuds.js';
 import { MAKERS } from '../js/data/makers.js';
 import { CHOICES, ENDINGS } from '../js/data/endings.js';
+import { DRIVERS, LOST_IN, SPONSORS } from '../js/data/drivers.js';
+import { buyDriver, driverNow, dropChance, fixedWith, holdDriver, newDriver, runDriver, segueNow, skipSegue, useDriver } from '../js/engine/driver.js';
+import { roomFor } from '../js/engine/migrate.js';
+import { hostsFor } from '../js/engine/services.js';
+import { FITTINGS, MATERIALS, NEVER, PRINTS } from '../js/data/printer.js';
+import { askGear, buyPart, buySpool, fitPrinter, levelPrinter, makeArt, oddsFor, partOf, printerNoise, riskFor, runPrinter, startPrint, stopPrint, whyNotPrint } from '../js/engine/printer.js';
+import { GADGETS, noiseOf, noisy } from '../js/noises.js';
+import { ACTS } from '../js/data/acts.js';
+import { enterAttic, visitHoard } from '../js/engine/attic.js';
 import { newSession, runLine } from '../js/engine/terminal.js';
 
 const assert = (ok, message = 'expected true') => { if (!ok) throw new Error(message); };
@@ -45,6 +54,8 @@ function lab(stage = 3, kit = [], seed = 'later') {
   for (const id of kit) addHardware(s, id);
   return s;
 }
+/** A lab with a printer, plenty of string, and nothing else going on. */
+const printing = () => { const s = lab(3, [], 'spaghetti'); s.upgrades.push('printer'); for (const id of Object.keys(s.printer.fil)) s.printer.fil[id] = 5000; s.printer.cal = 1; return s; };
 const run = (s, n) => { for (let i = 0; i < n; i++) tick(s); return s; };
 const itemOf = (s, id) => s.hw.find((h) => h.id === id);
 const again = (s) => importSave(exportSave(s));
@@ -417,6 +428,68 @@ export const LATER = {
     Object.assign(u.auto, { ai: true, swap: true }); assert(canLoop(u));
     must(act.chooseEnding(u, 'loop')); equal(u.ending.id, 'loop');
   },
+  'driver: five tiers, quicker each time, likelier to go over expensive kit': () => {
+    const tiers = DRIVERS.filter((x) => x.tier).sort((a, b) => a.tier - b.tier);
+    equal(tiers.map((x) => x.name), ['Butter Knife', 'Flat-Pack Freebie', 'The Good One', 'Segue Driver', 'Limited Edition']);
+    tiers.slice(1).forEach((x, i) => assert(x.speed > tiers[i].speed && x.price > tiers[i].price, x.name));
+    for (const x of DRIVERS) assert(dropChance(x, 0) > 0 && dropChance(x, 300) > dropChance(x, 0) && dropChance(x, 5000) > dropChance(x, 300), x.name);
+    const s = lab(5);
+    const slow = derive(s).mods.fixTimeMul;
+    must(buyDriver(s, 'limited'));
+    assert(derive(s).mods.fixTimeMul < slow, 'a better one is quicker'); equal(driverNow(s).id, 'limited');
+    equal(DRIVERS.filter((x) => x.sanity).map((x) => [x.id, x.sanity]), [['segue', 1]]);
+    refused(buyDriver(lab(1), 'segue')); refused(holdDriver(s, 'segue')); must(holdDriver(s, 'butter')); equal(driverNow(s).id, 'butter');
+  },
+  'driver: a Fix with the Segue Driver gives back one Sanity, once it has worked': () => {
+    const gain = (id) => {
+      const s = lab(4); must(buyDriver(s, id)); s.sanity = 50;
+      startIncident(s, 'it-was-dns', null); const inc = s.active[0];
+      must(act.decideIncident(s, inc.uid, 'fix')); equal([s.sanity, inc.driver], [50, id]); equal(again(s).active[0].driver, id);
+      s.hour = inc.fixUntil; progressIncidents(s, derive(s)); equal(s.active.length, 0);
+      return s.sanity;
+    };
+    equal(gain('segue') - gain('good'), 1);
+  },
+  'driver: losing one falls back to the Mini, and buying any replacement brings one back': () => {
+    const s = lab(4); must(buyDriver(s, 'mini')); must(buyDriver(s, 'segue'));
+    const lose = () => { const id = driverNow(s).id; for (let i = 0; i < 5000; i++) if (useDriver(s, { value: 9999 }).text) return id; throw new Error('never dropped'); };
+    equal(lose(), 'segue'); equal(driverNow(s).id, 'mini'); equal(s.driver.lost.length, 1);
+    must(buyDriver(s, 'segue')); equal([s.driver.lost.length, s.driver.have.segue, s.driver.found], [0, 2, 1]);
+    lose(); must(buyDriver(s, 'freebie')); equal([s.driver.lost.length, s.driver.found], [0, 2]);
+    for (let i = 0; i < 40 && driverNow(s); i++) lose();
+    equal(driverNow(s), null); equal(useDriver(s), { id: null, text: '' }); equal(derive(s).mods.fixTimeMul, derive(lab(4)).mods.fixTimeMul);
+    equal(sorted(again(s)), sorted(s));
+  },
+  'driver: the attic ceiling only suffers where there is no floor': () => {
+    const drop = (boarded) => { let holes = 0; let lost = 0; for (let i = 0; i < 300; i++) { const s = lab(3); s.rng = i * 7919; if (boarded) s.attic.upgrades.push('boarding'); const was = s.approval; if (useDriver(s, { value: 9999, attic: true }).text) { lost++; holes += s.driver.ceilings; assert(s.driver.ceilings ? s.approval < was : s.approval === was); equal(s.driver.lost[0].where, 'in the attic'); } } assert(lost > 10); return holes; };
+    assert(drop(false) > 0); equal(drop(true), 0);
+  },
+  'driver: a sponsor is rare, stops for anything urgent, and can always be skipped': () => {
+    const s = lab(5); must(buyDriver(s, 'segue')); let said = 0;
+    for (let i = 0; i < 2000; i++) { s.hour++; fixedWith(s, 'segue'); if (s.driver.segue) { said++; assert(segueNow(s)); must(skipSegue(s)); equal(s.driver.segue, null); } }
+    assert(said > 0 && said <= 2000 / 240 + 1, `${said} in 2000 fixes`); refused(skipSegue(s));
+    s.driver.segue = { id: SPONSORS[0].id, until: s.hour + 9 }; equal(again(s).driver.segue, s.driver.segue);
+    startIncident(s, 'it-was-dns', null); equal(segueNow(s), null); runDriver(s); equal(s.driver.segue, null);
+    s.driver.segueAt = 0; for (let i = 0; i < 500; i++) fixedWith(s, 'segue'); equal(s.driver.segue, null);
+    must(act.decideIncident(s, s.active[0].uid, 'bodge'));
+    fixedWith(s, 'good'); fixedWith(s, undefined); equal(s.driver.segue, null);
+  },
+  'driver: five back finds the Something Else, and an ending that asks first': () => {
+    const s = lab(3); refused(visitHoard(s));
+    for (let i = 0; i < 5; i++) { equal(s.driver.hoard, 0); s.driver.lost.push({ id: 'good', at: 0, where: 'in the attic' }); must(buyDriver(s, 'good')); s.driver.have = { good: 1 }; }
+    equal([s.driver.found, s.driver.hoard], [5, 1]);
+    s.hour = 12; runFinales(s); equal(s.pendingChoice, null);
+    must(enterAttic(s)); s.driver.lost.push({ id: 'freebie', at: 0, where: 'in the attic' }); must(visitHoard(s));
+    equal([s.driver.hoard, s.driver.lost.length, s.driver.have.freebie], [2, 0, 1]); refused(visitHoard(s));
+    runFinales(s); equal(s.pendingChoice, 'hoard'); must(act.chooseEnding(s, 'stay')); runFinales(s); equal(s.pendingChoice, null);
+    delete s.declined.hoard; runFinales(s); must(act.chooseEnding(s, 'hoard')); equal(s.ending.id, 'hoard'); assert(ENDINGS.hoard.secret);
+  },
+  'driver: an old save gets a butter knife, and nonsense gets nothing': () => {
+    const old = JSON.parse(exportSave(lab(3))); delete old.driver;
+    equal(importSave(JSON.stringify(old)).driver, newDriver());
+    const odd = importSave(JSON.stringify({ ...old, driver: { hands: 'laser', have: { laser: 2, good: -1, mini: 1e9 }, lost: [{ id: 'x' }, 4, { id: 'good', where: '<b>' }], hoard: 9, segue: { id: 'real' } } })).driver;
+    equal([odd.hands, odd.have, odd.lost.length, odd.hoard, odd.segue], [null, { mini: 30 }, 1, 2, null]); equal(odd.lost[0].where, LOST_IN[0]);
+  },
   'saves: a run from before all this still loads, and a new one comes back the same': () => {
     const s = lab(4, ['tower', 'usbhdd', 'hagreen']);
     must(act.deploy(s, 'adblock')); run(s, 400);
@@ -467,6 +540,111 @@ export const LATER = {
       equal(Boolean(s.hw.at(-1).inside), indoors);
     }
     equal(again(s).hw.map((h) => h.inside), s.hw.map((h) => h.inside));
+  },
+  'gpu: an install makes room for itself, and two GPU servers can hold everything that wants one': () => {
+    const s = lab(4);
+    s.hw = []; s.services = {}; s.nodes = [];
+    const [gpu, big] = [addHardware(s, 'gpu4u'), addHardware(s, 'r1u')];
+    addHardware(s, 'r2u');
+    const put = (id, host) => { s.services[id] = { host: host.uid, vol: host.uid, busyUntil: 0, busyWhy: 'install', downUntil: 0, copy: null }; };
+    s.services = {};
+    let used = 0;
+    for (const def of [...services.values()].filter((x) => !x.gpu && x.ram > 0 && x.id !== 'cluster').sort((a, b) => b.ram - a.ram)) if (used + def.ram <= 126) { put(def.id, gpu); used += def.ram; }
+    const render = services.get('render');
+    assert(used > hardware.get('gpu4u').ram - render.ram, `only ${used} GB in use`);
+    equal(hostsFor(s, render).length, 0);
+    const room = roomFor(s, render);
+    equal([room.uid, Object.values(room.plan).some((x) => x === gpu.uid)], [gpu.uid, false]);
+    put('cluster', big);
+    s.money = 1e6;
+    must(act.deploy(s, 'render'));
+    equal(s.services.render.host, gpu.uid);
+    for (const item of s.hw) assert(derive(s).hosts.find((h) => h.item.uid === item.uid).ram <= hardware.get(item.id).ram, item.id);
+    const wants = [...services.values()].filter((x) => x.gpu);
+    assert(wants.reduce((n, x) => n + x.ram, 0) <= hardware.get('gpu4u').ram * hardware.get('gpu4u').max * 0.8);
+    assert(wants.reduce((n, x) => n + x.cpu, 0) <= hardware.get('gpu4u').cpu * hardware.get('gpu4u').max);
+  },
+  'printer: it is there from stage 2, with eight prints, and every upgrade does something': () => {
+    const s = lab(2);
+    assert(!act.whyNotUpgrade(s, 'printer'), act.whyNotUpgrade(s, 'printer'));
+    refused(startPrint(s, derive(s), 'clip', 'basic', false));
+    equal([PRINTS.length, FITTINGS.filter((x) => x.kind === 'upgrade').length, [...incidents.keys()].filter((id) => id.startsWith('printer-')).length], [8, 4, 3]);
+    const p = printing();
+    const odds = () => oddsFor(p, derive(p), 'duct', 'tough').odds;
+    p.printer.cal = 0.5;
+    for (const id of ['probe', 'bed', 'dryer', 'enclosure']) { p.doorOpen = true; const was = odds(); must(fitPrinter(p, id)); assert(odds() > was, id); refused(fitPrinter(p, id)); }
+  },
+  'printer: the odds are the sum of their causes, and get worse for the right reasons': () => {
+    const s = printing(); const d = derive(s);
+    const { odds, causes } = oddsFor(s, d, 'filter', 'tough');
+    assert(Math.abs(odds - causes.reduce((n, [, x]) => n + x, 0)) < 0.02);
+    const with_ = (climate, temp) => oddsFor(s, { ...d, temp, climate: { ...d.climate, ...climate } }, 'filter', 'tough').odds;
+    assert(with_({ humidity: 90 }, 20) < with_({ humidity: 45 }, 20)); assert(with_({ humidity: 45 }, 4) < with_({ humidity: 45 }, 20));
+    s.printer.wear = 0.8; assert(oddsFor(s, d, 'filter', 'tough').odds < odds); s.printer.wear = 0;
+    s.printer.cal = 0.2; assert(oddsFor(s, d, 'filter', 'tough').odds < odds);
+  },
+  'printer: a job takes hours, power, filament and quiet, and the clock carries on': () => {
+    const s = printing(); const before = derive(s);
+    must(startPrint(s, before, 'clip', 'basic', true));
+    equal(s.printer.fil.basic, 4980);
+    const d = derive(s);
+    assert(d.power.load > before.power.load && d.noise > before.noise && printerNoise(s) > 0);
+    refused(startPrint(s, d, 'clip', 'basic', true));
+    run(s, 1); equal(s.printer.job.id, 'clip'); equal(again(s).printer, s.printer);
+    run(s, 1); equal([s.printer.job, s.printer.done + s.printer.failed], [null, 1]);
+    must(startPrint(s, derive(s), 'duct', 'basic', false)); run(s, 2); must(stopPrint(s)); assert(s.printer.scrap > 0);
+  },
+  'printer: parts have a quality and a heat they can take, and basic goes soft in the hot air': () => {
+    const s = printing(); const make = (id, mat) => { for (let i = 0; i < 40 && !partOf(s, id); i++) { s.active = []; s.printer.cal = 1; s.printer.wear = 0; s.printer.fil[mat] = 5000; must(startPrint(s, derive(s), id, mat, true)); run(s, 14); } return partOf(s, id); };
+    const duct = make('duct', 'basic');
+    assert(duct.quality > 0.1 && duct.quality <= 1 && duct.heat < 60); assert(derive(s).mods.heatMul < 1);
+    const lasts = (part) => { const t = printing(); t.printer.parts = [part]; let n = 0; const d = { ...derive(t), temp: 34 }; for (let i = 0; i < 60 && t.printer.parts.length; i++, n++) { t.hour = 24 * (i + 1); t.active = []; perform(t, 'nothing'); runPrinter(t, d); } return n; };
+    const part = (heat, bought = false) => ({ id: 'duct', mat: bought ? null : 'basic', quality: 0.9, heat, at: 0, bought });
+    assert(lasts(part(52)) < 40); equal([lasts(part(140, true))], [60]);
+    s.printer.parts = []; must(buyPart(s, 'duct')); equal(partOf(s, 'duct').quality, 1); refused(buyPart(s, 'duct')); refused(buyPart(s, 'dragon'));
+  },
+  'printer: heatproof needs an enclosure, an enclosure needs air, and some things are never printed': () => {
+    const s = printing(); const why = (id, mat) => whyNotPrint(s, derive(s), id, mat);
+    s.printer.fil.heatproof = 5000;
+    assert(why('duct', 'heatproof').includes('Enclosure'));
+    must(fitPrinter(s, 'enclosure')); s.doorOpen = false;
+    assert(why('duct', 'heatproof').includes('fumes')); s.doorOpen = true; equal(why('duct', 'heatproof'), null);
+    for (const x of NEVER) for (const m of MATERIALS) { assert(why(x.id, m.id).startsWith('No.')); refused(perform(s, 'startPrint', [x.id, m.id, true])); }
+  },
+  'printer: leaving it alone is a risk, which watching removes and safety kit cuts': () => {
+    const risk = (fit) => { const s = printing(); s.printer.fitted = fit; return riskFor(s, 'tough', 10); };
+    assert(risk([]) > risk(['alarm']) && risk(['alarm']) > risk(['cutoff']) && risk(['cutoff']) > risk(['alarm', 'cutoff']));
+    const fires = (watch, fit) => { let n = 0; for (let i = 0; i < 1500; i++) { const s = printing(); s.rng = i * 7919; s.printer.fitted = fit; s.printer.job = { id: 'dragon', mat: 'tough', at: 0, until: 1e6, odds: 1, watch }; const d = still.d ??= derive(s); for (let h = 0; h < 12 && s.printer.job; h++) { s.hour++; runPrinter(s, d); } if (s.active.some((x) => x.id === 'printer-smoke')) n++; } return n; };
+    const still = {};
+    equal(fires(true, []), 0); assert(fires(false, []) > 5); equal(fires(false, ['cutoff']), 0);
+  },
+  'printer: scrap becomes art, once, and the gear can be mended three ways': () => {
+    const s = printing(); refused(makeArt(s)); s.printer.scrap = 620; must(makeArt(s)); equal([s.printer.scrap, s.printer.art], [120, true]); s.printer.scrap = 900; refused(makeArt(s));
+    const cracked = () => { const t = printing(); t.printer.done = 5; run(t, 1); equal(t.printer.gear, 1); return t; };
+    refused(askGear(s, 'dave'));
+    const [a, b, c] = [cracked(), cracked(), cracked()];
+    must(askGear(a, 'dave')); refused(askGear(a, 'buy')); run(a, 24); equal([a.printer.gear, a.printer.from], [2, 'dave']);
+    must(askGear(b, 'buy')); equal(again(b).printer, b.printer); run(b, 60); equal(b.printer.gear, 2);
+    for (let i = 0; i < 60 && c.printer.gear === 1; i++) { c.active = []; c.printer.cal = 1; must(startPrint(c, derive(c), 'gear', 'tough', true)); run(c, 5); }
+    equal([c.printer.gear, c.printer.from], [2, 'self']); assert(c.medals.recursive !== undefined);
+  },
+  'printer: a part that lets go names itself, and a proper one comes back': () => {
+    const s = printing(); const inc = startIncident(s, 'printer-soft'); inc.targetName = 'Fan Duct';
+    equal(again(s).active[0].targetName, 'Fan Duct');
+    must(perform(s, 'decideIncident', [inc.uid, 'fix'])); run(s, 12);
+    equal(partOf(s, 'duct')?.bought, true);
+    for (const junk of [null, 7, { job: { id: 'x' }, fil: 'a', parts: [{ id: 'nope' }], gear: 99, cal: -4 }]) { const t = printing(); t.printer = junk; const { printer } = again(t); assert(printer.job === null && printer.cal >= 0 && printer.gear <= 2 && Array.isArray(printer.parts)); }
+    for (const name of ['startPrint', 'watchPrint', 'stopPrint', 'levelPrinter', 'newNozzle', 'buySpool', 'buyPart', 'fitPrinter', 'askGear', 'makeArt']) for (const args of [[], ['nonsense'], [null, {}]]) assert(typeof perform(printing(), name, args).ok === 'boolean', name);
+    s.printer.fil.tough = 0; must(buySpool(s, 'tough')); equal(s.printer.fil.tough, 1000); s.printer.cal = 0.5; must(levelPrinter(s)); run(s, 3); assert(s.printer.cal > 0.97);
+  },
+  'noises: every smart thing makes one, and it is really there': () => {
+    for (const id of noisy()) assert(ACTS.has(id), id);
+    const named = new Set(noisy().map(noiseOf));
+    assert(named.size >= 35);
+    for (const id of ACTS.keys()) {
+      for (const on of [true, false]) { let made = 0; const check = (...a) => { made++; for (const n of a) assert(typeof n === 'string' || (Number.isFinite(n) && n > 0), `${id} ${a}`); }; if (id !== 'sec-garage' && id !== 'sec-doorbell') { GADGETS[noiseOf(id)](1, { tone: check, hiss: check }, on); assert(made > 0, id); } }
+    }
+    for (const [id, x] of ACTS) if (!x.press && id !== 'sec-garage') assert(noiseOf(id) !== 'ping', `${id} only goes ping`);
   },
   'ops: everything new can be asked for from another computer, and nonsense is refused': () => {
     for (const name of ['rename', 'chase', 'triage', 'setLevel', 'listForSale', 'reuse', 'tip', 'retire', 'bid', 'collect', 'rescue', 'unsmart', 'settle', 'goAway', 'undo', 'search', 'thump', 'giveExcuse', 'explain', 'shoo', 'denyCat', 'fiddle', 'pet', 'tempt', 'shareWifi', 'setGardenDoor']) {

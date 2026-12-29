@@ -294,3 +294,6 @@ select { font: inherit; color: var(--ink); background: #0c110e; border: 1px soli
 .does { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; } .now { font-size: .85rem; opacity: .85; } .now.on { font-weight: 700; opacity: 1; }
 .win-phone .phone-device .does { grid-column: 2; justify-content: end; max-width: 11rem; } .win-phone .phone-device .ways > .does { max-width: none; justify-content: start; } .win-phone .phone-device .now, .win-phone .phone-device .switch { color: #19242b; }
 .win-phone .phone-device .btn { color: #fff; background: #1b6a96; border-color: #1b6a96; } .win-phone .phone-device .btn:not(.primary) { color: #19242b; background: #dde5ea; border-color: #8fa0ab; } .win-phone .phone-device .btn[aria-disabled="true"] { color: #52616a; background: #eef2f4; }
+#segue { position: fixed; left: 1rem; bottom: 4.2rem; z-index: 6; width: min(23rem, calc(100vw - 2rem)); display: grid; gap: .45rem; padding: .7rem .9rem; border-radius: 8px; background: #2a2140f2; color: #f4efff; border: 1px solid #7d62b0; font-size: .92rem; } #segue[hidden] { display: none; } #segue p { margin: 0; } #segue .dim { color: #cfc3ea; }
+
+.printer-strip { padding: 0.6rem 1.25rem; border-bottom: 1px solid #0002; }

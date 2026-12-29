@@ -28,6 +28,8 @@ import { hasFiddler, whyNotFiddle } from '../engine/fiddler.js';
 import { excuse } from '../excuses.js';
 import { createGamepad, face } from './gamepad.js';
 import { press, says, startGame, step } from './games.js';
+import { segueCard } from './driver.js';
+import { hear } from '../noises.js';
 import { drawFiddler } from './fiddler.js';
 import { isLocalDevHost, unlockAllFeatures, unlockToStage } from '../engine/devtools.js';
 import { STAGES } from '../data/stages.js';
@@ -90,6 +92,9 @@ export function createApp(game, sound) {
     }
     latest = d;
     if (ui.window === 'device' && !state.hw.some((x) => x.uid === ui.device)) { close(); return; }
+    const aside = !ui.dialog && !ui.atTitle && !state.ending ? segueCard(state) : null;
+    $('segue').hidden = !aside;
+    if (aside) render($('segue'), aside);
     if (ui.live && $('live')) render($('live'), ui.live(state, d));
     if (world && place === 'garage') { render($('hud'), hudNodes(state, d, game)); return; }
     const { weather } = d;
@@ -99,7 +104,7 @@ export function createApp(game, sound) {
       h('div', { class: 'speeds', role: 'group', 'aria-label': 'Speed' },
         button(game.paused ? '▶ Paused' : 'Ⅱ Pause', 'pause', { attrs: { 'aria-pressed': String(game.paused), class: `btn speed pause ${game.paused ? 'on' : ''}` } }),
         BALANCE.speeds.map((n) => button(`${n}x`, 'speed', { arg: n, attrs: { 'aria-pressed': String(!game.paused && game.speed === n), 'aria-label': `Speed ${n} times`, class: `btn speed ${!game.paused && game.speed === n ? 'on' : ''}` } }))),
-      button('Phone', 'phone'), button('Menu', 'menu'), world ? button('Close the lid', 'leave', { kind: 'primary', attrs: { title: 'E or Esc' } }) : null);
+      button('Phone (P)', 'phone', { attrs: { title: 'P', 'aria-label': 'Phone' } }), button('Menu', 'menu'), world ? button('Close the lid', 'leave', { kind: 'primary', attrs: { title: 'E or Esc' } }) : null);
     render($('meters'), panels.meterTiles(state, d, uptime(state)));
     aimCamera(d.stage);
     const sites = openSites(state, Boolean(world));
@@ -191,6 +196,7 @@ export function createApp(game, sound) {
   function openWindow(kind, about) {
     if (about !== undefined) ui[kind] = about;
     if (kind === 'meter') ui.meterLast = game.do('readMeter').value;
+    ui.inAttic = world?.inAttic() ?? false;
     openLive(`window win-${kind}`, (state, d) => windowNodes(kind, state, d, ui));
     ui.window = kind;
     attend();
@@ -446,7 +452,27 @@ export function createApp(game, sound) {
     setLevel: (id) => run(game.do('setLevel', id)),
     undo: (uid) => run(game.do('undo', Number(uid))),
     settle: (id) => run(game.do('settle', id)),
-    atticVisit: () => run(game.do('atticVisit')),
+    // You go up there yourself, if there is a you.
+    atticVisit: () => { if (run(game.do('atticVisit')) && world) { close(); world.climb(true); } },
+    atticUp: () => { close(); world?.climb(true); },
+    atticDown: () => { if (game.state.attic.active) run(game.do('atticLeave')); close(); if (world?.inAttic()) world.climb(false); },
+    atticHoard: () => run(game.do('atticHoard')),
+    buyDriver: (id) => run(game.do('buyDriver', id)),
+    holdDriver: (id) => run(game.do('holdDriver', id)),
+    spaghettron: () => openWindow('spaghettron'),
+    printPick: (id) => { ui.printItem = id; draw(); },
+    printMat: (id) => { ui.printMat = id; draw(); },
+    startPrint: (arg) => { const [id, mat, watch] = arg.split(':'); run(game.do('startPrint', id, mat, watch === 'watch')); },
+    watchPrint: (arg) => run(game.do('watchPrint', arg === 'yes')),
+    stopPrint: () => run(game.do('stopPrint')),
+    levelPrinter: () => run(game.do('levelPrinter')),
+    newNozzle: () => run(game.do('newNozzle')),
+    buySpool: (id) => run(game.do('buySpool', id)),
+    buyPart: (id) => run(game.do('buyPart', id)),
+    fitPrinter: (id) => run(game.do('fitPrinter', id)),
+    askGear: (from) => run(game.do('askGear', from)),
+    makeArt: () => run(game.do('makeArt')),
+    skipSegue: () => run(game.do('skipSegue')),
     atticSearch: () => run(game.do('atticSearch')),
     atticTrace: () => run(game.do('atticTrace')),
     atticClear: () => run(game.do('atticClear')),
@@ -692,6 +718,13 @@ export function createApp(game, sound) {
       if (pad && !(pad === 'ok' && target.closest?.('button'))) { event.preventDefault(); if (pad !== 'ok' || !event.repeat) padKey(pad); return; }
     }
     if (typing && target.dataset.name && key === 'Enter') { event.preventDefault(); ACTIONS.rename(target.dataset.name); return; }
+    // The two things in your pockets. The same key puts them away again, or swaps one for the other.
+    const pocket = { f: 'fiddler', p: 'phone' }[key.toLowerCase()];
+    if (pocket && game.settings.shortcuts && !typing && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !ui.game && !ui.atTitle && game.hasRun && (!ui.dialog || ['fiddler', 'phone'].includes(ui.window))) {
+      event.preventDefault();
+      if (ui.window === pocket) close(); else if (pocket === 'phone' || hasFiddler(game.state)) openWindow(pocket); else toast('You have not got a Fiddler Nil. Trent has.', 'warn');
+      return;
+    }
     if (ui.window && !typing && key.toLowerCase() === 'e' && !event.repeat) { event.preventDefault(); close(); return; }
     if (world && !ui.dialog && !typing) {
       const letter = key.toLowerCase();
@@ -704,7 +737,7 @@ export function createApp(game, sound) {
     }
     if (game.settings.shortcuts && !typing && key.toLowerCase() === 'm' && !event.repeat) { const on = !game.settings.sound; game.set('sound', on); setSound('music', on); setSound('radio', on); toast(on ? 'Sound on' : 'Sound off'); for (const box of dialog.querySelectorAll('[data-setting="sound"], [data-setting="music"], [data-setting="radio"]')) box.checked = on; draw(); return; }
     if (!game.settings.shortcuts || ui.dialog || target.closest?.('button, input, textarea, a') && key === ' ' || typing) return;
-    if (key.toLowerCase() === 'f' && hasFiddler(game.state) && !event.repeat) { event.preventDefault(); openWindow('fiddler'); return; }
+    if (key.toLowerCase() === 'n' && !$('segue').hidden && !event.repeat) { ACTIONS.skipSegue(); return; }
     if (key === ' ') { event.preventDefault(); ACTIONS.pause(); }
     else if (['1', '2', '3'].includes(key)) ACTIONS.speed(BALANCE.speeds[Number(key) - 1]);
   });

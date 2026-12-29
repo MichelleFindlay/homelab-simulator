@@ -5,6 +5,7 @@ import { modeOf } from '../data/modes.js';
 import { characters, hardware, services, upgrades, incidents, stageOf } from './content.js';
 import { powerStatus } from './power.js';
 import { generatorRunning } from './generator.js';
+import { driverMul } from './driver.js';
 import { poolStatus } from './pool.js';
 import { clusterStatus, isOut } from './cluster.js';
 import { networkStatus } from './network.js';
@@ -23,6 +24,7 @@ import { streetIncome, streetUp } from './finales.js';
 import { packLab } from './shelf.js';
 import { accessStatus } from './access.js';
 import { climateStatus } from './climate.js';
+import { partEffects, printerNoise, printerWatts } from './printer.js';
 import { ispDemand, ispIncome, ispReady } from './isp.js';
 
 const MULTIPLIERS = ['heatMul', 'noiseMul', 'fixTimeMul', 'incomeMul', 'repMul', 'dustMul', 'deliveryMul', 'jobMul', 'carryMul', 'circuitMul', 'solarMul', 'exportMul', 'genNoiseMul'];
@@ -66,6 +68,10 @@ export function derive(state) {
   for (const id of state.upgrades) addMods(mods, upgrades.get(id).effects);
   for (const item of state.hw) if (item.status !== 'failed') addMods(mods, hardware.get(item.id).effects);
 
+  mods.fixTimeMul *= driverMul(state);
+  for (const effects of partEffects(state)) addMods(mods, effects);
+  mods.extraW += printerWatts(state);
+
   const homeUp = Boolean(ownHub(state)) || (state.services.homeauto && !state.services.homeauto.busyWhy);
   if (homeUp) for (const g of smartGroups.values()) if (g.items.every((x) => state.smart[x.id] !== undefined && !isDead(state, x.id))) addMods(mods, g.bonus);
   mods.extraW += Object.keys(state.smart).length * 1.2;
@@ -97,7 +103,7 @@ export function derive(state) {
   if (throttled) for (const [uid, busy] of busyByUid) busyByUid.set(uid, busy / 0.65);
 
   const noise = (power.on
-    ? state.hw.reduce((sum, item) => sum + (isOut(state, item) ? 0 : hardware.get(item.id).noise), 0) * mods.noiseMul : 0)
+    ? state.hw.reduce((sum, item) => sum + (isOut(state, item) ? 0 : hardware.get(item.id).noise), 0) * mods.noiseMul + printerNoise(state) : 0)
     + (generatorRunning(state) ? BALANCE.generator.noise * mods.genNoiseMul : 0);
 
   let demand = 0;

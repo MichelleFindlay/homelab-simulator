@@ -7,6 +7,7 @@ export function incidentPlace(inc) {
   const { impact = {} } = incidents.get(inc.id);
   if (impact.power || inc.id === 'flicker' || inc.id === 'hoover') return { kind: 'meter', words: 'the electricity meter' };
   if (impact.routes) return { kind: 'router', words: 'the router' };
+  if (inc.id === 'printer-nest' || inc.id === 'printer-smoke') return { kind: 'spaghettron', words: 'the printer' };
   if (inc.id === 'garage-door') return { kind: 'doorbutton', words: 'the garage door button' };
   return { kind: 'laptop', words: 'the laptop' };
 }

@@ -1,6 +1,7 @@
 import { ATTIC_ACTIONS_PER_VISIT, ATTIC_CABLE_STEPS, ATTIC_UPGRADES } from '../data/attic.js';
 import { hardware } from './content.js';
 import { clamp, log } from './state.js';
+import { meetHoard, turnUp, useDriver } from './driver.js';
 import { pick, pickWeighted } from './rng.js';
 import { MAX_PILE, onToPile } from './pile.js';
 import { season } from './sun.js';
@@ -60,9 +61,12 @@ function useAction(state) {
   state.attic.actionsLeft--;
   if (!state.attic.actionsLeft) {
     state.attic.active = false;
-    log(state, 'info', 'Three actions done. You climb back down, with the attic still full of attic.');
+    log(state, 'info', 'Three things done. That is enough attic for one visit, and it is still full of attic.');
   }
 }
+
+/** Everything up here is held on with screws. */
+const withDriver = (state, text) => { const used = useDriver(state, { attic: true }); return yes(used.text ? `${text} ${used.text}` : text); };
 
 export function whyNotSearchAttic(state) {
   return whyNotAtticAction(state) ?? (state.attic.wasps ? 'There is an occupied wasp nest. Deal with it before searching' : null);
@@ -77,8 +81,14 @@ export function searchAttic(state) {
     { value: 'clue', weight: lit ? 34 : 30 },
     { value: 'junk', weight: 30 },
     { value: 'wasps', weight: lit ? 7 : 16 },
+    ...(state.driver.lost.length ? [{ value: 'driver', weight: 22 }] : []),
   ]);
   useAction(state);
+  if (found === 'driver') {
+    const text = `You move a box of cassettes. ${turnUp(state, true)}`;
+    log(state, 'good', text);
+    return yes(text);
+  }
   if (found === 'hardware') {
     if (state.attic.stash.length >= atticCapacity(state)) {
       const text = 'There is an old hard drive under the eaves, but the attic stash is full. You leave it there.';
@@ -90,13 +100,13 @@ export function searchAttic(state) {
     state.attic.stash.push(item);
     const text = `You found a dusty ${hardware.get(id).name}. It is stashed up here; bring it down if it might be useful.`;
     log(state, 'good', text);
-    return yes(text);
+    return withDriver(state, text);
   }
   if (found === 'clue') {
     state.attic.clues++;
     const text = 'A scrap of masking tape has a hand-written cable label on it. Mystery cable clue found.';
     log(state, 'good', text);
-    return yes(text);
+    return withDriver(state, text);
   }
   if (found === 'wasps') {
     state.attic.wasps = true;
@@ -108,7 +118,7 @@ export function searchAttic(state) {
   state.attic.junk++;
   const text = 'A cracked flowerpot, three dead batteries and a newspaper from a year nobody remembers. Junk.';
   log(state, 'info', text);
-  return yes(text);
+  return withDriver(state, text);
 }
 
 export function whyNotTraceCable(state) {
@@ -132,7 +142,7 @@ export function traceCable(state) {
     return yes(`${text} The original Pi is home. The signal is stronger still.`);
   }
   log(state, 'good', text, true);
-  return yes(text);
+  return withDriver(state, text);
 }
 
 export function whyNotClearWasps(state) {
@@ -150,7 +160,7 @@ export function clearWasps(state) {
   if (!safe) state.sanity = clamp(state.sanity - 3);
   const text = `The wasp nest is dealt with. ${safe ? 'You had enough light and a safe way down.' : 'That was a bad idea without a proper ladder or light. Sanity −3.'}`;
   log(state, safe ? 'good' : 'warn', text);
-  return yes(text);
+  return withDriver(state, text);
 }
 
 export function whyNotRetrieveAttic(state, uid) {
@@ -170,6 +180,16 @@ export function retrieveAttic(state, uid) {
   useAction(state);
   const text = `${hardware.get(item.id).name} is downstairs, on the pile.`;
   log(state, 'info', text);
+  return yes(text);
+}
+
+export const whyNotVisitHoard = (state) => whyNotAtticAction(state) ?? (state.driver.hoard === 0 ? 'There is nothing behind the water tank. Nothing you can see' : state.driver.hoard === 2 ? 'It is having a lie down' : null);
+/** Whatever has been collecting your screwdrivers. */
+export function visitHoard(state) {
+  const why = whyNotVisitHoard(state);
+  if (why) return no(why);
+  const text = meetHoard(state);
+  useAction(state);
   return yes(text);
 }
 

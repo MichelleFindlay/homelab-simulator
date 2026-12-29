@@ -1,5 +1,7 @@
 // Trent: everything from A to Trent. The shop, which has decided it is a website of some importance.
 import { h, button } from './dom.js';
+import { driverShelf } from './driver.js';
+import { printerStrip } from './printer.js';
 import { icon, picture } from './icons.js';
 import { gigabytes, money } from './format.js';
 import { byStage, effectFacts, laterNote, linkCards, reason, status } from './panels.js';
@@ -13,9 +15,9 @@ import { clockText, dateText, durationText } from '../engine/calendar.js';
 import { hashSeed } from '../engine/rng.js';
 
 const HARD = { compute: 'Computers', storage: 'Storage', network: 'Networking', power: 'Power', cooling: 'Cooling and Tidying', smarthome: 'Smart Home' };
-const KINDS = { ...HARD, fit: 'Things to Fit', visit: 'People Who Come Round', learn: 'Learning' };
+const KINDS = { ...HARD, drivers: 'Screwdrivers', fit: 'Things to Fit', visit: 'People Who Come Round', learn: 'Learning' };
 const kindOf = (def) => (hardware.has(def.id) ? def.kind : act.arrivesInBox(def) ? 'fit' : def.visit ? 'visit' : 'learn');
-const HINT = { visit: 'They bring their own van, so there is nothing to carry.', learn: 'Paid for in Reputation. Nobody can see you learning, but it shows.', fit: 'Improvements. These arrive in a box, and go in when you say so.' };
+const HINT = { drivers: 'These come through the letterbox. If you have lost one, so does that.', visit: 'They bring their own van, so there is nothing to carry.', learn: 'Paid for in Reputation. Nobody can see you learning, but it shows.', fit: 'Improvements. These arrive in a box, and go in when you say so.' };
 const SPOTS = { outside: 'Stands by the garage door', roof: 'Goes on the garage roof', wall: 'Goes on the garage wall', house: 'Lives on the small shelf over the workbench, or indoors', garden: 'Goes in the garden, by the shed' };
 const defOf = (id) => hardware.get(id) ?? upgrades.get(id);
 
@@ -114,7 +116,7 @@ export function trentPage(state, d, ui) {
   const sale = all.filter((x) => !state.upgrades.includes(x.id));
   const words = (ui.search.trent ?? '').trim().toLowerCase();
   const found = words ? sale.filter((x) => `${x.name} ${x.desc} ${KINDS[kindOf(x)]} ${factsOf(x, state).join(' ')}`.toLowerCase().includes(words)) : null;
-  const kinds = Object.keys(KINDS).filter((k) => sale.some((x) => kindOf(x) === k));
+  const kinds = Object.keys(KINDS).filter((k) => k === 'drivers' || sale.some((x) => kindOf(x) === k));
   const kind = kinds.includes(ui.kind) || ui.kind === 'orders' || ui.kind === 'broadband' ? ui.kind : null;
   const parcels = state.parcels.filter((p) => p.kind !== 'cardboard').length;
   const affordable = sale.filter((x) => !(hardware.has(x.id) ? act.whyNotOrder(state, x.id) : act.whyNotUpgrade(state, x.id)));
@@ -122,13 +124,14 @@ export function trentPage(state, d, ui) {
   const tab = (id, label) => h('button', { type: 'button', 'data-act': 'trentKind', 'data-arg': id, 'data-key': `k${id}`, 'aria-pressed': String((kind ?? '') === id && !found && !ui.product) }, label);
   const shownKinds = kind && kind !== 'orders' ? [kind] : kinds;
   const body = ui.product && all.some((x) => x.id === ui.product) && !found ? productPage(defOf(ui.product), state, sale)
-    : found ? [h('h2', {}, `${found.length} ${found.length === 1 ? 'result' : 'results'} for "${words}"`), found.length ? grid(found, state, 'Results') : h('p', { class: 'empty' }, 'Nothing. Did you mean: toaster?')]
+    : found ? [h('h2', {}, `${found.length} ${found.length === 1 ? 'result' : 'results'} for "${words}"`), 'screwdrivers segue mini'.includes(words) ? button('See the screwdrivers', 'trentKind', { arg: 'drivers' }) : null, found.length ? grid(found, state, 'Results') : h('p', { class: 'empty' }, 'Nothing. Did you mean: toaster?')]
       : kind === 'orders' ? orders(state, ui)
         : kind === 'broadband' ? [h('h2', {}, 'Broadband'), linkCards(state)]
           : [
             !kind && deal ? h('div', { class: 'deal', 'data-key': 'deal' }, h('div', { class: 'pic-box' }, picture(deal, !hardware.has(deal.id))),
               h('div', {}, h('p', { class: 'deal-tag' }, 'Deal of the moment'), h('h2', {}, deal.name), h('p', {}, deal.desc), h('p', { class: 'dim' }, `Was ${priceOf(deal)}. Is ${priceOf(deal)}. ${TRENT_JOKES[hashSeed(deal.id) % TRENT_JOKES.length]}`), buy(deal, state))) : null,
             shownKinds.map((k) => {
+              if (k === 'drivers') return h('section', { class: 'aisle', 'data-key': 'a-drivers' }, h('h2', {}, KINDS[k]), h('p', { class: 'dim' }, HINT[k]), driverShelf(state));
               const list = sale.filter((x) => kindOf(x) === k);
               return h('section', { class: 'aisle', 'data-key': `a-${k}` }, h('div', { class: 'row between' }, h('h2', {}, KINDS[k]), !kind && list.length > 5 ? button(`See all ${list.length}`, 'trentKind', { arg: k, small: true }) : null),
                 HINT[k] ? h('p', { class: 'dim' }, HINT[k]) : null, k === 'fit' && state.stage > 1 && kind ? windowPicker(state) : null, grid(kind ? list : list.slice(0, 5), state, KINDS[k]));
@@ -145,6 +148,7 @@ export function trentPage(state, d, ui) {
       h('button', { type: 'button', class: 'trent-orders', 'data-act': 'trentKind', 'data-arg': 'orders', 'aria-pressed': String(kind === 'orders') }, h('span', {}, 'Parcels'), h('b', { class: 'num' }, String(parcels)))),
     h('div', { class: 'trent-nav', role: 'group', 'aria-label': 'Departments', 'data-key': 'nav' }, tab('', 'Front page'), kinds.map((k) => tab(k, KINDS[k])), ui.walk ? null : tab('broadband', 'Broadband')),
     h('div', { class: 'trent-strip', 'data-key': 'strip' }, h('b', {}, 'Trent Eventually'), ' Free delivery on everything, whenever we get round to it.'),
+    printerStrip(state),
     h('div', { class: 'trent-body', 'data-key': `body-${ui.product ?? ''}-${kind ?? ''}-${found ? 's' : ''}` }, body, h('p', { class: 'trent-foot dim' }, `Trent, ${dateText(state.hour)}. A shop, not the river. We have had letters.`)),
   ];
 }
