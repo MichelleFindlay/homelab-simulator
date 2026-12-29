@@ -48,6 +48,8 @@ Runs are saved in the browser. The menu can also save one to a file.
 | M | Sound on or off |
 | Esc | Menu |
 
+If walking about makes you queasy, turn on Motion sickness mode in Settings, Motion. It stops the view bobbing and drifting, calms hurrying and turning, and darkens the edges while you move. Each of those can also be set on its own.
+
 Xbox and PlayStation controllers are supported through the browser, but have not yet been tested on real hardware.
 
 ## Tests

@@ -18,6 +18,7 @@ import { music } from '../music.js';
 import { online, postOnline, readBoard, readOnline } from '../board.js';
 import { scoreOf } from '../engine/score.js';
 import { CUSTOM, DEFAULTS, graphicsOf } from '../world/graphics.js';
+import { motionNow } from '../world/motion.js';
 import { migrateActions } from './migrate.js';
 import { postMortem, postMortemText } from '../engine/postmortem.js';
 import { BALANCE } from '../data/balance.js';
@@ -50,14 +51,14 @@ export function createApp(game, sound) {
   const localDev = isLocalDevHost(window.location.hostname);
 
   // ---- Camera: pulls back to show more of the garage as the lab grows ----
-  const still = () => game.settings.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = () => motionNow(game.settings).still;
   function aimCamera(stage) {
     if (ui.viewStage === stage.n) return;
     const from = ui.view;
     const forward = ui.viewStage !== null && stage.n === ui.viewStage + 1;
     ui.viewStage = stage.n;
     ui.view = [...stage.scene.view];
-    if (!forward || still()) return;
+    if (!forward || !motionNow(game.settings).drift) return;
     const start = performance.now();
     const step = (now) => {
       if (ui.viewStage !== stage.n) return;
@@ -603,6 +604,7 @@ export function createApp(game, sound) {
     },
     settings: () => open('settings full', menus.settingsDialog(about(), game.settings)),
     controls: () => open('controls full', menus.controlsDialog(about(), game.settings)),
+    motion: () => openLive('motion full', () => menus.motionDialog(about(), game.settings, Boolean(world))),
     saves: () => open('saves full', menus.savesDialog(about())),
     graphics: () => showGraphics(),
     graphicsReset: () => { for (const [key, value] of Object.entries(DEFAULTS)) game.set(key, value); setGraphic('gfx', 'auto'); },

@@ -169,7 +169,7 @@ body.loading, body.at-title { overflow: hidden; }
 /* Walking about */
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
 #view[hidden], #hud[hidden], #aim[hidden], #prompt[hidden], #prompt-more[hidden] { display: none; }
-body:not(.walking) #view, body:not(.walking) #hud, body:not(.walking) #aim, body:not(.walking) #prompt, body:not(.walking) #prompt-more { display: none; }
+body:not(.walking) #view, body:not(.walking) #edges, body:not(.walking) #hud, body:not(.walking) #aim, body:not(.walking) #prompt, body:not(.walking) #prompt-more { display: none; }
 body.walking { overflow: hidden; } .walking > :is(header, main, #meters, .skip) { display: none; }
 .has-world.at-title #garage { display: none; } .walking dialog::backdrop { background: #060a0880; }
 .has-world:not(.walking)::before { content: ""; position: fixed; inset: 0; border: 10px solid #24292b; border-bottom-width: 20px; border-radius: 16px; box-shadow: 0 0 0 20px #0b0d0e; pointer-events: none; z-index: 4; }
@@ -181,6 +181,7 @@ body.walking { overflow: hidden; } .walking > :is(header, main, #meters, .skip) 
 .hud-tasks li { display: grid; grid-template-columns: 1.1rem 1fr; background: #0b100eb8; padding: .3rem .7rem; border-radius: 5px; font-size: .93rem; justify-self: start; } .hud-tasks .warn { color: var(--warn); }
 .hud-right { position: absolute; right: 1rem; top: 1rem; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .4rem; max-width: 12rem; }
 .hud-keys { position: absolute; left: 1rem; bottom: .8rem; font-size: .84rem; color: #e6e9e2; }
+#edges { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; background: radial-gradient(farthest-side, #0000 55%, #0007 85%, #000c 110%, #000e 135%); }
 #aim { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px #0009; pointer-events: none; z-index: 2; }
 #prompt { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); z-index: 2; font: 600 1.05rem/1.3 var(--sans); color: var(--ink); background: #0b100ee6; border: 1px solid var(--edge); border-radius: 6px; padding: .5rem .9rem; max-width: min(34rem, 90vw); min-height: 2.75rem; cursor: pointer; }
 kbd { font: 700 .9rem/1 var(--mono); background: var(--ink); color: #131a16; border-radius: 4px; padding: .25em .5em; margin-right: .3rem; }

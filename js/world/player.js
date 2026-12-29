@@ -62,22 +62,23 @@ export function createPlayer(camera, view, { onUnlock, isActive, onStep }) {
 
   const hits = (x, z, boxes) => boxes.some((b) => x > b.x0 - RADIUS && x < b.x1 + RADIUS && z > b.z0 - RADIUS && z < b.z1 + RADIUS);
 
-  /** Moves the player on by dt seconds, sliding along anything solid. floor(x, z, y): how high the ground is, for somebody whose feet are at y. */
-  function update(dt, boxes, active, bob, floor) {
+  /** Moves the player on by dt seconds, sliding along anything solid. bob and gentle: see motion.js. floor(x, z, y): how high the ground is, for somebody whose feet are at y. */
+  function update(dt, boxes, active, { bob, gentle }, floor) {
+    const swing = gentle ? 0.6 : 1; // how fast keys and sticks turn you. The mouse goes as fast as you do
     const on = (k) => (active && held.has(k) ? 1 : 0);
-    player.yaw += (on('turnLeft') - on('turnRight')) * dt * 2.1;
-    player.pitch = T.MathUtils.clamp(player.pitch + (on('lookUp') - on('lookDown')) * dt * 1.4, -1.4, 1.35);
+    player.yaw += (on('turnLeft') - on('turnRight')) * dt * 2.1 * swing;
+    player.pitch = T.MathUtils.clamp(player.pitch + (on('lookUp') - on('lookDown')) * dt * 1.4 * swing, -1.4, 1.35);
     const pad = active ? player.pad : null; // see ui/gamepad.js
     if (pad) {
-      player.yaw -= pad.turn * dt * 2.7;
-      player.pitch = T.MathUtils.clamp(player.pitch - pad.tilt * dt * 1.9, -1.4, 1.35);
+      player.yaw -= pad.turn * dt * 2.7 * swing;
+      player.pitch = T.MathUtils.clamp(player.pitch - pad.tilt * dt * 1.9 * swing, -1.4, 1.35);
     }
     let side = on('right') - on('left') + (active ? stick.x : 0) + (pad?.x ?? 0);
     let ahead = on('up') - on('down') - (active ? stick.y : 0) - (pad?.y ?? 0);
     const size = Math.hypot(side, ahead);
     if (size > 1) { side /= size; ahead /= size; }
     player.moving = size > 0.1;
-    const pace = 2.9 * player.speed * (on('run') || pad?.run ? 1.6 : 1) * dt;
+    const pace = 2.9 * player.speed * (on('run') || pad?.run ? (gentle ? 1.2 : 1.6) : 1) * dt;
     const dx = (side * Math.cos(player.yaw) - ahead * Math.sin(player.yaw)) * pace;
     const dz = (-side * Math.sin(player.yaw) - ahead * Math.cos(player.yaw)) * pace;
     const stuck = hits(player.x, player.z, boxes); // furniture can arrive where you are standing

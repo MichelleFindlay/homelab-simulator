@@ -100,12 +100,12 @@ export function importDialog(ctx, message) {
 export function settingsDialog(ctx, settings) {
   return shell(ctx, 'settings', 'Settings', rows(
     link('pad', 'Controls', 'Which keys and buttons do what, and how fast you turn your head', 'controls'), link('sliders', 'Graphics', 'Shadows, resolution and the frame rate', 'graphics'),
+    link('motion', 'Motion', 'Motion sickness mode, view bobbing and anything else that sways', 'motion'),
     flip(settings, 'sound', 'speaker', 'Sound', 'Footsteps, the doorbell and bad news', 'M'), slide(settings, 'humVolume', 'services', 'How loud the servers are', 0, 1, 0.05),
     flip(settings, 'music', 'note', 'Music', 'Hold music, while loading and on the opening screen'),
     flip(settings, 'radio', 'radio', 'The garage radio', 'Music while you play. You can also walk up to it'), choose('station', 'radio', 'Station', STATIONS.map((x) => [x.id, `${x.freq} ${x.name}`]), settings.station),
     slide(settings, 'musicVolume', 'note', 'Music volume', 0, 1, 0.05),
     flip(settings, 'autoPause', 'incidents', 'Stop for incidents', 'At the laptop, shows each incident as it happens'),
-    flip(settings, 'reduceMotion', 'motion', 'Less movement', 'Also follows your system setting'),
     flip(settings, 'walk', 'walk', 'Walk around the garage', 'Off means playing entirely from the laptop. The page reloads'),
     link('info', 'Credits', 'Who made the bicycle', 'credits')));
 }
@@ -118,6 +118,21 @@ export function controlsDialog(ctx, settings) {
     h('h3', {}, 'With a controller'),
     h('dl', { class: 'keys' }, PAD.map(([k, words]) => h('div', {}, h('dt', {}, ['bottom', 'right', 'left', 'top'].includes(k) ? face(k) : key(k)), h('dd', {}, words)))),
     rows(slide(settings, 'lookSpeed', 'eye', 'Look speed', 0.3, 2.5, 0.1), slide(settings, 'padSpeed', 'pad', 'Controller look speed', 0.3, 2.5, 0.1), flip(settings, 'shortcuts', 'keyboard', 'Keyboard shortcuts', 'Space, 1, 2, 3, F, P, N, T and M'), link('info', 'Show the tutorial', 'Starts it again from the beginning', 'guideAgain')),
+  ], ['settings', 'Settings']);
+}
+/** Motion sickness mode sets the finer choices itself, so they are put away while it is on. walk: whether there is a garage to walk about in. */
+export function motionDialog(ctx, settings, walk) {
+  const { comfort } = settings;
+  return shell(ctx, 'settings', 'Motion', [
+    h('p', { class: 'lead' }, 'The game is about servers falling over. You should not have to.'),
+    rows(flip(settings, 'comfort', 'motion', 'Motion sickness mode', 'No bobbing or drifting, gentler hurrying and turning, and darker edges while you move'),
+      comfort || !walk ? null : flip(settings, 'bob', 'walk', 'View bobbing', 'Your head goes up and down as you walk, as heads do'),
+      comfort ? null : flip(settings, 'drift', 'home', 'Drifting pictures', 'The slow sway of the opening screen, and views that slide'),
+      comfort || !walk ? null : flip(settings, 'gentle', 'clock', 'Gentler hurrying and turning', 'Shift, the arrow keys and the controller all calm down'),
+      comfort || !walk ? null : flip(settings, 'edges', 'eye', 'Darker edges while you move', 'Less rushing past in the corner of your eye'),
+      flip(settings, 'reduceMotion', 'door', 'Less movement', 'Stops doors, the cat and the fans too. Also follows your system setting')),
+    walk ? rows(slide(settings, 'lookSpeed', 'eye', 'Look speed', 0.3, 2.5, 0.1), slide(settings, 'padSpeed', 'pad', 'Controller look speed', 0.3, 2.5, 0.1), slide(settings, 'fov', 'screen', 'Field of view', 55, 100, 1)) : null,
+    walk ? h('p', { class: 'dim' }, 'If it still turns your stomach, try a wider field of view, or turn off "Walk around the garage" in Settings and play from the laptop.') : null,
   ], ['settings', 'Settings']);
 }
 /** info: what the graphics card says about itself, or null when nothing is being drawn in 3D. */

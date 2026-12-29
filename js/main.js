@@ -6,6 +6,7 @@ import { exportSave, importSave } from './engine/save.js';
 import { KEY as BOARD_KEY, mergeBoards, recordRun } from './board.js';
 import { createSaves } from './saves.js';
 import { DEFAULTS, graphicsOf } from './world/graphics.js';
+import { MOTION } from './world/motion.js';
 import { createApp } from './ui/app.js';
 import { NOT_YET } from './ui/guide.js';
 import { createTogether } from './net.js';
@@ -33,7 +34,7 @@ export const saves = createSaves({
 const store = saves;
 
 function readSettings() {
-  const settings = { autoPause: true, reduceMotion: false, shortcuts: true, walk: true, sound: true, humVolume: 0.7, music: true, musicVolume: 0.6, radio: true, station: 'lofi', mode: 'users', lookSpeed: 1, padSpeed: 1, character: '', player: '', guide: NOT_YET, ...DEFAULTS };
+  const settings = { autoPause: true, shortcuts: true, walk: true, sound: true, humVolume: 0.7, music: true, musicVolume: 0.6, radio: true, station: 'lofi', mode: 'users', lookSpeed: 1, padSpeed: 1, character: '', player: '', guide: NOT_YET, ...MOTION, ...DEFAULTS };
   try {
     const saved = JSON.parse(disk.read(SETTINGS_KEY));
     for (const key of Object.keys(settings)) if (typeof saved?.[key] === typeof settings[key]) settings[key] = saved[key];

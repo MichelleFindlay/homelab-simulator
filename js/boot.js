@@ -4,7 +4,6 @@ import { music } from './music.js';
 const $ = (id) => document.getElementById(id);
 const door = $('door');
 const started = performance.now();
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 function progress(percent, text) {
@@ -58,7 +57,8 @@ async function boot() {
     progress(30, 'Asking the freezer to share the socket');
     if (local) await freshen(SCRIPTS).catch(() => {}); // files change under you while the game is being made
     await import('./engine/sim.js');
-    const { begin, prepare, recall } = await import('./main.js');
+    const { begin, game, prepare, recall } = await import('./main.js');
+    const { motionNow } = await import('./world/motion.js');
     progress(38, 'Remembering where you left off');
     await recall();
     progress(45, 'Moving the bicycle, again');
@@ -67,8 +67,7 @@ async function boot() {
     // Long enough to read, short enough not to notice.
     await wait(Math.max(0, 900 - (performance.now() - started)));
     document.body.classList.remove('loading');
-    door.classList.add('up');
-    await wait(reduced ? 0 : 1100);
+    if (motionNow(game.settings).drift) { door.classList.add('up'); await wait(1100); }
     door.remove();
     begin();
   } catch (error) {

@@ -28,6 +28,7 @@ import { createPlayer } from './player.js';
 import { STATIONS } from '../data/radio.js';
 import { catHost, whyNotShoo } from '../engine/cat.js';
 import { SHADOW_SIZE } from './graphics.js';
+import { edgesAfter, motionNow } from './motion.js';
 import { label, sharpness } from './textures.js';
 import { BALANCE } from '../data/balance.js';
 import { CHARACTERS } from '../data/characters.js';
@@ -94,7 +95,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
   const sights = createSights(scene);
   const others = createOthers(scene, models, game);
   const weather = createWeather(scene, { sun: garage.sun, hemi: garage.hemi, dome: garage.dome, horizon: garage.setHorizon, lawns: [{ material: garage.lawn.material, bright: 1.7 }, { material: home.lawn, bright: 1.75 }] });
-  const still = () => game.settings.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = () => motionNow(game.settings).still;
 
   let active = false;
   let door = game.state.doorOpen ? 1 : 0;
@@ -217,7 +218,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
   /** The camera for the opening screen: from the street, looking in. The subject sits clear of the menu. */
   const eye = new T.Vector3();
   function aimShowcase(now) {
-    const t = still() ? 0 : now / 1000;
+    const t = motionNow(game.settings).drift ? now / 1000 : 0;
     const tall = camera.aspect < 0.9;
     const near = show === 'character';
     if (near) eye.set(1.35 + Math.sin(t * 0.3) * 0.15, 1.25, tall ? 14.2 : 12); else eye.set(0.2 + Math.sin(t * 0.12) * 0.7, 1.6, 14.4 + Math.sin(t * 0.09) * 0.4);
@@ -789,10 +790,24 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     ];
   }
 
+  /** Darkens the edges of the picture, for people whose stomach disagrees with their eyes. */
+  const edges = document.getElementById('edges');
+  let dark = 0;
+  let faced = player.yaw; // at the last picture: the mouse turns you between them
+  function shade(to) {
+    if (to === dark) return;
+    dark = to;
+    edges.style.opacity = to.toFixed(3);
+  }
+
   /** One picture. dt in seconds. */
   function frame(dt, now) {
     player.sensitivity = game.settings.lookSpeed;
-    player.update(dt, colliders(), active, !still(), ground);
+    const motion = motionNow(game.settings);
+    const { x, z } = player;
+    player.update(dt, colliders(), active, motion, ground);
+    shade(motion.edges && !show ? edgesAfter(dark, Math.hypot(player.x - x, player.z - z), player.yaw - faced, dt) : 0);
+    faced = player.yaw;
     home.setStorey(area === 'house' ? levelOf(player.y) : 0);
     if (voltface.show(!show)) shadowsStale = true;
     spaghettron.animate(still() || game.paused ? null : now / 1000);
