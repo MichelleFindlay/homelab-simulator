@@ -55,5 +55,7 @@ export const ACHIEVEMENTS = [
   { id: 'dropped', name: 'It Was in My Hand', desc: 'Get five lost screwdrivers back.', test: (s) => s.driver.found >= 5 },
   { id: 'recursive', name: 'Recursive', desc: 'Make the printer print the part that mends the printer.', test: (s) => s.printer.gear === 2 && s.printer.from === 'self' },
   { id: 'untitled', name: 'Mixed Failures on Worktop', desc: 'Turn your scrap into art.', test: (s) => s.printer.art },
+  { id: 'voltface', name: 'Vehicle to Everything', desc: 'Run on the car for twelve hours of power cuts.', test: (s) => s.car.carried >= 12 },
+  { id: 'darkcar', name: 'Page 41', desc: 'Sit in the dark beside a car that is more than half full.', test: (s, d) => !d.power.grid && d.power.car?.mode === 'dark' && s.car.kwh > 50 },
   { id: 'naughty', name: 'An Awkward Conversation', desc: 'Fiddle with something that is not yours.', test: (s) => s.stats.naughty > 0 },
 ];

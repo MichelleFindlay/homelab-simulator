@@ -723,6 +723,56 @@ export const INCIDENTS = [
       { p: 0.6, good: true, effects: { sanity: 1 }, text: 'Nobody has missed it. You could print another. You know you are going to print another.' },
       { p: 0.4, effects: { chaos: 4, sanity: -2 }, text: 'A piece of it went into a fan. The fan has opinions, and is sharing them with the other fans.' }] } },
 
+  // ---- The Volt Face XL. The first four start themselves: see engine/car.js ----
+  { id: 'car-flat', title: 'The Car Is Flat, and It Is Time to Go',
+    desc: 'The car says {target}. It says it in orange. Somebody is standing next to it with a school bag, and somebody else is standing next to the rack, which has had a lovely night.',
+    stages: [5, 5], weight: 0, when: { upgrade: 'voltface' }, impact: { approval: -5, sanity: -1 },
+    fix: { label: 'Pay for a rapid charge, and drive it there yourself', cost: 5, hours: 2, effects: { car: { kwh: 45 }, approval: 3 }, text: 'You queued behind a van, next to a drive-through, and had a burger for breakfast. It is not flat any more.' },
+    bodge: { label: 'Run a lead out of the kitchen window', effects: { chaos: 4, car: { kwh: 8 } }, text: 'It has gained eight miles, and the kettle has gone off. The window will not shut.' },
+    ignore: { label: 'Point out that the rack is fine', outcomes: [
+      { p: 0.1, good: true, effects: { sanity: 1 }, text: 'It snowed. The school was shut. You have never been so lucky, and must never mention it.' },
+      { p: 0.9, effects: { approval: -10, mood: { robin: -12, kit: -6 } }, text: 'You said it out loud. "The rack is fine." It is being quoted back to you, in different voices.' }] } },
+  { id: 'car-update', title: 'The Car Is Updating Itself',
+    desc: 'It is an hour before somebody needs it. It has chosen now. There is a bar, and the bar has not moved. The doors have locked, "for your safety".',
+    stages: [5, 5], weight: 0, when: { upgrade: 'voltface' }, impact: { approval: -2, sanity: -2 },
+    fix: { label: 'Hold both window buttons and the brake, and count to forty', cost: 1, hours: 1, effects: { car: { update: 0 }, sanity: 1 }, text: 'It has gone back to the version it had. It has forgotten your seat, and calls you "Driver 1".' },
+    bodge: { label: 'Pull the fuse', effects: { chaos: 6, car: { update: 0 } }, text: 'It is awake. The indicators now do the wipers. Everybody has been told.' },
+    ignore: { label: 'Let it finish', outcomes: [
+      { p: 0.4, good: true, effects: { sanity: 1 }, text: 'Release notes: "Improved cupholder lighting". It was true. They are improved.' },
+      { p: 0.6, effects: { approval: -4, car: { update: 6 } }, text: 'It finished, restarted, and found another one.' }] } },
+  { id: 'car-gone', title: 'Your Backup Has Driven Away',
+    desc: 'The mains is off, the car was running the house, and the car has gone to the end of the road and turned left. There was a clunk. Then there was nothing.',
+    stages: [5, 5], weight: 0, when: { upgrade: 'voltface' }, impact: { approval: -3, sanity: -2 },
+    fix: { label: 'Ring them, and ask very nicely', cost: 2, hours: 2, effects: { approval: 2, sanity: 1 }, text: 'They have agreed that next time they will ask. They have asked you to agree to something as well. You were not listening, and said yes.' },
+    bodge: { label: 'Hide the key in the freezer, for next time', effects: { chaos: 4, approval: -2 }, text: 'It is under the peas. Nobody will ever find it, and nor will you.' },
+    ignore: { label: 'Sit in the dark', outcomes: [
+      { p: 0.4, good: true, effects: { sanity: 3 }, text: 'It was quiet. You could hear the actual garden. You have written down the noise it makes.' },
+      { p: 0.6, effects: { approval: -5, sanity: -3 }, text: 'They came back with chips, and none for you, because you "sounded busy".' }] } },
+  { id: 'car-loop', title: 'Two Rules Are Having an Argument in the Car',
+    desc: 'One of your automations is filling the car, and another is emptying it, at the same time, at full power. The charger is clicking like a cricket. The electricity has been in and out of it nine times and is getting smaller.',
+    stages: [5, 5], weight: 0, when: { upgrade: 'voltface' }, impact: { sanity: -2 },
+    fix: { label: 'Decide which of them wins', cost: 1, hours: 2, effects: { car: { first: 'charge' }, sanity: 1 }, text: 'Charging wins. You have written it on a card, and put the card by the charger. The rules have agreed to disagree, one at a time.' },
+    bodge: { label: 'Add a third rule, to keep the peace', effects: { chaos: 9, car: { first: 'give' } }, text: 'The third rule says the house wins. It has a name, a schedule and an exception for bank holidays. Nobody knows what it does on bank holidays.' },
+    ignore: { label: 'They will work it out', outcomes: [
+      { p: 0.15, good: true, effects: { sanity: 2 }, text: 'The hub restarted overnight, and one of them forgot what it was angry about.' },
+      { p: 0.85, effects: { car: { kwh: -15 }, chaos: 3 }, text: 'They did not. The car is warm, the bill is long, and the charger has worn a small groove in the wall.' }] } },
+  { id: 'car-seats', title: 'The Heated Seats Are a Subscription',
+    desc: 'The seats have heaters in them. You have seen the wires. The screen would like £9 a month to let them be warm, or £14 for "both cheeks".',
+    stages: [5, 5], weight: 8, when: { upgrade: 'voltface' }, impact: { approval: -2 },
+    fix: { label: 'Pay for a year', cost: 18, hours: 1, effects: { approval: 4 }, text: 'Everybody is warm. The seats have thanked you by name, out loud, in front of the neighbours.' },
+    bodge: { label: 'Wire them to the cigarette lighter', effects: { chaos: 5, approval: 2, car: { kwh: -3 } }, text: 'They are on. They cannot be off. It is a very warm car.' },
+    ignore: { label: 'Buy a blanket', outcomes: [
+      { p: 0.5, good: true, effects: { approval: 1, sanity: 1 }, text: 'It is a nice blanket. The car has offered to connect to it.' },
+      { p: 0.5, effects: { approval: -4 }, text: 'Pat has sat on a cold seat, and has said so, at length, to somebody at the bus stop.' }] } },
+  { id: 'car-name', title: 'Something Called "definitely-not-a-car" Has Joined the Network',
+    desc: 'It is on the Wi-Fi. It is on the drive. It has asked for a fixed address, opened four hundred connections, and told your name server that it is a printer.',
+    stages: [5, 5], weight: 8, when: { upgrade: 'voltface' }, impact: { sanity: -2 },
+    fix: { label: 'Give it a network of its own, with nothing on it', cost: 2, hours: 3, effects: { rep: 6, sanity: 1 }, text: 'It is alone in there. It has renamed itself "definitely-not-lonely".' },
+    bodge: { label: 'Block it, and see what stops', effects: { chaos: 6, approval: -1 }, text: 'The boot will not open. Nobody can say why those two things are related. The dog\'s lead is in the boot. You do not have a dog.' },
+    ignore: { label: 'It says it is not a car', outcomes: [
+      { p: 0.5, good: true, effects: { sanity: 1 }, text: 'It has settled in. It is third on the leaderboard for name lookups, behind the telly, and it says good morning.' },
+      { p: 0.5, effects: { rep: -5, sanity: -2 }, text: 'It has been telling a server in another country how often you brake. The server has replied "often".' }] } },
+
   // ---- New Game+ ----
   { id: 'inheritance', title: 'The Last Person Left a Script Running',
     desc: 'Something you inherited runs every night at 2am. It touches {target}. It is called "dave.sh". There is no Dave.',

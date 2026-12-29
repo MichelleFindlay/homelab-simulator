@@ -27,6 +27,7 @@ import { runAccess } from './access.js';
 import { runFiddler } from './fiddler.js';
 import { runDriver } from './driver.js';
 import { runPrinter } from './printer.js';
+import { runCar } from './car.js';
 import { runFinales, runStreet } from './finales.js';
 import { runIsp } from './isp.js';
 import { runAtticRisk } from './attic.js';
@@ -74,6 +75,7 @@ export function tick(state) {
   progressIncidents(state, d);
   runDriver(state);
   runPrinter(state, d);
+  runCar(state, d);
   if (d.power.grid && chanceIfAny(state, tripChance(d.power.ratio)) && !state.active.some((i) => i.id === 'trip')) startIncident(state, 'trip');
   if (state.hour % 24 === 0) daily(state, d);
   // Incidents may only pick from what is really there now, so work it out again.

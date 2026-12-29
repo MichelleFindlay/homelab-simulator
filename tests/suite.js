@@ -25,6 +25,7 @@ import { readBoard, recordRun } from '../js/board.js';
 import { autoplay } from './bot.js';
 import { MORE } from './more.js';
 import { LATER } from './later.js';
+import { CAR } from './car.js';
 import { perform } from '../js/engine/ops.js';
 import { atticCapacity, atticConditions, whyNotEnterAttic } from '../js/engine/attic.js';
 import { isLocalDevHost, unlockAllFeatures, unlockToStage } from '../js/engine/devtools.js';
@@ -840,7 +841,7 @@ export const TESTS = {
 /** shard: [n, of] runs every of-th test starting at n, so shards can run side by side. */
 export async function runAll(report, [n, of] = [1, 1]) {
   let failed = 0;
-  const mine = Object.entries({ ...TESTS, ...MORE, ...LATER }).filter((_, i) => i % of === n - 1);
+  const mine = Object.entries({ ...TESTS, ...MORE, ...LATER, ...CAR }).filter((_, i) => i % of === n - 1);
   for (const [name, test] of mine) {
     let error = null;
     try { await test(); } catch (e) { error = e; failed++; }

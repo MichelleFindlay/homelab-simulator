@@ -15,7 +15,7 @@ import { clockText, dateText, durationText } from '../engine/calendar.js';
 import { hashSeed } from '../engine/rng.js';
 
 const HARD = { compute: 'Computers', storage: 'Storage', network: 'Networking', power: 'Power', cooling: 'Cooling and Tidying', smarthome: 'Smart Home' };
-const KINDS = { ...HARD, drivers: 'Screwdrivers', fit: 'Things to Fit', visit: 'People Who Come Round', learn: 'Learning' };
+const KINDS = { ...HARD, drivers: 'Screwdrivers', fit: 'Things to Fit', visit: 'Transportation', learn: 'Learning' };
 const kindOf = (def) => (hardware.has(def.id) ? def.kind : act.arrivesInBox(def) ? 'fit' : def.visit ? 'visit' : 'learn');
 const HINT = { drivers: 'These come through the letterbox. If you have lost one, so does that.', visit: 'They bring their own van, so there is nothing to carry.', learn: 'Paid for in Reputation. Nobody can see you learning, but it shows.', fit: 'Improvements. These arrive in a box, and go in when you say so.' };
 const SPOTS = { outside: 'Stands by the garage door', roof: 'Goes on the garage roof', wall: 'Goes on the garage wall', house: 'Lives on the small shelf over the workbench, or indoors', garden: 'Goes in the garden, by the shed' };

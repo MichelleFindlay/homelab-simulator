@@ -34,6 +34,12 @@ export const BALANCE = {
   driver: { nerves: 2, dear: 1500, worst: 0.35, most: 9, mostLost: 20, ceiling: 0.5, ceilingApproval: 6, turnsUp: 0.3, segue: 0.12, segueGap: 240, segueHours: 10, hoardSanity: 10 },
   // risk: the chance each hour of an unwatched print overheating. See engine/printer.js.
   printer: { noise: 5, dryerW: 35, risk: 0.0015, probeKeeps: 0.9, calibration: 0.4, wear: 0.3, wearPerHour: 0.004, cracked: 0.2, nozzle: 6, mostGrams: 5000, gearPrice: 38, giftDays: 30, nest: 0.35, fails: 0.012, watchSanity: 0.2 },
+  // The Volt Face XL. See engine/car.js. inEff, outEff: what survives going in, and coming out. low: percent, below which the household minds.
+  // night, dear: pounds a unit while it is cheap and while it is not. sellDear: what the street pays while it is dear.
+  car: { kwh: 100, start: 64, maxW: 7000, socketW: 2000, inEff: 0.92, outEff: 0.92, miles: 3, target: 90, plainTarget: 80, low: 20, spare: 3,
+    night: 0.09, dear: 0.42, sellDear: 0.24, nightHours: [0, 5], dearHours: [16, 20],
+    permitDays: 10, permitLost: 0.35, cloudFails: 0.05, cloudHours: 14, errand: 0.005, cutErrand: 0.04, update: 0.025, updateHours: 4, loopAfter: 3, loopGap: 240,
+    flatApproval: 7, lowApproval: 14, emptyApproval: 26, darkApproval: 6 },
   drill: { hours: 12, grace: 3, freshDays: 120 },
   delivery: { minHours: 18, maxHours: 66, outsideHours: 144, neighbourHours: 30 },
   jobs: { firstAfterDays: 9, minDays: 7, spreadDays: 9, maxWaiting: 2, patienceDays: 14 },

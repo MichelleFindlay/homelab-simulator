@@ -12,6 +12,7 @@ import { fixCost, fixHours, fillText, isBlocked, titleOf, visible } from '../eng
 import { whyNotExcuse, whyNotSearch } from '../engine/desperate.js';
 import { exportPrice, tripChance } from '../engine/power.js';
 import { bare, driverNow } from '../engine/driver.js';
+import { carStrip } from './car.js';
 import { whyNotProtected } from '../engine/cluster.js';
 import { inPool, whyNotPool } from '../engine/pool.js';
 import { pastNote } from '../engine/docs.js';
@@ -310,8 +311,8 @@ export function upsSection(state, power) {
 /** Where the electricity is coming from, right now. */
 export function flowSection(state, d) {
   const { flow, solar, load } = d.power;
-  if (!solar.panels.length && !flow.gen && !flow.battery) return null;
-  const parts = [['Sun', flow.solar, 'sun'], ['Batteries', flow.battery, 'cell'], ['Generator', flow.gen, 'diesel'], ['Mains', flow.grid, 'mains']].filter(([, w]) => w > 0.5);
+  if (!solar.panels.length && !flow.gen && !flow.battery && !flow.car) return null;
+  const parts = [['Sun', flow.solar, 'sun'], ['Batteries', flow.battery, 'cell'], ['The car', flow.car, 'seats'], ['Generator', flow.gen, 'diesel'], ['Mains', flow.grid, 'mains']].filter(([, w]) => w > 0.5);
   const all = Math.max(1, parts.reduce((n, [, w]) => n + w, 0));
   return h('div', { class: 'card', 'data-key': 'flow' }, h('h3', {}, 'Where it is coming from'),
     h('div', { class: 'flow-bar', 'aria-hidden': 'true' }, parts.map(([name, w, kind]) => h('span', { 'data-key': name, class: kind, style: `flex:${(w / all).toFixed(3)}` }))),
@@ -351,7 +352,7 @@ export function powerPanel(state, d) {
     h('p', {}, power.onBattery ? status({ glyph: '▲', level: 'warn' }, 'The mains is off. The UPS is carrying everything') : power.on ? status({ glyph: power.grid ? '●' : '▲', level: power.grid ? 'ok' : 'warn' }, power.grid ? 'Power is on' : 'The mains is off. You are making your own') : status({ glyph: '✕', level: 'bad' }, state.powerOutUntil > state.hour ? `Power is off for another ${durationText(state.powerOutUntil - state.hour)}` : 'Power is off until the incident is dealt with')),
     bar(`Load on the ${d.stage.circuitName}`, power.load, power.limit, `${trimNumber(power.load)} of ${power.limit} W`),
     risk ? h('p', { class: 'status bad' }, `✕ Overloaded. About a ${Math.round((1 - (1 - risk) ** 24) * 100)}% chance of tripping each day.`) : null,
-    flowSection(state, d), solarSection(state, d), generatorSection(state, d), upsSection(state, power),
+    carStrip(state, d), flowSection(state, d), solarSection(state, d), generatorSection(state, d), upsSection(state, power),
     h('table', {},
       h('caption', {}, 'What is drawing it'),
       h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Device'), h('th', { scope: 'col', class: 'num' }, 'Watts'), h('th', { scope: 'col', class: 'num' }, 'A month'))),

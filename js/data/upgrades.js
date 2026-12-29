@@ -195,6 +195,8 @@ export const UPGRADES = [
     desc: 'Holds eighty litres more. The label on it is longer than your tenancy agreement.', effects: { tankAdd: 80 } },
   { id: 'tilt', name: 'Panels Pointed at the Sun', stage: 5, money: 420, rep: 0, visit: true, requiresTag: 'solar',
     desc: 'They had been pointed at the pub.', effects: { solarMul: 1.2 } },
+  { id: 'voltface', name: 'The Volt Face XL', stage: 5, money: 4800, rep: 0, visit: true,
+    desc: 'Seven seats, on the drive, and a hundred kilowatt-hours under them. That is ten wall batteries you can take to the shops, and somebody will. Comes with a clever tariff and a finance agreement you have both signed.', effects: {} },
   { id: 'export', name: 'A Proper Export Tariff', stage: 5, money: 0, rep: 900, requiresTag: 'solar',
     desc: 'Eleven phone calls. You now sell electricity for more than nothing.', effects: { exportMul: 2 } },
   { id: 'fencing', name: 'Fencing, the Cluster Kind', stage: 5, money: 0, rep: 1300, requiresService: 'hamgr',

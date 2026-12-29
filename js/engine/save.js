@@ -9,6 +9,9 @@ import { incidents, jobs, hardware, services, upgrades, links, lastStage, activi
 import { CHOICES, ENDINGS } from '../data/endings.js';
 import { BALANCE } from '../data/balance.js';
 import { tidyShelf } from './parcels.js';
+import { MINIMUMS, READY } from './car.js';
+import { CIRCUITS, LINKS, PARTS, RULES } from '../data/car.js';
+import { HOUSEHOLD } from '../data/household.js';
 import { WINDOWS } from './changes.js';
 import { FRONTS } from './security.js';
 import { AUTOMATIONS } from '../data/automation.js';
@@ -220,6 +223,24 @@ function later(s, raw, seenUids) {
       gear: whole(pr.gear, 2), from: from(pr.from), gearAt: numOrNull(pr.gearAt), giftAt: numOrNull(pr.giftAt),
     };
     if (!s.printer.from) s.printer.gearAt = null;
+  }
+  const v = isObject(raw.car) ? raw.car : null;
+  if (v) {
+    const ids = (order, had) => order.map((x) => x.id).filter((id) => list(had).includes(id));
+    const fitted = ids(PARTS, v.fitted);
+    const link = LINKS.some((x) => x.id === v.link) ? v.link : null;
+    const gone = isObject(v.trip) && HOUSEHOLD.some((p) => p.id === v.trip.who) && typeof v.trip.why === 'string';
+    s.car = {
+      kwh: range(v.kwh, 0, BALANCE.car.kwh, BALANCE.car.start),
+      trip: gone ? { who: v.trip.who, why: v.trip.why.slice(0, 200), until: range(v.trip.until, s.hour, s.hour + 48, s.hour + 1), kwh: range(v.trip.kwh, 0, BALANCE.car.kwh, 0) } : null,
+      fitted, booked: Object.fromEntries(Object.entries(numberMap(v.booked)).filter(([id]) => PARTS.some((x) => x.id === id) && !fitted.includes(id))),
+      permit: ['asked', 'yes'].includes(v.permit) ? v.permit : 'no', permitAt: v.permit === 'asked' ? num(v.permitAt, s.hour + 24) : null,
+      link, linkAt: link ? numOrNull(v.linkAt) : null, cloudOut: num(v.cloudOut, 0),
+      min: MINIMUMS.includes(v.min) ? v.min : 40, ready: READY.includes(v.ready) ? v.ready : 7, keep: ids(CIRCUITS, v.keep), rules: ids(RULES, v.rules),
+      first: ['charge', 'give'].includes(v.first) ? v.first : null, hand: ['charge', 'give'].includes(v.hand) ? v.hand : null, handDark: v.handDark === true,
+      updateUntil: Math.min(s.hour + 48, num(v.updateUntil, 0)), loops: whole(v.loops), loopedAt: numOrNull(v.loopedAt), carried: whole(v.carried),
+      saved: Math.max(0, num(v.saved, 0)), spent: Math.max(0, num(v.spent, 0)), lost: Math.max(0, num(v.lost, 0)),
+    };
   }
   s.street = { open: raw.street?.open === true, homes: whole(raw.street?.homes, STREET) };
   s.isp = {

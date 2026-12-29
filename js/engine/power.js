@@ -4,6 +4,8 @@ import { hardware, stageOf } from './content.js';
 import { isOut } from './cluster.js';
 import { generatorOf, generatorRunning } from './generator.js';
 import { averageSun, sunAt } from './sun.js';
+import { carFlow } from './car.js';
+import { networkStatus } from './network.js';
 
 /** Watts drawn by one device, given how busy its processor is (0 to 1). */
 export function deviceWatts(def, busy = 0) {
@@ -68,10 +70,10 @@ export function solarStatus(state, mods) {
   return { panels, peak, now: peak * sunAt(state), average: peak * averageSun(state.hour) };
 }
 
-/** Who is supplying what, in watts: the sun first, then batteries, then the generator or the mains. */
-export function powerFlow(state, load, grid, ups, solar, mods) {
+/** Who is supplying what, in watts: the sun first, then batteries, then the generator or the mains. car: what the car is doing, when the mains is off. */
+export function powerFlow(state, load, grid, ups, solar, mods, car = null) {
   const S = BALANCE.solar;
-  const flow = { solar: 0, battery: 0, gen: 0, grid: 0, charge: 0, topUp: 0, sold: 0, spare: 0 };
+  const flow = { solar: 0, battery: 0, gen: 0, car: 0, grid: 0, charge: 0, topUp: 0, sold: 0, spare: 0 };
   const store = (ups?.units ?? []).filter((u) => hardware.get(u.id).store && u.status !== 'failed');
   const maxW = store.reduce((n, u) => n + hardware.get(u.id).ups.maxW, 0);
   const wh = (part) => store.reduce((n, u) => n + Math.max(0, part(u.charge)) * HOLDS(u), 0);
@@ -85,18 +87,20 @@ export function powerFlow(state, load, grid, ups, solar, mods) {
     flow.grid = load - flow.solar - flow.battery + flow.topUp;
     return flow;
   }
-  // With no mains, panels need a battery to follow. Without one they switch off, for safety.
-  const sunshine = store.length ? solar.now : 0;
+  // With no mains, panels need a battery to follow. Without one they switch off, for safety. One with seats will do.
+  const sunshine = store.length || car?.mode === 'backup' ? solar.now : 0;
   const genW = generatorRunning(state) ? hardware.get(generatorOf(state).id).genW : 0;
   flow.solar = Math.min(load, sunshine);
-  flow.gen = Math.min(load - flow.solar, genW);
-  flow.battery = load - flow.solar - flow.gen;
+  flow.car = car?.rack ? load - flow.solar : 0;
+  flow.gen = Math.min(load - flow.solar - flow.car, genW);
+  flow.battery = load - flow.solar - flow.car - flow.gen;
   if (ups && flow.battery < 1e-6) {
     flow.battery = 0;
     const room = ups.units.reduce((n, u) => n + (1 - u.charge) * HOLDS(u), 0);
     flow.charge = Math.min(room, sunshine - flow.solar + Math.min(2000, genW - flow.gen));
     flow.gen += Math.max(0, flow.charge - (sunshine - flow.solar));
   }
+  flow.spare = Math.max(0, sunshine - flow.solar - flow.charge);
   return flow;
 }
 
@@ -110,7 +114,12 @@ export function powerStatus(state, busyByUid, mods, impacts) {
   const grid = !(impacts.power || state.powerOutUntil > state.hour);
   const solar = solarStatus(state, mods);
   const units = state.hw.some((h) => hardware.get(h.id).ups);
-  const flow = powerFlow(state, load, grid, units ? { units: state.hw.filter((h) => hardware.get(h.id).ups) } : null, solar, mods);
+  const online = state.car.link === 'cloud' && networkStatus(state, 0, impacts).up;
+  const theCar = (rackW, sunW) => carFlow(state, { grid, online, rackW, sunW });
+  const flow = powerFlow(state, load, grid, units ? { units: state.hw.filter((h) => hardware.get(h.id).ups) } : null, solar, mods, grid ? null : theCar(load, 0));
+  // With the mains on, the car helps with what would have been bought, and drinks what would have been sold.
+  const car = theCar(grid ? flow.grid - flow.topUp : load, grid ? flow.sold : flow.spare);
+  if (car && grid) { flow.car = car.rack; flow.grid -= car.rack; flow.sold -= car.sun; } else if (car) car.rack = flow.car; // the sun may have done some of it
   // While the mains is on, the question is what the batteries would do if it went.
   const ups = upsStatus(state, grid ? load : flow.battery);
   // A battery that cannot last half an hour does not count as staying up.
@@ -120,7 +129,7 @@ export function powerStatus(state, busyByUid, mods, impacts) {
   // The monthly figure is for an average day of this season, so it does not swing with every cloud.
   const used = Math.min(load, solar.average);
   const monthlyCost = monthlyPowerCost(load - used) - monthlyPowerCost(solar.average - used) * (S_EXPORT(mods) / price);
-  return { devices, load, limit, ratio: load / limit, grid, ups, solar, flow, onBattery, on, onGenerator: !grid && flow.gen > 0, monthlyCost };
+  return { devices, load, limit, ratio: load / limit, grid, ups, solar, flow, onBattery, on, car, sells: S_EXPORT(mods), onGenerator: !grid && flow.gen > 0, monthlyCost };
 }
 const S_EXPORT = (mods) => BALANCE.solar.export * mods.exportMul;
 export const exportPrice = S_EXPORT;

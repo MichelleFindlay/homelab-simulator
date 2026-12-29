@@ -12,6 +12,7 @@ import { newPool } from './pool.js';
 import { newClimate } from './climate.js';
 import { newDriver } from './driver.js';
 import { newPrinter } from './printer.js';
+import { newCar } from './car.js';
 import { newFiddler } from './fiddler.js';
 import { canInherit, inherit } from './legacy.js';
 
@@ -60,7 +61,7 @@ export function newGame(seed = 'home-lab-simulator', { character = null, player 
     feuds: {}, // feud id -> { at, settled }
     temps: [], // bodges still in place: { uid, id, at, on }
     receipts: [], // things the household may ask about: { uid, id, price, at, story, told }
-    cat: newCat(), fiddler: newFiddler(), driver: newDriver(), printer: newPrinter(),
+    cat: newCat(), fiddler: newFiddler(), driver: newDriver(), printer: newPrinter(), car: newCar(),
     attic: { active: false, actionsLeft: 0, visits: 0, cableStage: 0, clues: 0, junk: 0, wasps: false, radioSignal: 0, upgrades: [], stash: [] },
     street: { open: false, homes: 0 }, declined: {}, // choice -> hour you said no
     heir: 0, // how many labs this one is descended from

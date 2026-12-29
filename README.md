@@ -1,1 +1,79 @@
-# homelab-simulator
+# Home Lab Simulator
+
+![The garage, with the lab in it](assets/garage.webp)
+
+You start with a Raspberry Pi, a phone charger and a shelf in the garage. You finish with a rack, a cluster, your own electricity, and a household that would like a word.
+
+Home Lab Simulator is a first-person management game that runs in a web browser. Install services, buy hardware, run out of sockets, and try to keep everybody in the house happy enough not to unplug it.
+
+## What is in it
+
+- **Five stages**, from The Pi to Resilience, all in one garage you can walk around, with the house, the garden and the attic attached.
+- **88 services** to install, with real limits: memory, disks, watts, heat, noise and upload speed.
+- **Incidents** you can Fix, Bodge or Ignore. Each has a cost, and Ignore sometimes works.
+- **Clusters, storage pools, backups and power** that behave like the real thing. Pull the plug yourself and find out.
+- **A smart home** with more than a hundred things to make smart, and a household that remembers the light switches.
+- **The Volt Face XL**, a seven-seat electric car that is also the biggest battery in the house, until somebody drives it to the shops.
+- **The Spaghettron 3000**, a 3D printer that shows its odds, and then beats them.
+- **Four Meters to watch**: Reputation, Sanity, Household Approval and Chaos. Several of the 12 endings are about letting one of them go.
+- **Playing together** and leaderboards, when the game is played on [Patch](https://patch.gg).
+
+## Run it
+
+There is nothing to build and nothing to install. The game is plain JavaScript modules, so it needs a web server rather than a double-click:
+
+```sh
+git clone https://github.com/MichelleFindlay/homelab-simulator.git
+cd homelab-simulator
+python3 -m http.server 8000
+```
+
+Then open <http://localhost:8000>. You need a browser with WebGL. If 3D is too much for the computer, turn off "Walk around the garage" in Settings and play from the laptop.
+
+Runs are saved in the browser. The menu can also save one to a file.
+
+## Controls
+
+| Key | What it does |
+| --- | --- |
+| W A S D or arrows, and the mouse | Walk and look |
+| Shift | Hurry |
+| E | Use what you are looking at |
+| Q | Put down what you are carrying |
+| P | Phone |
+| F | Fiddler Nil, once you own one |
+| Space | Pause |
+| 1, 2, 3 | Speed |
+| M | Sound on or off |
+| Esc | Menu |
+
+Xbox and PlayStation controllers are supported through the browser, but have not yet been tested on real hardware.
+
+## Tests
+
+The tests need [Node.js](https://nodejs.org) and no packages:
+
+```sh
+npm test              # everything, spread over a few processes
+npm run playthrough   # a bot plays the game from start to finish
+```
+
+## Finding your way around
+
+| Folder | What is there |
+| --- | --- |
+| `js/data` | The content: hardware, services, incidents, jokes. `balance.js` has the tuning numbers |
+| `js/engine` | The rules. No page and no 3D, so it can be tested on its own |
+| `js/ui` | The laptop, the windows and the menus |
+| `js/world` | The 3D garage, house, garden and attic |
+| `js/vendor` | three.js |
+| `assets` | Models, textures, sounds and music |
+| `tests` | The tests, and the bot |
+
+Everything a player can do goes through `js/engine/ops.js`, by name. One tick of `js/engine/sim.js` is one hour in the game. On `localhost` the game also shows a development panel for jumping to later stages. It does not appear anywhere else.
+
+## Licence
+
+The code is under the [GNU General Public License v3.0](LICENSE). The models, furniture, sounds and music come from other people and have their own licences: see [CREDITS.md](CREDITS.md).
+
+The game has no connection with any of the projects or products it mentions.

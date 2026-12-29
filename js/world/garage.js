@@ -14,7 +14,7 @@ export const PRINT_BENCH = { x: 3.23, z: 1.13, top: 0.865 };
 /** Where the bicycle leans: indoors, until its place is wanted for the printer. */
 export const BICYCLE = { inside: { x: 3.15, z: 1.35 }, outside: { x: 3.15, z: 10.35 } };
 export const DOOR = { half: 2.4, height: 2.35, z: 7 };
-const MODELS = ['bench', 'toolcase', 'freezer', 'box', 'bicycle', 'mower', 'tyre', 'hoe', 'laptop', 'van', 'hedge', 'cat', 'birch', 'apple', 'bin'];
+const MODELS = ['bench', 'toolcase', 'freezer', 'box', 'bicycle', 'mower', 'tyre', 'hoe', 'laptop', 'van', 'hedge', 'cat', 'birch', 'apple', 'bin', 'suv'];
 
 /** Downloads every model. onPart is told how many have arrived, from 0 to 1. */
 export async function loadModels(onPart) {
@@ -177,20 +177,27 @@ export function buildGarage(models) {
   for (let x = -70; x <= 70; x += 20) { lamppost(town, x + 4, 23.9, face); if (Math.abs(x) > 5) lamppost(town, x - 6, 14.65); }
   [[-31, 21.4, '#3f6f9f'], [-14.5, 21.4, '#a3281f'], [9, 21.4, '#d8d4c8'], [26, 21.4, '#2f6e48'], [44, 21.4, '#59636a'], [-52, 21.4, '#c98f2e'], [31, 17.2, '#8f9aa0'], [-38, 17.2, '#23282a']].forEach(([x, z, c], i) => car(town, x, z, c, i % 2 ? face : 0));
   for (let x = -68; x < 70; x += 4) { if (Math.abs(x) > 5) put('hedge', x + 0.3, 14.1, { parent: town }); put('hedge', x, 25, { parent: town }); }
-  // The end of the drive: two short walls, and a gate. It has not been opened since the van was allowed to park in the road.
+  // The end of the drive: two short walls, and a gate. It stands open once there is a car on the drive.
   const gateWood = colour('#8f7350');
+  const gates = [];
   for (const k of [-1, 1]) {
     const pier = pattern(tex.texture(tex.bricks, { repeat: [1, 1] }), [1.8, 1.2]);
     box(town, 1.0, 0.85, 0.24, k * 3.25, 0.42, 14.72, pier); box(town, 1.06, 0.07, 0.32, k * 3.25, 0.88, 14.72, colour('#c9c2b3'));
     box(town, 0.36, 1.15, 0.36, k * 2.68, 0.57, 14.72, pier); box(town, 0.46, 0.09, 0.46, k * 2.68, 1.19, 14.72, colour('#c9c2b3'));
     const leaf = new T.Group();
-    leaf.position.set(k * 1.25, 0, 14.72);
-    town.add(leaf);
+    // It hangs from its own post, so that it can swing.
+    const hinge = new T.Group();
+    hinge.position.set(k * 2.45, 0, 14.72);
+    leaf.position.x = k * -1.2;
+    hinge.add(leaf);
+    scene.add(hinge);
+    gates.push([hinge, k]);
     for (let i = 0; i < 5; i++) box(leaf, 2.4, 0.09, 0.035, 0, 0.22 + i * 0.17, 0, gateWood);
     for (const x of [-1.16, 1.16]) box(leaf, 0.09, 0.98, 0.07, x, 0.55, 0, gateWood);
     box(leaf, 2.45, 0.08, 0.03, 0, 0.56, 0.03, gateWood, { rz: k * 0.27 });
   }
-  box(town, 0.16, 0.1, 0.1, 0, 0.72, 14.72, paint.steel);
+  const latch = box(scene, 0.16, 0.1, 0.1, 0, 0.72, 14.72, paint.steel);
+  const setGate = (open) => { if (latch.visible === !open) return false; latch.visible = !open; for (const [hinge, k] of gates) hinge.rotation.y = open ? k * 1.72 : 0; return true; };
   scene.add(bake(town));
   put('birch', -6.4, 10.6); put('apple', 7, 10); put('birch', 9.5, 26.5, { ry: 1 }); put('apple', -5, 27);
   put('bin', 3.3, 7.75, { ry: 0.2 });
@@ -448,5 +455,5 @@ export function buildGarage(models) {
   solid(3.1, 3.6, 3.07, 3.63);
   const van = put('van', -90, 18.2, { ry: Math.PI / 2 });
     const indoors = [...lamps, ...bounce].map((l) => l.light);
-  return { scene, colliders, setRadio, setHorizon, setDoor, setBag, setPower, setPrinterBench, setEmpties, put, van, router, setRouter, laptop, flask, kettle, mug, notebook, sun, hemi, dome, lawn, lamps, indoors };
+  return { scene, colliders, setRadio, setHorizon, setDoor, setBag, setPower, setPrinterBench, setEmpties, setGate, put, van, router, setRouter, laptop, flask, kettle, mug, notebook, sun, hemi, dome, lawn, lamps, indoors };
 }

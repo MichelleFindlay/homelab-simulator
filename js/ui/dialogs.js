@@ -165,13 +165,13 @@ export function explainDialog(id, state, d) {
   return [title(body[0]), body[1], h('p', { class: 'dim' }, body[2]), h('div', { class: 'row' }, button('Close', 'close', { kind: 'primary' }))];
 }
 
-export const GARAGE_MODELS = ['City Bicycle', 'Push Lawn Mower', 'Fridge Freezer', 'Field Workbench', 'Tool Case', 'Tire', 'Cardboard Delivery Box', 'Garden Hoe', 'Laptop', 'Boxy Delivery Van', 'Clipped Boundary Hedge Run', 'Cat', 'Birch Tree', 'Apple Tree', 'Roll-Out Wheelie Bin', 'Round Jetted Suite Tub', 'Backyard Barbecue Grill', 'Backyard Garden Shed', 'Chicken Coop'];
+export const GARAGE_MODELS = ['City Bicycle', 'Push Lawn Mower', 'Fridge Freezer', 'Field Workbench', 'Tool Case', 'Tire', 'Cardboard Delivery Box', 'Garden Hoe', 'Laptop', 'Boxy Delivery Van', 'Clipped Boundary Hedge Run', 'Cat', 'Birch Tree', 'Apple Tree', 'Family Crossover SUV', 'Roll-Out Wheelie Bin', 'Round Jetted Suite Tub', 'Backyard Barbecue Grill', 'Backyard Garden Shed', 'Chicken Coop'];
 
 export function creditsDialog(ctx) {
   return shell(ctx, 'settings', 'Credits', [
     h('p', {}, 'The garage, the drive and the garden use these low-poly models by Polyfork, from Patch\'s asset library:'),
     h('ul', {}, GARAGE_MODELS.map((name) => h('li', {}, name))),
-    h('p', { class: 'dim' }, 'Licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Posed and lit, not otherwise changed. Links to each one are in CREDITS.md.'),
+    h('p', { class: 'dim' }, 'Licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Posed and lit, not otherwise changed, except that the SUV has been repainted. Links to each one are in CREDITS.md.'),
     h('p', { class: 'dim' }, 'The people are from Kenney\'s Mini Characters and the furniture is from Kenney\'s Furniture Kit, both CC0. The furniture has been repainted.'),
     h('p', {}, 'Music, on the opening screen and on the radio:'),
     h('ul', {}, STATIONS.map((x) => h('li', {}, `${x.track}${/MacLeod/.test(x.track) ? ' (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 (creativecommons.org/licenses/by/4.0)' : ' (OpenGameArt.org), CC0'}`))),

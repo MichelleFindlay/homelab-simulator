@@ -7,6 +7,7 @@ import { gatherPool, joinPool, leavePool, poolAll } from './pool.js';
 import { setWindow } from './changes.js';
 import { buyDriver, holdDriver, skipSegue } from './driver.js';
 import { askGear, buyPart, buySpool, fitPrinter, levelPrinter, makeArt, newNozzle, startPrint, stopPrint, watchPrint } from './printer.js';
+import { askPermit, buyCarPart, handCar, linkCar, setCar, setCarRule, setCircuit } from './car.js';
 import { derive } from './derive.js';
 import { workOut } from './docs.js';
 import { rummage } from './drawer.js';
@@ -64,6 +65,7 @@ export const OPS = {
   atticVisit: (state) => spendAtticTime(state, enterAttic(state), state.attic.upgrades.includes('ladder') ? 1 : 3),
   startPrint: (state, id, mat, watch) => startPrint(state, derive(state), id, mat, watch === true),
   watchPrint, stopPrint, levelPrinter, newNozzle, buySpool, buyPart, fitPrinter, askGear, makeArt,
+  buyCarPart, askPermit, linkCar, setCar, setCarRule, setCircuit, handCar: (state, what) => handCar(state, what, derive(state).power.grid),
   buyDriver, holdDriver, skipSegue, atticHoard: timedAtticAction(visitHoard),
   atticSearch: timedAtticAction(searchAttic),
   atticTrace: timedAtticAction(traceCable),

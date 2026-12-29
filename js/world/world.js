@@ -16,6 +16,8 @@ import { createHomeKit } from './homekit.js';
 import { createOthers } from './others.js';
 import { hear } from '../noises.js';
 import { createPrinter } from './printer.js';
+import { CAR_SOLID, createCar } from './car.js';
+import { hasCar, percentOf } from '../engine/car.js';
 import { busyPrinting } from '../engine/printer.js';
 import { driverMesh } from './driver.js';
 import { bare, driverNow } from '../engine/driver.js';
@@ -108,6 +110,8 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
   fixed.push(secondBench);
   const spaghettron = createPrinter(scene);
   fixed.push(spaghettron.hit);
+  const voltface = createCar(scene, garage.put);
+  fixed.push(...voltface.hits);
   // Things you bought that only stand there. Pointing at one says what it is.
   const bought = [
     ['dehumidifier', 0.28, 0.64, 0.26, 1.56, 0.32, 0.18], ['coldaisle', 0.05, 2.0, 0.66, 1.415, 1.12, 0.34], ['aircon', 0.44, 0.82, 0.4, -3.0, 0.41, 6.7], ['robot', 0.36, 0.12, 0.36, 0.9, 0.06, 6.5],
@@ -343,7 +347,9 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
   // ---- Parcels and the van ----
   /** Boxes that were on the floor where a rack is now have been shoved to one side. */
   const aside = (p) => (p.where === 'garage' && p.x > -0.1 && p.x < 1.1 && labColliders(game.state).some((b) => p.x > b.x0 - 0.3 && p.x < b.x1 + 0.3 && p.z > b.z0 - 0.3 && p.z < b.z1 + 0.3) ? [1.25, p.z] : [p.x, p.z]);
-  const spotFor = (p) => (p.x || p.z ? aside(p) : [-1.5 + (p.uid % 5) * 0.75, 9.3 + (Math.floor(p.uid / 5) % 3) * 0.8]);
+  // Once there is a car, parcels go to the left of it as you come out, and anything already standing in its place is moved over.
+  const leftOfCar = (p) => (p.x || p.z ? [p.x < CAR_SOLID.x1 + 0.35 ? 0.5 + (p.uid % 3) * 0.75 : p.x, p.z] : [0.5 + (p.uid % 3) * 0.75, 8.9 + (Math.floor(p.uid / 3) % 5) * 0.8]);
+  const spotFor = (p) => (p.where === 'drive' && hasCar(game.state) ? leftOfCar(p) : p.x || p.z ? aside(p) : [-1.5 + (p.uid % 5) * 0.75, 9.3 + (Math.floor(p.uid / 5) % 3) * 0.8]);
   let vanAt = null; // seconds into its visit
   function moveVan(dt) {
     if (vanAt === null) return;
@@ -381,7 +387,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
       if (entry.late && (vanAt === null || vanAt > 3.4)) { entry.late = false; shadowsStale = true; }
       entry.mesh.visible = !entry.late;
       const theirs = p.where === 'carried' && carried(state) !== p;
-      const spot = `${p.where}${p.x}${p.z}${p.slot ?? ''}${theirs ? others.carrier(p) : ''}`;
+      const spot = `${p.where === 'drive' && hasCar(state) ? 'left' : p.where}${p.x}${p.z}${p.slot ?? ''}${theirs ? others.carrier(p) : ''}`;
       const held = p.where === 'carried';
       if (held && carried(state) === p) hands = p;
       if (entry.where === spot) continue;
@@ -528,6 +534,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
       drawer: look('Open the Drawer of Cables'),
       driver: look(driverNow(state) ? `Look at the ${bare(driverNow(state))}` : 'Look at where the screwdriver was'),
       spaghettron: look(busyPrinting(state) ? 'See how the print is going' : 'Use the Spaghettron 3000'),
+      car: look(state.car.trip ? `See to the Volt Face. ${HOUSEHOLD.find((p) => p.id === state.car.trip.who).name} is using it` : `See to the Volt Face, ${Math.round(percentOf(state))}%`),
       cat: look(whyNotShoo(state) ? 'Attend to the cat' : `Attend to the cat, which is on ${nameOf(catHost(state))}`),
       radio: look(game.settings.radio ? 'Turn the radio off, or over' : 'Turn the radio on'),
       pile: look('Face the pile'),
@@ -613,7 +620,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     refresh();
   }
 
-  const colliders = () => (area === 'house' ? home.solids(player.y) : [...garage.colliders, ...labColliders(game.state), ...(door < 0.85 ? [{ x0: -DOOR.half, x1: DOOR.half, z0: DOOR.z - 0.12, z1: DOOR.z + 0.05 }] : [])]);
+  const colliders = () => (area === 'house' ? home.solids(player.y) : [...garage.colliders, ...(voltface.parked() ? [CAR_SOLID] : []), ...labColliders(game.state), ...(door < 0.85 ? [{ x0: -DOOR.half, x1: DOOR.half, z0: DOOR.z - 0.12, z1: DOOR.z + 0.05 }] : [])]);
 
   // ---- Keeping up with the game ----
   let latest = null;
@@ -647,6 +654,8 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
       shadowsStale = true;
     }
     if (spaghettron.sync(state)) shadowsStale = true;
+    if (voltface.sync(state, d)) shadowsStale = true;
+    if (garage.setGate(hasCar(state))) shadowsStale = true;
     if (home.attic.sync(state)) { home.relight(); shadowsStale = true; }
     for (const hit of bought) hit.userData.absent = !state.upgrades.includes(hit.userData.uid);
     if (garage.setEmpties(state.upgrades.includes('crashcart'))) shadowsStale = true;
@@ -761,6 +770,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     player.sensitivity = game.settings.lookSpeed;
     player.update(dt, colliders(), active, !still(), ground);
     home.setStorey(area === 'house' ? levelOf(player.y) : 0);
+    if (voltface.show(!show)) shadowsStale = true;
     spaghettron.animate(still() || game.paused ? null : now / 1000);
     home.attic.animate(still() ? 0 : now / 1000);
     const ajar = game.state.gardenDoor ? 1 : 0;

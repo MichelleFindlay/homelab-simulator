@@ -1,6 +1,6 @@
 # Credits
 
-The garage is a real-time 3D scene. The still picture of it (`assets/garage.webp`), used while loading and on the laptop, was rendered for this game. `assets/garage-nobike.webp` is a corner of the same picture, retouched to take the bicycle out. Both use the models below, from Patch's asset library, posed and lit but not otherwise changed. Every other thing in the scene (the building, street, shelves, rack, devices, parcels and the upgrades you can see) was made for this game.
+The garage is a real-time 3D scene. The still picture of it (`assets/garage.webp`), used while loading and on the laptop, was rendered for this game. `assets/garage-nobike.webp` is a corner of the same picture, retouched to take the bicycle out. Both use the models below, from Patch's asset library, posed and lit but not otherwise changed, except that the SUV has been repainted, and given number plates. Every other thing in the scene (the building, street, shelves, rack, devices, parcels and the upgrades you can see) was made for this game.
 
 ## Models
 
@@ -19,6 +19,7 @@ The garage is a real-time 3D scene. The still picture of it (`assets/garage.webp
 - Birch Tree by Polyfork (https://polyfork.dev/asset/birch-tree-181b33), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
 - Apple Tree by Polyfork (https://polyfork.dev/asset/apple-tree-ef0ba0), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
 - Roll-Out Wheelie Bin by Polyfork (https://polyfork.dev/asset/roll-out-wheelie-bin-3b540e), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
+- Family Crossover SUV by Polyfork (https://polyfork.dev/asset/family-crossover-suv-42027f), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
 - Round Jetted Suite Tub by Polyfork (https://polyfork.dev/asset/round-jetted-suite-tub-2bd9bb), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
 - Backyard Barbecue Grill by Polyfork (https://polyfork.dev/asset/backyard-barbecue-grill-84d4ef), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
 - Backyard Garden Shed by Polyfork (https://polyfork.dev/asset/backyard-garden-shed-38d79f), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).

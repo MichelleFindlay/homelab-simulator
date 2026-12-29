@@ -27,6 +27,7 @@ import { tripChance } from '../engine/power.js';
 import { clockText, dateText, durationText } from '../engine/calendar.js';
 import { driverWindow } from './driver.js';
 import { printerWindow } from './printer.js';
+import { carWindow } from './car.js';
 import { ATTIC_UPGRADES } from '../data/attic.js';
 import { atticCapacity, atticConditions, whyNotAtticUpgrade, whyNotClearWasps, whyNotRetrieveAttic, whyNotSearchAttic, whyNotTraceCable, whyNotVisitHoard } from '../engine/attic.js';
 
@@ -375,7 +376,7 @@ function climate(state, d) {
   ] };
 }
 
-const WINDOWS = { driver: driverWindow, spaghettron: printerWindow, climate, radio, pile, kitdesk, attic, lofthatch: attic, sparebed, boxdesk, airing, phone, fiddler: fiddlerWindow, meter, router, device, bench, storage, recycling, cardboard, notebook, kettle, frontdoor, thing, person, drawer, cat, freezer, bicycle, mower, bin, photo };
+const WINDOWS = { driver: driverWindow, spaghettron: printerWindow, car: carWindow, climate, radio, pile, kitdesk, attic, lofthatch: attic, sparebed, boxdesk, airing, phone, fiddler: fiddlerWindow, meter, router, device, bench, storage, recycling, cardboard, notebook, kettle, frontdoor, thing, person, drawer, cat, freezer, bicycle, mower, bin, photo };
 
 export function windowNodes(kind, state, d, ui) {
   const { title, nodes } = WINDOWS[kind](state, d, ui);
