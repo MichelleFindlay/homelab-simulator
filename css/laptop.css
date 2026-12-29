@@ -137,8 +137,8 @@ main#browser { display: grid; grid-template-columns: minmax(0, 1fr); grid-templa
 .medals { list-style: none; padding: 0 !important; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); gap: .6rem; } .medals li { display: grid; grid-template-columns: 2rem 1fr; opacity: .8; } .medals .got { opacity: 1; } .medal { font-size: 1.4rem; line-height: 1.2; } .got .medal { color: var(--warn); } dialog.dialog-medals { width: min(52rem, calc(100vw - 2rem)); }
 
 @media (min-width: 1000px) {
-  body:not(.loading, .walking) { height: 100dvh; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
-  main#browser { min-height: 0; } #panel.site { max-height: none; overflow-y: auto; }
+  body:not(.loading, .walking) { height: 100dvh; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr); }
+  main#browser { min-height: 0; grid-row: 4; } #guide { grid-row: 3; } #panel.site { max-height: none; overflow-y: auto; }
 }
 @media (max-width: 760px) {
   #meters { grid-template-columns: repeat(3, 1fr); } main#browser { margin: .5rem 0 0; border-radius: 0; } #tabs button { flex: 0 0 auto; min-height: 2.75rem; } .trust > span { display: none; } .clock { flex-wrap: wrap; gap: 0 .6rem; }

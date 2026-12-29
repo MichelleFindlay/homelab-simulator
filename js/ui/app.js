@@ -29,6 +29,7 @@ import { excuse } from '../excuses.js';
 import { createGamepad, face } from './gamepad.js';
 import { press, says, startGame, step } from './games.js';
 import { segueCard } from './driver.js';
+import { FINISHED, MEND_HINT, STEPS, guideAt, guideCard } from './guide.js';
 import { hear } from '../noises.js';
 import { drawFiddler } from './fiddler.js';
 import { isLocalDevHost, unlockAllFeatures, unlockToStage } from '../engine/devtools.js';
@@ -70,6 +71,32 @@ export function createApp(game, sound) {
     requestAnimationFrame(step);
   }
 
+  // ---- The tutorial ----
+  const trod = { x: null, z: null, far: 0 }; // how far you have walked since it began
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const guideCtx = () => ({ walk: Boolean(world), at: place, moved: trod.far, pad: Boolean(game.usingPad), touch });
+  /** The step on the screen now, or null. Somebody else's lab has somebody else to explain it. */
+  function guideStep() {
+    const from = game.settings.guide;
+    if (from < 0 || from >= STEPS.length || ui.atTitle || !game.hasRun || game.state.ending || game.together.visiting()) return null;
+    const n = guideAt(from, game.state, guideCtx());
+    if (n !== from) game.set('guide', n);
+    return n === FINISHED ? null : n;
+  }
+  let asked = false; // whether something is about to go wrong on purpose
+  function startGuide() { Object.assign(trod, { x: null, z: null, far: 0 }); game.set('guide', 0); }
+  /** What the marker goes over in the garage, or null. */
+  const guideTarget = () => { const n = guideStep(); return n === null || place !== 'garage' ? null : STEPS[n].words(game.state, guideCtx())[1] ?? null; };
+  function drawGuide() {
+    const n = guideStep();
+    const shown = n !== null && !ui.dialog;
+    // Asked for once the drawing is over, because it changes the lab.
+    if (shown && !asked && STEPS[n].begin?.(game.state)) { asked = true; setTimeout(() => { asked = false; if (guideStep() === n && STEPS[n].begin(game.state)) { game.do('practise'); game.changed(); draw(); } }, 1500); }
+    $('guide').hidden = !shown;
+    if (shown) render($('guide'), guideCard(n, game.state, guideCtx()));
+    return n;
+  }
+
   // ---- Drawing ----
   function draw() {
     const { state } = game;
@@ -92,7 +119,9 @@ export function createApp(game, sound) {
     }
     latest = d;
     if (ui.window === 'device' && !state.hw.some((x) => x.uid === ui.device)) { close(); return; }
-    const aside = !ui.dialog && !ui.atTitle && !state.ending ? segueCard(state) : null;
+    const guided = drawGuide();
+    const lit = guided === null ? null : STEPS[guided].words(state, guideCtx())[2];
+    const aside = guided === null && !ui.dialog && !ui.atTitle && !state.ending ? segueCard(state) : null;
     $('segue').hidden = !aside;
     if (aside) render($('segue'), aside);
     if (ui.live && $('live')) render($('live'), ui.live(state, d));
@@ -113,7 +142,7 @@ export function createApp(game, sound) {
     const site = siteOf(ui.tab);
     render($('tabs'), sites.map(({ id, label }) => h('button', {
       type: 'button', role: 'tab', id: `tab-${id}`, 'data-key': id, 'data-act': 'tab', 'data-arg': id, 'aria-controls': 'panel', title: label,
-      'aria-selected': String(ui.tab === id), tabindex: ui.tab === id ? 0 : -1, class: `site-${id}`,
+      'aria-selected': String(ui.tab === id), tabindex: ui.tab === id ? 0 : -1, class: `site-${id}${id === lit && id !== ui.tab ? ' guide-here' : ''}`,
     }, icon(id, 16), h('span', {}, label), news[id]?.[0] ? h('span', { class: 'badge' }, `${news[id][0]}`, h('span', { class: 'sr' }, ` ${news[id][1]}`)) : null)));
     const safe = trusted(site, state);
     render($('bar'),
@@ -151,6 +180,7 @@ export function createApp(game, sound) {
     $('hud').hidden = $('aim').hidden = !walking || ui.atTitle;
     if (!walking || ui.dialog) { $('prompt').hidden = true; $('prompt-more').hidden = true; }
     world.setActive(walking && !ui.dialog);
+    if (ui.dialog || ui.atTitle) $('guide').hidden = true;
     world.showcase(ui.atTitle ? (ui.dialog === 'character' ? 'character' : 'title') : null, ui.dialog === 'character' ? ui.pick : game.state.character);
   }
   function openLaptop(tab) {
@@ -208,7 +238,7 @@ export function createApp(game, sound) {
   }
   function openIncident(inc, inPerson = false) {
     ui.inPerson = inPerson;
-    open('incident', dialogs.incidentDialog(game.state, derive(game.state), inc, inPerson));
+    open('incident', dialogs.incidentDialog(game.state, derive(game.state), inc, inPerson, inc.id === 'loose-card' && guideStep() !== null ? MEND_HINT : null));
   }
 
   // ---- Dialogs ----
@@ -480,6 +510,14 @@ export function createApp(game, sound) {
     carSet: (arg) => { const [key, value] = arg.split(':'); run(game.do('setCar', key, value === 'none' ? null : key === 'first' ? value : Number(value))); },
     carKeep: (id) => run(game.do('setCircuit', id, !game.state.car.keep.includes(id))),
     carRule: (id) => run(game.do('setCarRule', id, !game.state.car.rules.includes(id))),
+    guideNext: () => { const n = guideStep(); if (n === null || STEPS[n].done) return; game.set('guide', n + 1 < STEPS.length ? n + 1 : FINISHED); draw(); },
+    guideSkip: () => { if (guideStep() === null) return; game.set('guide', FINISHED); draw(); toast('Tutorial put away. It is under Settings, Controls, if you want it back.'); },
+    guideAgain: () => {
+      startGuide();
+      if (!game.hasRun || ui.atTitle) { toast('The tutorial will start when you do.', 'good'); return; }
+      close();
+      draw();
+    },
     skipSegue: () => run(game.do('skipSegue')),
     atticSearch: () => run(game.do('atticSearch')),
     atticTrace: () => run(game.do('atticTrace')),
@@ -603,8 +641,9 @@ export function createApp(game, sound) {
       game.start($('seed').value.trim(), { character: ui.pick, player, mode: ui.mode, from });
       freshRun();
       leaveTitle();
+      if (game.settings.guide !== FINISHED) startGuide();
       draw();
-      open('intro', dialogs.introDialog(1, ui.walk, game.state.heir ? game.state.log.find((e) => e.text.startsWith('You have taken over'))?.text : null));
+      open('intro', dialogs.introDialog(1, ui.walk, game.state.heir ? game.state.log.find((e) => e.text.startsWith('You have taken over'))?.text : null, game.settings.guide !== FINISHED));
       if (startTogether) game.together.open().then(() => {
         if (game.together.info.on) game.changed();
         else if (game.together.info.trouble) toast(game.together.info.trouble, 'warn');
@@ -733,6 +772,10 @@ export function createApp(game, sound) {
       return;
     }
     if (ui.window && !typing && key.toLowerCase() === 'e' && !event.repeat) { event.preventDefault(); close(); return; }
+    if (!ui.dialog && !$('guide').hidden && !typing && !event.repeat) {
+      if (key === 'Enter' && !target.closest?.('button, a, summary, [tabindex="0"]')) { event.preventDefault(); ACTIONS.guideNext(); return; }
+      if (key.toLowerCase() === 't' && game.settings.shortcuts) { event.preventDefault(); ACTIONS.guideSkip(); return; }
+    }
     if (world && !ui.dialog && !typing) {
       const letter = key.toLowerCase();
       if (place === 'garage') {
@@ -775,7 +818,7 @@ export function createApp(game, sound) {
   }
   const PAD_ACTS = {
     use: () => ACTIONS.use(), more: () => ACTIONS.useMore(), drop: () => ACTIONS.drop(), menu: () => ACTIONS.menu(),
-    fiddler: () => { if (hasFiddler(game.state)) openWindow('fiddler'); },
+    fiddler: () => { const n = guideStep(); if (n !== null && !STEPS[n].done) ACTIONS.guideNext(); else if (hasFiddler(game.state)) openWindow('fiddler'); },
     pause: () => { if (!ui.atTitle && !ui.dialog) { ACTIONS.pause(); toast(game.paused ? 'Paused' : 'Off we go'); } },
     slower: () => later(-1), faster: () => later(1), previous: () => turnPage(-1), next: () => turnPage(1), back: goBack,
     start: () => { if (!dialog.open) ACTIONS.menu(); else if (!MUST_ANSWER.includes(ui.dialog)) close(); },
@@ -810,6 +853,11 @@ export function createApp(game, sound) {
     const dt = Math.min(0.1, (now - mark.last) / 1000);
     mark.last = now;
     ui.part = part;
+    if (world && place === 'garage' && !ui.dialog && game.settings.guide === 0) {
+      const { x, z } = world.player;
+      if (trod.x !== null) trod.far += Math.min(0.5, Math.hypot(x - trod.x, z - trod.z)); // a leap is not a walk
+      Object.assign(trod, { x, z });
+    }
     if (ui.window === 'fiddler') { runFiddler(now, dt); return; }
     if (ui.window !== 'meter' || !latest) return;
     const { load, on } = latest.power;
@@ -820,7 +868,7 @@ export function createApp(game, sound) {
   }
 
   return {
-    pad, latest: () => latest, animate, openWindow, savesChanged,
+    guideTarget, pad, latest: () => latest, animate, openWindow, savesChanged,
     draw, toast, next, showTitle, incidentStarted, attachWorld, openLaptop, openDevice, openIncident, done, showPrompt,
     walkMenu: () => { if (!ui.dialog && place === 'garage') ACTIONS.menu(); },
     walking: () => world !== null && place === 'garage',

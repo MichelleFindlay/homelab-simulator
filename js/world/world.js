@@ -57,6 +57,20 @@ const WARNING = (() => {
   x.fillRect(43, 32, 10, 28); x.fillRect(43, 66, 10, 10);
   return new T.CanvasTexture(c);
 })();
+/** Where the tutorial would like you to go. */
+const ARROW = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 96;
+  const x = c.getContext('2d');
+  x.fillStyle = '#7ddc96';
+  x.strokeStyle = '#06210f';
+  x.lineWidth = 7;
+  x.lineJoin = 'round';
+  x.beginPath(); x.moveTo(34, 8); x.lineTo(62, 8); x.lineTo(62, 44); x.lineTo(86, 44); x.lineTo(48, 88); x.lineTo(10, 44); x.lineTo(34, 44); x.closePath(); x.stroke(); x.fill();
+  const map = new T.CanvasTexture(c);
+  map.colorSpace = T.SRGBColorSpace;
+  return map;
+})();
 
 /** Throws if the browser cannot do 3D, so the caller can carry on without it. */
 export function createWorld({ view, models, game, app, graphics, sound }) {
@@ -92,6 +106,11 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
   let run = game.state;
   const parcels = new Map(); // uid -> { mesh, hit }
   const markers = [];
+  const arrow = new T.Sprite(new T.SpriteMaterial({ map: ARROW, depthTest: false, sizeAttenuation: false, toneMapped: false }));
+  arrow.scale.setScalar(0.075);
+  arrow.renderOrder = 10; // over windows and other see-through things
+  arrow.visible = false;
+  scene.add(arrow);
 
   const player = createPlayer(camera, view, { isActive: () => active, onUnlock: () => app.walkMenu(), onStep: () => sound.play('step', { volume: 0.25, rate: 0.9 + Math.random() * 0.2 }) });
 
@@ -712,6 +731,11 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
       scene.add(m);
       markers.push(m);
     }
+    // And an arrow over whatever the tutorial is talking about.
+    const wanted = app.guideTarget();
+    const goal = !wanted || area !== 'garage' ? null : (wanted === 'parcel' ? [...parcels.values()].filter((e) => e.mesh.visible && !e.where.startsWith('carried') && !e.where.startsWith('bench')).map((e) => e.hit) : wanted === 'lab' ? lab.targets() : fixed).find((t) => wanted === 'parcel' || t.userData.kind === wanted || (wanted === 'lab' && t.userData.kind === 'device'));
+    arrow.visible = Boolean(goal);
+    if (goal) goal.getWorldPosition(arrow.position).add(new T.Vector3(0, 0.34, 0));
     markers.forEach((m, i) => { m.visible = Boolean(spots[i]); if (spots[i]) m.position.copy(spots[i]).add(new T.Vector3(0, 0.24, 0.1)); });
   }
   let routerIs = -1;

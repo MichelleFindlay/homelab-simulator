@@ -109,7 +109,7 @@ export function settingsDialog(ctx, settings) {
     flip(settings, 'walk', 'walk', 'Walk around the garage', 'Off means playing entirely from the laptop. The page reloads'),
     link('info', 'Credits', 'Who made the bicycle', 'credits')));
 }
-const KEYS = [['W A S D', 'Walk, or use the arrow keys to walk and turn'], ['Mouse', 'Look'], ['E', 'Use whatever you are looking at, and step back from it'], ['Q', 'Put down what you are carrying'], ['Shift', 'Hurry'], ['Space', 'Pause the clock'], ['1 2 3', 'Speed'], ['F', 'Get the Fiddler Nil out, or put it away'], ['P', 'Get your phone out, or put it away'], ['N', 'Skip whatever the screwdriver is saying'], ['M', 'Sound, music and radio on or off'], ['Esc', 'This menu'], ['Touch', 'Left thumb walks, right thumb looks, tap the words to use things']];
+const KEYS = [['W A S D', 'Walk, or use the arrow keys to walk and turn'], ['Mouse', 'Look'], ['E', 'Use whatever you are looking at, and step back from it'], ['Q', 'Put down what you are carrying'], ['Shift', 'Hurry'], ['Space', 'Pause the clock'], ['1 2 3', 'Speed'], ['F', 'Get the Fiddler Nil out, or put it away'], ['P', 'Get your phone out, or put it away'], ['N', 'Skip whatever the screwdriver is saying'], ['T', 'Skip the tutorial'], ['M', 'Sound, music and radio on or off'], ['Esc', 'This menu'], ['Touch', 'Left thumb walks, right thumb looks, tap the words to use things']];
 const PAD = [['Left stick', 'Walk, or move the highlight in a menu'], ['Right stick', 'Look, or scroll'], ['bottom', 'Use whatever you are looking at, or pick'], ['right', 'Put down what you are carrying, or go back'], ['left', 'Look closer'], ['top', 'Get the Fiddler Nil out, if you have one'],
   ['Left trigger', 'Hurry'], ['Shoulders', 'Slower and faster, or the page before and after'], ['Start', 'This menu'], ['Select', 'Pause the clock']];
 export function controlsDialog(ctx, settings) {
@@ -117,7 +117,7 @@ export function controlsDialog(ctx, settings) {
     h('dl', { class: 'keys' }, KEYS.map(([k, words]) => h('div', {}, h('dt', {}, k.length > 7 || k === 'Mouse' || k === 'Touch' ? key(k) : k.split(' ').map((x) => key(x))), h('dd', {}, words)))),
     h('h3', {}, 'With a controller'),
     h('dl', { class: 'keys' }, PAD.map(([k, words]) => h('div', {}, h('dt', {}, ['bottom', 'right', 'left', 'top'].includes(k) ? face(k) : key(k)), h('dd', {}, words)))),
-    rows(slide(settings, 'lookSpeed', 'eye', 'Look speed', 0.3, 2.5, 0.1), slide(settings, 'padSpeed', 'pad', 'Controller look speed', 0.3, 2.5, 0.1), flip(settings, 'shortcuts', 'keyboard', 'Keyboard shortcuts', 'Space, 1, 2, 3, F, P, N and M')),
+    rows(slide(settings, 'lookSpeed', 'eye', 'Look speed', 0.3, 2.5, 0.1), slide(settings, 'padSpeed', 'pad', 'Controller look speed', 0.3, 2.5, 0.1), flip(settings, 'shortcuts', 'keyboard', 'Keyboard shortcuts', 'Space, 1, 2, 3, F, P, N, T and M'), link('info', 'Show the tutorial', 'Starts it again from the beginning', 'guideAgain')),
   ], ['settings', 'Settings']);
 }
 /** info: what the graphics card says about itself, or null when nothing is being drawn in 3D. */

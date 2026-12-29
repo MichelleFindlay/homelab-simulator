@@ -26,6 +26,13 @@
   Flags set by a bodge are used by other incidents' "when", which is how bodges come back.
 */
 export const INCIDENTS = [
+  // The tutorial starts this one, and nothing else does. It is meant to be the easiest thing that ever goes wrong.
+  { id: 'loose-card', title: 'The Memory Card Has Worked Loose',
+    stages: [1, 5], weight: 0, target: { hw: 'sd' }, impact: {},
+    desc: 'The {target} you only just fitted is already sticking out. It is held in by friction, and friction has lost interest.',
+    fix: { label: 'Take it out, clean it and put it back', cost: 1, hours: 6, effects: { sanity: 1 }, text: 'It clicked. It has never clicked before. You feel qualified.' },
+    bodge: { label: 'Push it in with your thumb', effects: { chaos: 2 }, text: 'It is in. Your thumb print is now part of the architecture.' },
+    ignore: { outcomes: [{ p: 1, good: true, effects: { chaos: 1 }, text: 'A lorry went past and shook it back in. This is not a method.' }] } },
   // ---- Everyday trouble ----
   { id: 'expired-cert', title: 'The Certificate Has Expired',
     desc: 'Visitors to {target} are being told it may be trying to steal their information. It is not that organised.',

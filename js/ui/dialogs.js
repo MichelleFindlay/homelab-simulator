@@ -117,10 +117,12 @@ export function boardDialog(ctx, { list, current, online }) {
   ]);
 }
 
-export function introDialog(stageNumber, walk = false, heir = null) {
+/** guided: the tutorial is about to say all of this, one thing at a time. */
+export function introDialog(stageNumber, walk = false, heir = null, guided = false) {
   const stage = STAGES[stageNumber - 1];
   return [title(stage.name), h('p', { class: 'dim' }, stage.place), h('p', {}, stage.intro), heir ? h('p', { class: 'aside-note' }, heir) : null,
-    stageNumber === 1 ? h('ol', {},
+    guided ? h('p', {}, 'There is a short tutorial. It waits for you to do each thing, and you can skip it whenever you like.') : null,
+    stageNumber === 1 && !guided ? h('ol', {},
       walk ? h('li', {}, 'Walk to the laptop on the workbench and press E. Everything is ordered, installed and worried about from there.') : null,
       h('li', {}, 'Install a few services. They start earning within the day.'),
       walk ? h('li', {}, 'Hardware is left on the drive. Open the garage door, carry the box in, and press E at the shelf to fit it.') : h('li', {}, 'Hardware takes a day or three to arrive. When it does, carry it in from your parcels on Trent.'),
@@ -129,10 +131,11 @@ export function introDialog(stageNumber, walk = false, heir = null) {
     h('div', { class: 'row' }, button(stageNumber === 1 ? 'Begin' : 'Carry on', 'close', { kind: 'primary' }))];
 }
 
-export function incidentDialog(state, d, inc, inPerson = false) {
+/** hint: something the tutorial wants said here. */
+export function incidentDialog(state, d, inc, inPerson = false, hint = null) {
   return [
     h('p', { class: 'eyebrow' }, '▲ Incident'),
-    title(titleOf(inc)), incidentAbout(inc), incidentChoices(state, d, inc, inPerson),
+    title(titleOf(inc)), hint ? h('p', { class: 'guide-note' }, hint) : null, incidentAbout(inc), incidentChoices(state, d, inc, inPerson),
     inPerson ? h('p', { class: 'dim' }, 'You are standing in front of it, so a fix takes half as long.') : null,
     !inPerson && canType(inc) ? h('p', { class: 'dim' }, 'Somebody who could type would look at the logs in the Terminal, and be done in half the time.') : null,
     h('p', { class: 'dim' }, `You have ${money(Math.floor(state.money))}. Chaos is ${Math.round(state.chaos)} of 100.`),

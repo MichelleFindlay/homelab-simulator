@@ -27,6 +27,7 @@ import { chase, setLevel, triage } from './alerts.js';
 import { listForSale, reuse, tip } from './pile.js';
 import { bid, collect } from './auctions.js';
 import { settle } from './feuds.js';
+import { practise } from './incidents.js';
 import { goAway } from './away.js';
 import { undo } from './temporary.js';
 import { giveExcuse, search, thump } from './desperate.js';
@@ -48,7 +49,7 @@ export const OPS = {
   bringIn, clean, deploy, remove, move, order, fit, sell, repair, upgrade, switchLink, doActivity, decideIncident, advanceStage, signOff,
   automate, join, joinAll, leave, joinPool, leavePool, poolAll, gatherPool, setWindow, workOut, rummage, answer, dropFriend, hostFriend, startGenerator, stopGenerator,
   rename, chase, triage, setLevel, listForSale, reuse, tip, retire: act.retire, bid, collect, rescue, unsmart, settle, goAway, undo,
-  giveExcuse, search, thump, explain, shoo, denyCat, fiddle, pet, tempt, shareWifi,
+  practise, giveExcuse, search, thump, explain, shoo, denyCat, fiddle, pet, tempt, shareWifi,
   acceptIspCustomer: (state) => {
     const d = derive(state);
     return acceptIspCustomer(state, d.network, d.power.on);

@@ -69,6 +69,19 @@ export function startIncident(state, id, target = null) {
   return inc;
 }
 
+const PRACTICE = 'loose-card';
+/** Something small to learn on: the last memory card fitted has worked loose. Once a run. */
+const practiceCard = (state) => state.hw.findLast((h) => h.status === 'ok' && hardware.get(h.id).tags.includes('sd'));
+export const practising = (state) => state.active.find((i) => i.id === PRACTICE) ?? null;
+export const canPractise = (state) => !state.seen[PRACTICE] && Boolean(practiceCard(state));
+export function practise(state) {
+  if (!canPractise(state)) return { ok: false, text: 'You have had your practice' };
+  const inc = startIncident(state, PRACTICE, practiceCard(state).uid);
+  inc.unclear = false;
+  delete inc.buried;
+  return { ok: true, text: '' };
+}
+
 export function scheduleNext(state) {
   const { meanDays, minDays } = BALANCE.incidents;
   const mean = meanDays[Math.min(state.stage, meanDays.length) - 1] * (1 - state.chaos / 220) * modeOf(state).every;

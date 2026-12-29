@@ -43,6 +43,7 @@ Runs are saved in the browser. The menu can also save one to a file.
 | P | Phone |
 | F | Fiddler Nil, once you own one |
 | Space | Pause |
+| T | Skip the tutorial |
 | 1, 2, 3 | Speed |
 | M | Sound on or off |
 | Esc | Menu |
