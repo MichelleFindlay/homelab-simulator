@@ -32,7 +32,7 @@ export const saves = createSaves({
 const store = saves;
 
 function readSettings() {
-  const settings = { autoPause: true, reduceMotion: false, shortcuts: true, walk: true, sound: true, humVolume: 0.7, music: true, musicVolume: 0.6, radio: true, station: 'lofi', liveExcuses: false, mode: 'users', lookSpeed: 1, padSpeed: 1, character: '', player: '', ...DEFAULTS };
+  const settings = { autoPause: true, reduceMotion: false, shortcuts: true, walk: true, sound: true, humVolume: 0.7, music: true, musicVolume: 0.6, radio: true, station: 'lofi', mode: 'users', lookSpeed: 1, padSpeed: 1, character: '', player: '', ...DEFAULTS };
   try {
     const saved = JSON.parse(disk.read(SETTINGS_KEY));
     for (const key of Object.keys(settings)) if (typeof saved?.[key] === typeof settings[key]) settings[key] = saved[key];

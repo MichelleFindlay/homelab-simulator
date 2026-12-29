@@ -1,4 +1,4 @@
-// Built-in excuses, for when something is down and somebody is standing there. The live ones come from the API of Chaos.
+// Excuses, for when something is down and somebody is standing there.
 export const EXCUSES = [
   'It is not down. It is resting between requests.', 'I am moving it to the cloud. The cloud is that cupboard.', 'It is a planned outage. I planned it just now.', 'There is a solar flare. There is usually a solar flare.', 'It works on my machine, and my machine is the one that is down.',
   'It is waiting for the other one, and the other one is waiting for it, and I am waiting for both.', 'That is not smoke. That is throughput.', 'I turned it off to see whether anybody was using it. Thank you. This has been very useful.', 'It is a security feature. If you cannot get in, nobody can.', 'The cat has a change window.',

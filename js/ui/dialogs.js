@@ -176,7 +176,7 @@ export function creditsDialog(ctx) {
     h('p', {}, 'Music, on the opening screen and on the radio:'),
     h('ul', {}, STATIONS.map((x) => h('li', {}, `${x.track}${/MacLeod/.test(x.track) ? ' (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 (creativecommons.org/licenses/by/4.0)' : ' (OpenGameArt.org), CC0'}`))),
     h('p', { class: 'dim' }, 'All of it was converted to MP3 for this game, and made the same loudness.'),
-    h('p', { class: 'dim' }, 'Sounds by Kenney, CC0. 3D drawing by three.js, MIT licence. The way the installer is sorted, and the idea of a home lab in one catalogue, come from community-scripts.org. The live excuses, if you turn them on, come from the API of Chaos by Michelle Findlay (github.com/MichelleFindlay/the-api-of-chaos), GPL-3.0. Everything else, the humming and the doorbell included, was made for this game.'),
+    h('p', { class: 'dim' }, 'Sounds by Kenney, CC0. 3D drawing by three.js, MIT licence. The way the installer is sorted, and the idea of a home lab in one catalogue, come from community-scripts.org. Everything else, the humming and the doorbell included, was made for this game.'),
     h('p', { class: 'dim' }, 'Home Assistant and the names of its hardware belong to the Open Home Foundation and Nabu Casa. They are here because people love them. Neither has any connection with this game, and the pictures are ours.'),
   ], ['settings', 'Settings']);
 }

@@ -26,6 +26,7 @@ import { fiddle, isSulking, levelOf, pet, runFiddler, tempt, whyNotFiddle } from
 import { STREET, canLoop, runFinales, runStreet, shareWifi } from '../js/engine/finales.js';
 import { scoreOf } from '../js/engine/score.js';
 import { excuse } from '../js/excuses.js';
+import { EXCUSES } from '../js/data/excuses.js';
 import { narrate } from '../js/ui/format.js';
 import { MODES } from '../js/data/modes.js';
 import { TONES } from '../js/data/narrator.js';
@@ -523,12 +524,9 @@ export const LATER = {
     assert(TONES[4].asides.includes(narrate(s.log[1]).aside));
     equal(narrate(s.log[1]), narrate(again(s).log[1]), 'and it does not change its story');
   },
-  'excuses: live ones when asked, built-in ones whenever that fails': async () => {
-    const reply = (body, ok = true) => async () => ({ ok, json: async () => body });
-    equal((await excuse(true, reply({ reason: 'A goose.' }))), { text: 'A goose.', live: true });
-    for (const get of [reply({}, true), reply({ reason: 'x' }, false), reply({ reason: 7 }), async () => { throw new Error('offline'); }]) equal((await excuse(true, get)).live, false);
-    let asked = 0; await excuse(false, async () => { asked++; }); equal(asked, 0, 'nothing is sent unless it is on');
-    equal((await excuse(true, reply({ reason: 'x'.repeat(999) }))).text.length, 240);
+  'excuses: a different one each time, and only one for each thing that breaks': () => {
+    let before = excuse(() => 0);
+    for (let i = 0; i < 50; i++) { const now = excuse(() => 0); assert(EXCUSES.includes(now) && now !== before); before = now; }
     const s = lab(2); const inc = startIncident(s, 'telly');
     must(perform(s, 'giveExcuse', [inc.uid])); refused(perform(s, 'giveExcuse', [inc.uid]));
   },

@@ -491,10 +491,9 @@ export function createApp(game, sound) {
     retire: (uid) => { if (run(game.do('retire', Number(uid)))) { ui.selected = null; draw(); } },
     thump: (uid) => run(game.do('thump', Number(uid))),
     search: (uid) => again(Number(uid), game.do('search', Number(uid))),
-    excuse: async (uid) => {
-      const { text, live } = await excuse(game.settings.liveExcuses);
+    excuse: (uid) => {
       const result = game.do('giveExcuse', Number(uid));
-      again(Number(uid), result.ok ? { ok: true, text: `You said: "${text.replace(/\.$/, '')}." ${result.text}${live ? ' (Excuse by the API of Chaos)' : ''}` } : result);
+      again(Number(uid), result.ok ? { ok: true, text: `You said: "${excuse().replace(/\.$/, '')}." ${result.text}` } : result);
     },
     rename: (uid) => { const box = nameBox(uid); if (box && run(game.do('rename', Number(uid), box.value))) box.value = game.state.hw.find((x) => x.uid === Number(uid))?.name ?? ''; },
     suggestName: (uid) => { const taken = new Set(game.state.hw.map((x) => x.name)); const free = SERVER_NAMES.filter((n) => !taken.has(n)); const box = nameBox(uid); if (box && free.length) { box.value = free[Math.floor(Math.random() * free.length)]; box.focus(); } },

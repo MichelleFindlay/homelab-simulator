@@ -104,7 +104,7 @@ export function whyNotExcuse(state, uid) {
   if (!inc || inc.buried) return 'Nobody has asked';
   return inc.excused ? 'You have said something already. Do not add to it' : null;
 }
-/** Saying something to the household, while it is broken. What you say is up to you, or to the API of Chaos. */
+/** Saying something to the household, while it is broken. What you say is picked in js/excuses.js. */
 export function giveExcuse(state, uid) {
   const why = whyNotExcuse(state, uid);
   if (why) return no(why);

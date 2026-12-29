@@ -104,7 +104,6 @@ export function settingsDialog(ctx, settings) {
     flip(settings, 'music', 'note', 'Music', 'Hold music, while loading and on the opening screen'),
     flip(settings, 'radio', 'radio', 'The garage radio', 'Music while you play. You can also walk up to it'), choose('station', 'radio', 'Station', STATIONS.map((x) => [x.id, `${x.freq} ${x.name}`]), settings.station),
     slide(settings, 'musicVolume', 'note', 'Music volume', 0, 1, 0.05),
-    flip(settings, 'liveExcuses', 'chat', 'Live excuses', 'Asks a website, the API of Chaos, for each excuse. Off, or when it cannot be reached, the game uses its own'),
     flip(settings, 'autoPause', 'incidents', 'Stop for incidents', 'At the laptop, shows each incident as it happens'),
     flip(settings, 'reduceMotion', 'motion', 'Less movement', 'Also follows your system setting'),
     flip(settings, 'walk', 'walk', 'Walk around the garage', 'Off means playing entirely from the laptop. The page reloads'),

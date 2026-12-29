@@ -97,10 +97,6 @@ The humming of the servers, the fans and the doorbell are made by the game as it
 
 - three.js r170 (https://threejs.org), in `js/vendor/`, MIT. The only change is that its imports use relative paths.
 
-## Live excuses
-
-If the player turns them on, excuses come from the API of Chaos by Michelle Findlay (https://github.com/MichelleFindlay/the-api-of-chaos), GPL-3.0, at https://api.dumpsterfire.uk. No code or text from it is in this game: the built-in excuses in `js/data/excuses.js` were written for it.
-
 ## Inspiration
 
 The categories and the range of things you can install were inspired by the Proxmox VE community scripts (https://community-scripts.org). No code, text, names or logos were copied from there, and the project has no connection with this game.
