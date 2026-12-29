@@ -1,0 +1,689 @@
+// The walk-around garage: what you can see, what you are looking at, and what E does to it.
+import * as T from '../vendor/three.module.min.js';
+import { buildGarage, loadModels, DOOR, STORE } from './garage.js';
+import { createLab, hitBox, labColliders, parcelMesh } from './lab.js';
+import { buildHouse, footing, HOME_X, levelOf, roomUpstairs, SPOTS } from './house.js';
+import { createGardenKit } from './gardenkit.js';
+import { createAir } from './airside.js';
+import { createSights } from './effects.js';
+import { ROOM_DOORS } from '../data/doors.js';
+import { hasReader } from '../engine/access.js';
+import { actOf, howIs, isOn, verbOf } from '../engine/scenes.js';
+import { racksOf } from '../engine/shelf.js';
+import { createThings } from './things.js';
+import { createHomeKit } from './homekit.js';
+import { createOthers } from './others.js';
+import { createWeather } from './weather.js';
+import { createPlayer } from './player.js';
+import { STATIONS } from '../data/radio.js';
+import { catHost, whyNotShoo } from '../engine/cat.js';
+import { SHADOW_SIZE } from './graphics.js';
+import { label, sharpness } from './textures.js';
+import { BALANCE } from '../data/balance.js';
+import { CHARACTERS } from '../data/characters.js';
+import { deviceStatus } from '../ui/format.js';
+import { incidentPlace } from '../ui/places.js';
+import * as act from '../engine/actions.js';
+import { carried, isHeavy, parcelName, whyNotRecycle, whyNotStore } from '../engine/parcels.js';
+import { hardware, nameOf } from '../engine/content.js';
+import { titleOf, visible } from '../engine/incidents.js';
+import { smartThings, whySilent } from '../engine/smart.js';
+import { answers } from '../engine/hub.js';
+import { HOUSEHOLD } from '../data/household.js';
+import { whyNotTalk } from '../engine/people.js';
+
+export { loadModels };
+const REACH = 2.3;
+const WARNING = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 96;
+  const x = c.getContext('2d');
+  x.fillStyle = '#f5c04e';
+  x.strokeStyle = '#1b1503';
+  x.lineWidth = 7;
+  x.lineJoin = 'round';
+  x.beginPath(); x.moveTo(48, 8); x.lineTo(90, 84); x.lineTo(6, 84); x.closePath(); x.stroke(); x.fill();
+  x.fillStyle = '#1b1503';
+  x.fillRect(43, 32, 10, 28); x.fillRect(43, 66, 10, 10);
+  return new T.CanvasTexture(c);
+})();
+
+/** Throws if the browser cannot do 3D, so the caller can carry on without it. */
+export function createWorld({ view, models, game, app, graphics, sound }) {
+  const renderer = new T.WebGLRenderer({ canvas: view, antialias: graphics.smooth, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  const camera = new T.PerspectiveCamera(70, 1, 0.04, 150);
+  const garage = buildGarage(models);
+  const { scene } = garage;
+  scene.add(camera);
+  const lab = createLab(scene);
+  const home = buildHouse(models);
+  scene.add(home.group);
+  const things = createThings(home.group, scene);
+  const kit = createHomeKit(home.group, 'house');
+  const benchKit = createHomeKit(scene, 'garage');
+  const garden = createGardenKit(home.group);
+  const air = createAir(scene, home.group);
+  const sights = createSights(scene);
+  const others = createOthers(scene, models, game);
+  const weather = createWeather(scene, { sun: garage.sun, hemi: garage.hemi, dome: garage.dome, horizon: garage.setHorizon, lawns: [{ material: garage.lawn.material, bright: 1.7 }, { material: home.lawn, bright: 1.75 }] });
+  const still = () => game.settings.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let active = false;
+  let door = game.state.doorOpen ? 1 : 0;
+  let gardenDoor = 0;
+  let shadowsStale = true;
+  let looking = null;
+  let area = 'garage'; // or 'house', which is indoors and the garden
+  let hands = null;
+  let run = game.state;
+  const parcels = new Map(); // uid -> { mesh, hit }
+  const markers = [];
+
+  const player = createPlayer(camera, view, { isActive: () => active, onUnlock: () => app.walkMenu(), onStep: () => sound.play('step', { volume: 0.25, rate: 0.9 + Math.random() * 0.2 }) });
+
+  // ---- Places that never move ----
+  const fixed = [
+    ['laptop', 0.55, 0.42, 0.45, -2.0, 1.03, 0.5], ['notebook', 0.24, 0.16, 0.28, -1.45, 0.92, 0.55], ['bench', 0.5, 0.4, 0.5, -2.7, 1.05, 0.5],
+    ['meter', 0.2, 0.5, 0.68, 3.5, 1.55, 3.2], ['router', 0.4, 0.3, 0.3, -1.12, 2.36, 0.18], ['kettle', 0.4, 0.42, 0.36, -3.3, 0.98, 3.02], ['radio', 0.36, 0.4, 0.32, -3.38, 0.98, 3.48],
+    ['housedoor', 0.2, 2.1, 1.0, -3.5, 1.05, 4.9], ['doorbutton', 0.26, 0.32, 0.2, 2.85, 1.26, 6.93], ['doorbutton', 0.26, 0.32, 0.2, 2.85, 1.26, 7.3],
+    ['freezer', 0.75, 1.9, 0.65, 2.05, 0.95, 0.4], ['bicycle', 0.65, 1.0, 1.2, 3.15, 0.55, 1.35], ['mower', 0.8, 0.9, 0.9, -3.05, 0.5, 1.55], ['bin', 0.7, 1.1, 0.8, 3.3, 0.55, 7.75],
+    ['storage', 0.6, 1.9, 1.56, STORE.x, 0.97, STORE.z], ['recycling', 0.66, 0.75, 0.6, 3.25, 0.38, 8.65], ['climate', 0.12, 0.34, 0.44, -3.55, 1.45, 2.36], ['photo', 0.06, 0.5, 0.42, -3.57, 1.75, 3.2], ['drawer', 0.5, 0.8, 0.6, 3.36, 0.4, 3.35],
+  ].map(([kind, ...where]) => { const hit = hitBox(scene, ...where); hit.userData.kind = kind; hit.userData.outside = where[5] > DOOR.z; return hit; });
+  const doorHit = hitBox(scene, DOOR.half * 2, DOOR.height, 0.12, 0, DOOR.height / 2, DOOR.z - 0.06);
+  Object.assign(doorHit.userData, { kind: 'doorbutton', both: true });
+  fixed.push(doorHit);
+
+  // ---- The people: one of them stands on the drive on the opening screen ----
+  const people = Object.fromEntries(CHARACTERS.map(({ id }) => {
+    const { scene: person, animations } = models[`people/${id}`];
+    person.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    person.position.set(1.35, 0, 8.7);
+    person.rotation.y = 0.12;
+    person.visible = false;
+    scene.add(person);
+    const moves = new T.AnimationMixer(person);
+    const clip = (name) => moves.clipAction(animations.find((a) => a.name === name));
+    clip('idle').play();
+    moves.addEventListener('finished', () => { moves.stopAllAction(); clip('idle').reset().play(); });
+    return [id, { person, moves, clip, hello: clip('emote-yes'), idle: clip('idle') }];
+  }));
+  // The household have the same models, and are at home.
+  const folk = HOUSEHOLD.map((def) => {
+    const [x, y, z, , pose] = SPOTS[def.id];
+    const hit = hitBox(home.group, 0.6, pose === 'sit' ? 1.3 : 1.75, 0.6, x, y + (pose === 'sit' ? 0.65 : 0.88), z);
+    Object.assign(hit.userData, { kind: 'person', uid: def.id });
+    if (pose !== 'sit') home.colliders.push({ x0: HOME_X + x - 0.2, x1: HOME_X + x + 0.2, z0: z - 0.2, z1: z + 0.2, level: levelOf(y) });
+    return { def, hit, ...people[def.model] };
+  });
+  function seatFolk(atHome) {
+    for (const { def, person, moves, clip } of folk) {
+      const [x, y, z, ry, pose] = SPOTS[def.id];
+      person.visible = atHome;
+      person.scale.setScalar(atHome ? 0.86 : 1);
+      person.position.set(...(atHome ? [HOME_X + x, y, z] : [1.35, 0, 8.7]));
+      person.rotation.y = atHome ? ry : 0.12;
+      moves.stopAllAction();
+      clip(atHome ? pose : 'idle').reset().play();
+      moves.update(0.3);
+    }
+  }
+  let show = null;
+  let showing = null;
+  function showcase(kind, id) {
+    if (kind && area === 'house') go('garage');
+    if (kind && !show) { door = 1; shadowsStale = true; }
+    if (!kind && show) { door = game.state.doorOpen ? 1 : 0; shadowsStale = true; }
+    show = kind;
+    const next = kind ? id ?? CHARACTERS[0].id : null;
+    if (next === showing) return;
+    if (showing) people[showing].person.visible = false;
+    showing = next;
+    shadowsStale = true;
+    if (!next) return;
+    const { person, hello, idle } = people[next];
+    person.visible = true;
+    if (kind !== 'character' || still()) return;
+    idle.stop();
+    hello.reset().setLoop(T.LoopOnce, 1).play();
+  }
+  /** The camera for the opening screen: from the street, looking in. The subject sits clear of the menu. */
+  const eye = new T.Vector3();
+  function aimShowcase(now) {
+    const t = still() ? 0 : now / 1000;
+    const tall = camera.aspect < 0.9;
+    const near = show === 'character';
+    if (near) eye.set(1.35 + Math.sin(t * 0.3) * 0.15, 1.25, tall ? 14.2 : 12); else eye.set(0.2 + Math.sin(t * 0.12) * 0.7, 1.6, 14.4 + Math.sin(t * 0.09) * 0.4);
+    camera.position.copy(eye);
+    if (near) camera.lookAt(tall ? 1.35 : 0.25, tall ? -0.75 : 0.95, 8.7); else camera.lookAt(tall ? 0.6 : -0.9, tall ? -1.1 : 1.35, 6);
+  }
+
+  // ---- Between the garage and the house ----
+  const ENTER = { house: [HOME_X + 11.35, 3.75, Math.PI / 2], garage: [-2.95, 4.9, -Math.PI / 2] };
+  function go(to) {
+    if (area === to) return;
+    area = to;
+    const [x, z, yaw] = ENTER[to];
+    Object.assign(player, { x, y: 0, z, yaw, pitch: -0.08 });
+    seatFolk(to === 'house');
+    for (const l of garage.indoors) l.visible = to === 'garage';
+    home.group.visible = to === 'house';
+    aimSun(true);
+    if (!still()) view.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: 'ease-out' });
+  }
+  /** The sun only throws shadows near you, so it follows you round the garden. */
+  const sunAt = new T.Vector3();
+  function aimSun(now) {
+    if (area === 'garage') sunAt.set(0, 0, 8); else sunAt.set(HOME_X + Math.round((player.x - HOME_X) / 3) * 3, 0, Math.round(player.z / 3) * 3);
+    if (!now && garage.sun.target.position.equals(sunAt)) return;
+    garage.sun.target.position.copy(sunAt);
+    garage.sun.position.copy(sunAt).add(new T.Vector3(9, 15, 16));
+    garage.dome.position.set(sunAt.x, 0, sunAt.z);
+    shadowsStale = true;
+  }
+  home.group.visible = false;
+  /** How high the ground is where somebody is standing. */
+  const ground = (x, z, y) => (area === 'house' ? footing(x - HOME_X, z, y) : 0);
+
+  // ---- Employee of the month ----
+  const frameArt = new T.Group();
+  frameArt.position.set(-3.585, 1.75, 3.2);
+  frameArt.rotation.y = Math.PI / 2;
+  const print = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6, transparent: true });
+  const plain = (w, h, z, material) => { const o = new T.Mesh(new T.PlaneGeometry(w, h), material); o.position.z = z; frameArt.add(o); return o; };
+  plain(0.4, 0.48, 0.004, new T.MeshStandardMaterial({ color: '#8a6a2a', roughness: 0.5 }));
+  plain(0.35, 0.43, 0.008, new T.MeshStandardMaterial({ color: '#d9e2dc' }));
+  plain(0.32, 0.32, 0.012, print).position.y = 0.045;
+  const caption = label('EMPLOYEE OF THE MONTH');
+  plain(0.33, 0.33 / caption.ratio, 0.012, new T.MeshStandardMaterial({ map: caption })).position.y = -0.17;
+  scene.add(frameArt);
+  const prints = new T.TextureLoader();
+  let framed;
+  function framePhoto(id) {
+    if (framed === id) return;
+    framed = id;
+    frameArt.visible = Boolean(id);
+    if (id) prints.load(`assets/portraits/${id}.webp`, (map) => { map.colorSpace = T.SRGBColorSpace; print.map = map; print.needsUpdate = true; });
+  }
+
+  // ---- The cat ----
+  const cat = new T.Group();
+  cat.add(models.cat.scene);
+  models.cat.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+  scene.add(cat);
+  cat.position.set(1.2, 0, 3.6);
+  const mixer = new T.AnimationMixer(models.cat.scene);
+  const clips = Object.fromEntries(models.cat.animations.map((a) => [a.name, mixer.clipAction(a)]));
+  clips.Idle.play();
+  const catHit = hitBox(cat, 0.3, 0.4, 0.55, 0, 0.2, 0);
+  catHit.userData.kind = 'cat';
+  // With racks down the middle it keeps to the side with the carpet.
+  const NARROW = [[-1.2, 2.6], [0.1, 1.0], [-2.2, 5.6], [-0.5, 5.7], [-0.5, 3.4]];
+  const HAUNTS = [[1.2, 3.6], [0.2, 1.0], [-1.2, 2.6], [2.2, 4.8], [-2.2, 5.6], [0.4, 5.8]];
+  // Where it goes when it is not on patrol: which building, x, y, z, and which way it faces.
+  const BEDS = { sofa: ['house', 3.62, 0.42, 7.35, -1.9], conservatory: ['house', 6.4, 0.005, 11.2, 2.6], bed: ['house', 9.28, 0.86, 3.2, 0.2], box: ['garage', 3.2, 0.72, 5.86, -2], heatbox: ['garage', -3.25, 0.06, 2.36, 1.7] };
+  let catGoal = null;
+  let catRest = 6;
+  let catAt = null; // the place it was last put
+  let catPlace = 'garage';
+  const spotOfDevice = (uid) => [[benchKit, 'garage'], [lab, 'garage'], [garden, 'house'], [kit, 'house']].flatMap(([k, where]) => k.targets().filter((t) => t.userData.uid === uid).map((t) => [t, where]))[0];
+  /** Puts the cat where the game says it is. Nobody sees it move. Nobody ever does. */
+  function placeCat(state) {
+    const host = catHost(state);
+    const at = host ? `on${host.uid}` : BEDS[state.cat.spot] ? state.cat.spot : 'patrol';
+    const found = host && spotOfDevice(host.uid);
+    if (at !== catAt || found) {
+      let [where, x, y, z, ry] = BEDS[at] ?? ['garage', racksOf(state).length > 1 ? -0.5 : 1.2, 0, 3.6, 0];
+      if (found) {
+        const [t, place] = found;
+        const p = t.getWorldPosition(new T.Vector3());
+        const { height } = t.geometry.parameters;
+        [where, x, y, z, ry] = [place, p.x - (place === 'house' ? HOME_X : 0), p.y + height / 2 - 0.012, p.z, 1.5];
+      } else if (host) [where, x, y, z] = ['garage', -2.4, 0.87, 0.35];
+      if (at !== catAt || catPlace !== where || cat.position.y !== y) {
+        if (catGoal) { catGoal = null; clips.Walk.stop(); clips.Idle.reset().play(); }
+        catPlace = where;
+        cat.position.set(x + (where === 'house' ? HOME_X : 0), y, z);
+        cat.rotation.y = ry;
+        shadowsStale = true;
+      }
+      catAt = at;
+    }
+    cat.visible = catPlace === area;
+    catHit.userData.room = catPlace === 'house' ? roomAt(cat.position.x - HOME_X, cat.position.z, cat.position.y) : undefined;
+  }
+  function moveCat(dt) {
+    mixer.update(dt);
+    if (catAt !== 'patrol') return;
+    if (!catGoal) {
+      catRest -= dt;
+      if (catRest > 0 || still()) return;
+      const haunts = racksOf(game.state).length > 1 ? NARROW : HAUNTS;
+      catGoal = haunts[Math.floor(Math.random() * haunts.length)];
+      clips.Walk.reset().play().crossFadeFrom(clips.Idle, 0.3);
+    }
+    const dx = catGoal[0] - cat.position.x;
+    const dz = catGoal[1] - cat.position.z;
+    const far = Math.hypot(dx, dz);
+    if (far < 0.06) {
+      catGoal = null;
+      catRest = 8 + Math.random() * 25;
+      clips.Idle.reset().play().crossFadeFrom(clips.Walk, 0.3);
+      return;
+    }
+    const turn = Math.atan2(dx, dz) - cat.rotation.y;
+    cat.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 5);
+    cat.position.x += (dx / far) * dt * 0.55;
+    cat.position.z += (dz / far) * dt * 0.55;
+    shadowsStale = true;
+  }
+
+  // ---- Parcels and the van ----
+  /** Boxes that were on the floor where a rack is now have been shoved to one side. */
+  const aside = (p) => (p.where === 'garage' && p.x > -0.1 && p.x < 1.1 && labColliders(game.state).some((b) => p.x > b.x0 - 0.3 && p.x < b.x1 + 0.3 && p.z > b.z0 - 0.3 && p.z < b.z1 + 0.3) ? [1.25, p.z] : [p.x, p.z]);
+  const spotFor = (p) => (p.x || p.z ? aside(p) : [-1.5 + (p.uid % 5) * 0.75, 9.3 + (Math.floor(p.uid / 5) % 3) * 0.8]);
+  let vanAt = null; // seconds into its visit
+  function moveVan(dt) {
+    if (vanAt === null) return;
+    vanAt += dt;
+    const ease = (t) => 1 - (1 - t) ** 2;
+    if (vanAt < 3) garage.van.position.x = -90 + 90 * ease(vanAt / 3);
+    else if (vanAt < 5) { if (garage.van.position.x !== 0) { garage.van.position.x = 0; sound.play('close', { volume: 0.25 }); sound.play('alert', { volume: 0.12, rate: 0.8 }); } } else garage.van.position.x = 95 * ((vanAt - 5) / 3) ** 2;
+    if (vanAt > 8) { vanAt = null; garage.van.position.x = -90; }
+    shadowsStale = true;
+  }
+  function syncParcels(state, first) {
+    const here = state.parcels.filter((p) => p.where !== 'transit');
+    for (const [uid, entry] of parcels) {
+      if (here.some((p) => p.uid === uid)) continue;
+      entry.mesh.removeFromParent();
+      entry.mesh.geometry.dispose();
+      parcels.delete(uid);
+      shadowsStale = true;
+    }
+    hands = null;
+    for (const p of here) {
+      let entry = parcels.get(p.uid);
+      if (!entry) {
+        const mesh = parcelMesh(p);
+        const [w, h, depth] = mesh.userData.size;
+        const hit = hitBox(mesh, w + 0.04, h + 0.04, depth + 0.04, 0, 0, 0);
+        Object.assign(hit.userData, { kind: 'parcel', uid: p.uid });
+        entry = { mesh, hit, late: false, where: '' };
+        parcels.set(p.uid, entry);
+        if (!first && p.where === 'drive') {
+          if (p.kind === 'job') sound.play('parcel', { volume: 0.4 });
+          else if (!still()) { entry.late = true; if (vanAt === null || vanAt > 3) vanAt = 0; }
+        }
+      }
+      if (entry.late && (vanAt === null || vanAt > 3.4)) { entry.late = false; shadowsStale = true; }
+      entry.mesh.visible = !entry.late;
+      const theirs = p.where === 'carried' && carried(state) !== p;
+      const spot = `${p.where}${p.x}${p.z}${p.slot ?? ''}${theirs ? others.carrier(p) : ''}`;
+      const held = p.where === 'carried';
+      if (held && carried(state) === p) hands = p;
+      if (entry.where === spot) continue;
+      entry.where = spot;
+      shadowsStale = true;
+      const { mesh } = entry;
+      const [w, h] = mesh.userData.size;
+      mesh.rotation.set(0, 0, 0);
+      if (theirs) others.give(p, mesh);
+      else if (held) {
+        camera.add(mesh);
+        mesh.position.set(0, -0.36 - h * 0.25, -0.5 - w * 0.35);
+      } else {
+        scene.add(mesh);
+        if (p.where === 'bench') mesh.position.set(-2.7, 0.87 + h / 2, 0.5);
+        else if (p.where === 'shelf') {
+          const wide = isHeavy(p);
+          mesh.position.set(STORE.x, STORE.levels[Math.floor(p.slot / 2)] + h / 2, STORE.z + (wide ? 0 : (p.slot % 2 ? 0.36 : -0.36)));
+          mesh.rotation.y = -Math.PI / 2;
+        }
+        else {
+          const [x, z] = spotFor(p);
+          mesh.position.set(x, h / 2, z);
+          mesh.rotation.y = ((p.uid * 37) % 60 - 30) / 60;
+        }
+      }
+    }
+  }
+
+  // ---- What E does ----
+  const undecided = (state) => visible(state).filter((i) => i.fixUntil === null);
+  const incidentAt = (state, kind, uid) => undecided(state).find((i) => { const at = incidentPlace(i); return at.kind === kind && (at.uid === undefined || at.uid === uid); });
+  const done = (result, noise = 'click') => { sound.play(result.ok ? noise : 'click', { volume: 0.5 }); app.done(result); };
+  const nearby = (uid) => {
+    const whereIs = (t) => t.getWorldPosition(new T.Vector3());
+    const it = lab.targets().find((t) => t.userData.uid === uid);
+    const at = it && whereIs(it);
+    return at ? lab.targets().filter((t) => t.userData.kind === 'device' && whereIs(t).distanceTo(at) < 0.75).map((t) => t.userData.uid) : [uid];
+  };
+
+  /** What you do before a door with a reader on it opens. Without electricity there is a key under the flowerpot. */
+  const card = (door) => (!hasReader(game.state, door) ? '' : latest?.power.on ? 'Tap your card. ' : game.state.access.fail === 'open' ? 'It failed open. ' : 'Use the key from under the flowerpot. ');
+  const swipe = (door) => { if (latest?.power.on && air.tap(door)) sound.gadget('card'); };
+  const cross = (inwards) => { swipe('house'); game.do('passDoor', inwards); };
+  /** Shows what a smart thing just did, wherever you asked for it from. */
+  let actedAt = game.state.acted.n;
+  function acted(state) {
+    if (state.acted.n === actedAt) return;
+    actedAt = state.acted.n;
+    const { id } = state.acted;
+    if (id.startsWith('scene:')) { sound.gadget('scene'); return; }
+    const act = actOf(id);
+    if (!act) return;
+    const at = things.whereIs(id, area, new T.Vector3());
+    if (at) sights.at(at.add(new T.Vector3(0, 0.05, 0)), act.sight, still());
+    if (id === 'sec-doorbell') { sound.doorbell({ volume: 0.5 }); return; }
+    if (id === 'sec-garage') { sound.play(state.doorOpen ? 'open' : 'close', { volume: area === 'garage' ? 0.7 : 0.25, rate: 0.6 }); return; }
+    if (at) sound.gadget(id.startsWith('safe-') && act.press && id !== 'safe-freezer' ? 'alarm' : act.kind === 'open' || act.kind === 'shut' ? 'motor' : act.sight);
+  }
+
+  const livesAt = (p) => (p?.kind === 'hw' ? hardware.get(p.id).spot : null);
+  const forIndoors = (p) => ['house', 'garden'].includes(livesAt(p));
+  const NOT_INDOORS = 'They have asked you not to bring any more of it indoors';
+  /** Returns [prompt, what to do], or null when there is nothing to say. */
+  function offer(target) {
+    const { state } = game;
+    const { kind, uid } = target.userData;
+    const holding = carried(state);
+    if (kind === 'lab' || kind === 'homeshelf' || kind === 'gardenspot' || (holding && kind === 'device')) {
+      if (!holding) return null;
+      const lives = livesAt(holding);
+      if (lives === 'garden' && target.userData.room !== 'garden') return ['This one goes in the garden, by the shed. Through the house, and out of the conservatory', null];
+      if (lives !== 'garden' && kind === 'gardenspot') return null;
+      if (kind === 'homeshelf' && lives !== 'house') return null;
+      const why = act.whyNotFit(state);
+      const where = lives === 'house' ? (area === 'house' ? ' on the shelf' : ' on the shelf over the workbench') : '';
+      return why ? [why, null] : [`Fit the ${parcelName(holding)}${where}`, () => done(game.do('fit', area === 'house'), 'parcel')];
+    }
+    if (kind === 'storage' && holding) {
+      const why = whyNotStore(state);
+      return why ? [why, null] : [`Put the ${parcelName(holding)} on the shelf`, () => done(game.do('store'), 'parcel')];
+    }
+    if (kind === 'recycling' && holding?.kind === 'cardboard') {
+      const why = whyNotRecycle(state);
+      return why ? [why, null] : ['Put it in the recycling bag', () => done(game.do('recycle'), 'parcel')];
+    }
+    if (kind === 'cardboard') return holding ? ['Your hands are full. Q puts it down', null] : ['Pick up the cardboard', () => done(game.do('takeCardboard'), 'parcel')];
+    if (kind === 'bench') {
+      const mending = state.parcels.find((p) => p.where === 'bench');
+      if (holding?.kind === 'job' && !holding.ready) return mending ? ['The bench is taken', null] : [`Mend ${parcelName(holding)}`, () => done(game.do('putOnBench'), 'parcel')];
+      if (mending?.ready && !holding) return [`Pick up ${parcelName(mending)}, mended`, () => done(game.do('pickUp', mending.uid), 'parcel')];
+      return ['Look at the workbench', () => app.openWindow('bench')];
+    }
+    if (kind === 'parcel') {
+      const p = state.parcels.find((x) => x.uid === uid);
+      if (!p || p.where === 'carried') return null;
+      if (p.where === 'bench') return offer({ userData: { kind: 'bench' } });
+      return holding ? ['Your hands are full. Q puts it down', null] : [`Pick up ${parcelName(p)}`, () => done(game.do('pickUp', uid), 'parcel')];
+    }
+    if (kind === 'thing') {
+      const def = smartThings.get(uid);
+      const set = isOn(state, uid);
+      const name = def.name.replace(/^A /, '');
+      const more = () => app.openWindow('thing', uid);
+      if (set === undefined) return [`Look at the ${name}`, more];
+      if (latest && whySilent(state, latest, uid)) return [`See why the ${name} is not answering`, more];
+      return [`${verbOf(state, uid)}: ${name}${actOf(uid).press ? '' : `, which is ${howIs(state, uid).toLowerCase()}`}`, () => app.done(game.do('use', uid)), more];
+    }
+    if (kind === 'person') { const { name } = HOUSEHOLD.find((p) => p.id === uid); return [whyNotTalk(state, uid) ? `See how ${name} is` : `Talk to ${name}`, () => app.openWindow('person', uid)]; }
+    if (kind === 'frontdoor') return ['Take the family out', () => app.openWindow('frontdoor')];
+    if (kind === 'garagedoor') return [`${card('house')}Go back to the garage`, () => { cross(false); go('garage'); sound.play('open', { volume: 0.4, rate: 1.3 }); refresh(); }];
+    if (kind === 'gardendoor') { const shut = !state.gardenDoor; return [shut ? 'Open the conservatory door' : 'Close the conservatory door', () => { game.do('setGardenDoor', shut); sound.play(shut ? 'open' : 'close', { volume: 0.35, rate: 1.4 }); app.done({ ok: true, text: '' }); }]; }
+    if (kind === 'housedoor') return holding && !forIndoors(holding) ? [NOT_INDOORS, null] : [`${card('house')}Go indoors`, () => { cross(true); go('house'); sound.play('open', { volume: 0.4, rate: 1.3 }); refresh(); }];
+    if (kind === 'roomdoor') { const { name } = ROOM_DOORS.find((x) => x.id === uid); const shut = !state.doors[uid]; return [`${shut ? 'Open' : 'Close'} the ${name}`, () => { game.do('setRoomDoor', uid, shut); sound.play(shut ? 'open' : 'close', { volume: 0.35, rate: 1.25 }); refresh(); }]; }
+    if (kind === 'climate' && state.stage < 4) return null;
+    const inc = incidentAt(state, kind, uid);
+    if (inc && kind !== 'laptop') return [`See to it: ${titleOf(inc)}`, () => app.openIncident(inc, true)];
+    if (kind === 'device') {
+      const item = state.hw.find((h) => h.uid === uid);
+      if (!item) return null;
+      const name = nameOf(item);
+      if (item.status === 'ok' && item.dust > 0.35) return [`Blow the dust out of the ${name}`, () => done(game.do('clean', nearby(uid)), 'step')];
+      return [`Check the ${name}`, () => app.openDevice(uid)];
+    }
+    const open = state.doorOpen;
+    const look = (words) => () => [words, () => app.openWindow(kind)];
+    return {
+      laptop: () => ['Use the laptop', () => app.openLaptop()],
+      notebook: look('Open the notebook'),
+      kettle: look(state.upgrades.includes('kettle') ? 'See about the kettle' : 'See about the flask'),
+      drawer: look('Open the Drawer of Cables'),
+      cat: look(whyNotShoo(state) ? 'Attend to the cat' : `Attend to the cat, which is on ${nameOf(catHost(state))}`),
+      radio: look(game.settings.radio ? 'Turn the radio off, or over' : 'Turn the radio on'),
+      pile: look('Face the pile'),
+      kitdesk: look('See what Kit is running'), lofthatch: look('Look up at the loft hatch'), sparebed: look('Look at the spare room'), boxdesk: look('Look at Sam\'s desk'), airing: look('Look in the airing cupboard'),
+      meter: look('Read the electricity meter'),
+      router: look('Look at the router'),
+      storage: look('Look along the storage shelf'),
+      recycling: look('Check the recycling bag'),
+      photo: look('Admire the photograph'),
+      freezer: look('Look in the freezer'),
+      bicycle: look('Consider the bicycle'),
+      mower: look('Consider the mower'),
+      bin: look('Check the bin'),
+      climate: look('See to the air in here'),
+      doorbutton: () => [`${card('garage')}${open ? 'Close the garage door' : 'Open the garage door'}`, () => { swipe('garage'); game.do('setDoor', !open); sound.play(open ? 'close' : 'open', { volume: 0.7, rate: 0.6 }); app.done({ ok: true, text: '' }); }],
+    }[kind]?.() ?? null;
+  }
+
+  // ---- Looking ----
+  /** Which room somewhere indoors is in, so that nothing is reached through a wall. */
+  function roomAt(x, z, y = 0) {
+    if (levelOf(y)) return roomUpstairs(x, z);
+    if (z > 9.2) return z < 12.4 && x > 3.4 && x < 8.8 ? 'conservatory' : 'garden';
+    if (z > 4.6) return x < 6.05 ? 'living' : 'kitchen';
+    if (x < 4.8) return 'bedroom';
+    if (x < 7.4) return 'hall';
+    return z < 2.7 ? 'bathroom' : 'utility';
+  }
+  const inRoom = (t, room) => (t.userData.rooms ? t.userData.rooms.includes(room) : roomOf(t) === room);
+  const indoorTargets = () => [...home.doors, ...folk.map((p) => p.hit), ...kit.targets(), ...garden.targets(), ...things.targets('house')];
+  const roomOf = ({ userData: { kind, uid, room } }) => room ?? (kind === 'thing' ? (uid === 'le-awning' ? 'garden' : smartThings.get(uid).place) : kind === 'person' ? roomAt(SPOTS[uid][0], SPOTS[uid][2], SPOTS[uid][1]) : kind === 'frontdoor' ? 'hall' : 'utility');
+  const ray = new T.Raycaster();
+  ray.far = REACH;
+  const middle = new T.Vector2(0, 0);
+  const point = new T.Vector3();
+  function find() {
+    const outside = player.z > DOOR.z;
+    const holding = Boolean(carried(game.state));
+    const all = area === 'house' ? [...indoorTargets(), ...(catPlace === 'house' ? [catHit] : [])].filter((t) => !t.userData.hold || holding) : [...fixed, ...things.targets('garage'), ...(catPlace === 'garage' ? [catHit] : []), ...benchKit.targets(), ...lab.targets(), ...[...parcels.values()].filter((p) => p.mesh.visible && p.where[0] !== 'c').map((p) => p.hit)]
+      .filter((t) => (!t.userData.hold || holding) && (t.userData.both || t.userData.outside === undefined || t.userData.outside === outside)
+        && (t.userData.kind !== 'doorbutton' || !t.userData.both || door < 0.5));
+    ray.setFromCamera(middle, camera);
+    const shut = door < 0.5;
+    const room = area === 'house' && roomAt(player.x - HOME_X, player.z, player.y);
+    const reachable = (t) => { t.getWorldPosition(point); if (room) return inRoom(t, room); return !shut || t.userData.both || (point.z > DOOR.z) === outside; };
+    // The shelf is around the boxes on it, so it comes last unless you have something to put there.
+    const struck = ray.intersectObjects(all, false);
+    if (!holding) struck.sort((a, b) => (a.object.userData.kind === 'storage') - (b.object.userData.kind === 'storage') || a.distance - b.distance);
+    for (const { object } of struck) if (reachable(object) && offer(object)) return object;
+    // Nothing dead ahead: take the nearest thing roughly in front, which helps on touch and keyboard.
+    const facing = camera.getWorldDirection(new T.Vector3());
+    let best = null;
+    let bestScore = 0.93;
+    for (const t of all) {
+      if (t.userData.both || ['lab', 'gardendoor'].includes(t.userData.kind)) continue;
+      t.getWorldPosition(point).sub(camera.position);
+      const far = point.length();
+      const score = point.normalize().dot(facing);
+      if (far < REACH && score > bestScore && reachable(t) && offer(t)) { best = t; bestScore = score; }
+    }
+    return best;
+  }
+
+  /** more: the other thing you can do with it, usually to look closer. */
+  function use(more = false) {
+    if (!active || !looking) return;
+    const [text, first, second] = offer(looking) ?? [];
+    const go = more ? second : first;
+    if (more && !go) return;
+    if (go) go(); else if (text) app.toast(text, 'warn');
+    refresh();
+  }
+  function drop() {
+    const { state } = game;
+    if (!active || !carried(state) || area === 'house') return;
+    const reach = 0.75;
+    let x = player.x - Math.sin(player.yaw) * reach;
+    let z = player.z - Math.cos(player.yaw) * reach;
+    if (colliders().some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) { x = player.x; z = player.z; }
+    const outside = z > DOOR.z;
+    if (outside) z = Math.max(z, DOOR.z + 0.6);
+    done(game.do('putDown', { outside, x, z }), 'parcel');
+    refresh();
+  }
+
+  const colliders = () => (area === 'house' ? home.solids(player.y) : [...garage.colliders, ...labColliders(game.state), ...(door < 0.85 ? [{ x0: -DOOR.half, x1: DOOR.half, z0: DOOR.z - 0.12, z1: DOOR.z + 0.05 }] : [])]);
+
+  // ---- Keeping up with the game ----
+  let latest = null;
+  function sync(d) {
+    const { state } = game;
+    const first = run !== state;
+    run = state;
+    latest = d;
+    if (first) { actedAt = state.acted.n; if (!show) go('garage'); for (const [, e] of parcels) e.mesh.removeFromParent(); parcels.clear(); door = state.doorOpen ? 1 : 0; vanAt = null; garage.van.position.x = -90; }
+    if (lab.sync(state, d)) shadowsStale = true;
+    syncParcels(state, first);
+    garage.setPower(!d.power.on ? 0 : d.power.onBattery ? 0.5 : 1);
+    if (weather.sync(state.hour, d.weather)) shadowsStale = true;
+    if (things.sync(state, (id) => answers(state, d, id), d.power.grid)) shadowsStale = true;
+    for (const k of [kit, benchKit, garden]) if (k.sync(state, d)) shadowsStale = true;
+    if (air.sync(state, d)) shadowsStale = true;
+    acted(state);
+    const size = routerSize(state);
+    if (size !== routerIs) { routerIs = size; garage.setRouter(size); const hit = fixed.find((t) => t.userData.kind === 'router'); hit.scale.set([1, 1.25, 1.75][size], [1, 1.25, 1.7][size], 1.15); shadowsStale = true; }
+    placeCat(state);
+    garage.setRadio(game.settings.radio && d.power.on, STATIONS.findIndex((x) => x.id === game.settings.station) / (STATIONS.length - 1));
+    const lamp = (id, dim = 1) => [things.lit(id) || state.smart[id] === undefined ? dim : 0.12];
+    home.setLamps(d.power.grid ? 1 : 0, { living: [things.lit('light-bulb') ? 1 : 0.18], hall: lamp('light-switch'), kitchen: lamp('light-dimmer', state.smart['light-dimmer'] === undefined ? 1 : 0.6), bedroom: state.smart['light-strip'] !== undefined && things.lit('light-strip') ? [0.9, '#c9a0ff'] : [1] });
+    garage.setBag(state.recycling.bag / BALANCE.cardboard.bag);
+    framePhoto(state.character);
+    garage.flask.visible = !state.upgrades.includes('kettle');
+    garage.kettle.visible = !garage.flask.visible;
+    const load = hands ? (isHeavy(hands) ? 0.55 : 0.85) : 1;
+    player.speed = hands ? Math.min(1, load * d.mods.carryMul) : 1;
+    // A warning over each thing that needs you.
+    const spots = undecided(state).map((inc) => {
+      const at = incidentPlace(inc);
+      const match = (t) => t.userData.kind === at.kind && (at.uid === undefined || t.userData.uid === at.uid);
+      const inside = [...kit.targets(), ...garden.targets()].find(match);
+      // Anything wrong through a wall is marked over the door between here and there.
+      if (area === 'house') return inside?.getWorldPosition(new T.Vector3()) ?? new T.Vector3(HOME_X + 11.8, 1.95, 3.75);
+      return (inside ? fixed.find((t) => t.userData.kind === 'housedoor') : [...lab.targets(), ...benchKit.targets(), ...fixed].find(match))?.getWorldPosition(new T.Vector3());
+    }).filter(Boolean);
+    while (markers.length < spots.length) {
+      const m = new T.Sprite(new T.SpriteMaterial({ map: WARNING, depthTest: false, sizeAttenuation: false, toneMapped: false }));
+      m.scale.setScalar(0.055);
+      scene.add(m);
+      markers.push(m);
+    }
+    markers.forEach((m, i) => { m.visible = Boolean(spots[i]); if (spots[i]) m.position.copy(spots[i]).add(new T.Vector3(0, 0.24, 0.1)); });
+  }
+  let routerIs = -1;
+  const refresh = () => app.draw();
+
+  function resize() {
+    const w = Math.max(1, innerWidth);
+    const h = Math.max(1, innerHeight);
+    renderer.setPixelRatio(Math.max(0.4, (Math.min(devicePixelRatio, 2) * graphics.resolution) / 100));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.fov = graphics.fov + (w < h ? 12 : 0);
+    camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize);
+  /** Takes effect at once, except smooth edges, which the browser fixes when the page loads. */
+  function setGraphics(next) {
+    const { shadows, textures } = graphics;
+    graphics = next;
+    renderer.toneMappingExposure = 0.72 * next.brightness;
+    resize();
+    if (next.shadows !== shadows || !next.ready) {
+      const size = SHADOW_SIZE[next.shadows];
+      for (const [light, share] of [[garage.sun, 1], [garage.lamps[0].light, 0.5]]) {
+        light.castShadow = Boolean(size);
+        if (size) light.shadow.mapSize.setScalar(size * share);
+        light.shadow.map?.dispose();
+        light.shadow.map = null;
+      }
+      shadowsStale = true;
+    }
+    if (next.textures !== textures || !next.ready) {
+      sharpness.level = Math.min(next.textures, renderer.capabilities.getMaxAnisotropy());
+      scene.traverse((o) => { for (const m of [o.material].flat()) for (const map of [m?.map, m?.bumpMap]) if (map && map.anisotropy !== sharpness.level) { map.anisotropy = sharpness.level; map.needsUpdate = true; } });
+    }
+    next.ready = true;
+  }
+  setGraphics(graphics);
+  /** What is doing the drawing, for the Graphics menu. */
+  function info() {
+    const gl = renderer.getContext();
+    const more = gl.getExtension('WEBGL_debug_renderer_info');
+    const size = renderer.getDrawingBufferSize(new T.Vector2());
+    return [
+      ['Drawn with', `WebGL ${gl.getParameter(gl.VERSION).match(/\d+(\.\d+)?/)?.[0] ?? '2.0'}`],
+      ['Graphics card', String(more ? gl.getParameter(more.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).slice(0, 90)],
+      ['Picture size', `${size.x} by ${size.y}`],
+      ['Smooth edges', gl.getContextAttributes().antialias ? `On, ${gl.getParameter(gl.SAMPLES)} samples` : 'Off'],
+      ['Triangles', renderer.info.render.triangles.toLocaleString('en-GB')],
+    ];
+  }
+
+  /** One picture. dt in seconds. */
+  function frame(dt, now) {
+    player.sensitivity = game.settings.lookSpeed;
+    player.update(dt, colliders(), active, !still(), ground);
+    home.setStorey(area === 'house' ? levelOf(player.y) : 0);
+    const ajar = game.state.gardenDoor ? 1 : 0;
+    if (gardenDoor !== ajar) { gardenDoor = still() ? ajar : Math.abs(ajar - gardenDoor) < dt / 0.7 ? ajar : gardenDoor + Math.sign(ajar - gardenDoor) * (dt / 0.7); home.setGardenDoor(gardenDoor); shadowsStale = true; }
+    if (show) { aimShowcase(now); people[showing].moves.update(still() ? 0 : dt); if (show === 'character') shadowsStale = true; }
+    const goal = show || game.state.doorOpen ? 1 : 0;
+    if (door !== goal) {
+      door = still() ? goal : Math.abs(goal - door) < dt / 1.6 ? goal : door + Math.sign(goal - door) * (dt / 1.6);
+      shadowsStale = true;
+    }
+    garage.setDoor(door);
+    if (home.swingDoors(game.state.doors, dt, still())) shadowsStale = true;
+    if (things.settle(dt, still())) shadowsStale = true;
+    sights.frame(dt);
+    air.animate(now / 1000, dt, still());
+    moveCat(dt);
+    moveVan(dt);
+    if (latest && [...parcels.values()].some((p) => p.late)) syncParcels(game.state, false);
+    lab.animate(now / 1000, !still());
+    weather.animate(now / 1000, area, !still());
+    if (!still()) { things.animate(now / 1000, area); garden.animate(now / 1000); }
+    if (area === 'house') { aimSun(); if (!still()) for (const { moves } of folk) moves.update(dt); }
+    others.frame(dt, still(), area);
+    const found = active && !show ? find() : null;
+    if (looking && looking !== found) looking.userData.edges.visible = false;
+    looking = found;
+    if (looking) looking.userData.edges.visible = !looking.userData.both;
+    if (shadowsStale) { renderer.shadowMap.needsUpdate = true; shadowsStale = false; }
+    renderer.render(scene, camera);
+    return looking ? offer(looking) : null;
+  }
+
+  return {
+    frame, sync, showcase, setGraphics, info, use, drop, sound, player, renderer,
+    setActive(on) { active = on; if (!on) player.unlock(); },
+    sights, lock: () => player.lock(),
+    /** For tests and for the title screen: stand somewhere, facing somewhere. */
+    stand(x, z, yaw, pitch = -0.1, where = 'garage', y = 0) { go(where); Object.assign(player, { x: x + (where === 'house' ? HOME_X : 0), y, z, yaw, pitch }); },
+    /** How close the lab is, 1 beside it, and whether there is a wall in the way. */
+    hearing: () => (show || area === 'house' ? { near: levelOf(player.y) ? 0.1 : 0.5, wall: true } : { near: 1 - Math.min(1, Math.max(0, Math.hypot(player.x + 0.3, player.z - 0.6) - 1) / 12), wall: player.z > DOOR.z && door < 0.4 }),
+    room: () => (area === 'house' ? roomAt(player.x - HOME_X, player.z, player.y) : 'garage'),
+    area: () => area,
+    target: () => looking?.userData ?? null,
+    solids: colliders,
+    everything: () => ({ house: indoorTargets(), garage: [...fixed, ...things.targets('garage'), ...benchKit.targets(), ...lab.targets()] }),
+    status: (uid) => deviceStatus(game.state, latest, game.state.hw.find((h) => h.uid === uid)),
+  };
+}

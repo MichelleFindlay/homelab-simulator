@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<link rel="icon" href="data:,">
+<title>Home Lab Simulator tests</title>
+<style>body{font:15px/1.5 ui-monospace,monospace;background:#11161a;color:#e9e5d8;padding:1rem}li.bad{color:#ff9a85}</style>
+<h1 id="sum">Running tests</h1>
+<ol id="out"></ol>
+<script type="module">
+  import { runAll } from './suite.js';
+  const out = document.getElementById('out');
+  const { total, failed } = await runAll((name, error) => {
+    const li = document.createElement('li');
+    li.textContent = error ? `FAIL ${name}: ${error.message}` : `ok ${name}`;
+    li.className = error ? 'bad' : '';
+    out.append(li);
+  });
+  document.getElementById('sum').textContent = `${total - failed} of ${total} passed`;
+</script>
+</html>

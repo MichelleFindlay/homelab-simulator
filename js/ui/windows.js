@@ -1,0 +1,274 @@
+// One window for each thing in the garage. They are live: the clock carries on while you look.
+// Each entry returns { title, nodes }. The panels they borrow from are the laptop's.
+import { h, s, button, bar } from './dom.js';
+import { money, signed, trimNumber } from './format.js';
+import { effectFacts, facts, flowSection, generatorSection, inspector, linkCards, logPanel, reason, solarSection, status, upsSection } from './panels.js';
+import { hubSection, smartControl } from './pages.js';
+import { smartGroups, smartThings, whySilent } from '../engine/smart.js';
+import { PROTOCOLS, answers, protocolOf } from '../engine/hub.js';
+import { whyNotTalk } from '../engine/people.js';
+import { cableWanted, whyNotRummage } from '../engine/drawer.js';
+import { PLACES } from '../data/smart.js';
+import { BALANCE } from '../data/balance.js';
+import { ROUTES } from '../data/links.js';
+import { activities, hardware, nameOf, services } from '../engine/content.js';
+import { STATIONS } from '../data/radio.js';
+import { whereIsCat, whyNotShoo } from '../engine/cat.js';
+import { MAX_NAME } from '../engine/names.js';
+import { whyNotThump } from '../engine/desperate.js';
+import { fiddlerWindow } from './fiddler.js';
+import { holidaySection, pileLine, pileList } from './later.js';
+import * as act from '../engine/actions.js';
+import { bagSpace, carried, jobFee, parcelDef, parcelName, spacesUsed, whyNotRecycleAll } from '../engine/parcels.js';
+import { tripChance } from '../engine/power.js';
+import { dateText, durationText } from '../engine/calendar.js';
+
+const pence = (n) => (n < 1 ? `${(n * 100).toFixed(1)}p` : `£${n.toFixed(2)}`);
+const good = (text) => status({ glyph: '●', level: 'ok' }, text);
+const warn = (text) => status({ glyph: '▲', level: 'warn' }, text);
+const bad = (text) => status({ glyph: '✕', level: 'bad' }, text);
+const rows = (list) => h('table', {}, h('tbody', {}, list.map(([label, value]) => h('tr', { 'data-key': label }, h('td', {}, label), h('td', { class: 'num' }, value)))));
+const days = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
+
+function doing(state, id, label) {
+  const def = activities.get(id);
+  const why = act.whyNotActivity(state, id);
+  const cost = act.activityCost(state, def);
+  return h('div', { class: 'row', 'data-key': `do-${id}` }, button(cost ? `${label}, ${money(cost)}` : label, 'activity', { arg: id, why, kind: why ? '' : 'primary' }), why ? reason(why) : h('span', { class: 'dim' }, def.hint));
+}
+const settling = (reasons, target) => h('table', {}, h('tbody', {}, reasons.map(([label, n]) => h('tr', { 'data-key': label }, h('td', {}, label), h('td', { class: 'num' }, signed(n)))),
+  h('tr', { class: 'total', 'data-key': 'total' }, h('th', { scope: 'row' }, 'Settles at'), h('td', { class: 'num' }, String(Math.round(target))))));
+
+// ---- The electricity meter ----
+/** What the numbers on the front should say, part of the way through an hour. */
+export const meterNow = (state, d, part = 0) => state.stats.kwh + (d.power.on ? (d.power.load / 1000) * part : 0);
+export const meterDigits = (kwh) => kwh.toFixed(2).padStart(8, '0');
+
+function meter(state, d, ui) {
+  const { power } = d;
+  const kw = power.load / 1000;
+  const price = BALANCE.pricePerKwh;
+  const risk = tripChance(power.ratio);
+  const last = ui.meterLast ?? state.meterRead;
+  const since = state.stats.kwh - last.kwh;
+  const hungry = [...power.devices].filter((x) => x.watts).sort((a, b) => b.watts - a.watts);
+  return { title: 'Electricity Meter', nodes: [
+    h('div', { class: 'meter-face', 'data-key': 'face' },
+      h('div', { class: 'meter-row' }, h('span', { id: 'meter-digits', class: 'digits' }, meterDigits(meterNow(state, d, ui.part))), h('span', {}, 'kWh')),
+      s('svg', { viewBox: '0 0 240 26', class: 'disc', 'aria-hidden': 'true' }, s('rect', { x: 0, y: 0, width: 240, height: 26, class: 'slot' }), s('rect', { x: 6, y: 9, width: 228, height: 8, rx: 2, class: 'rim' }), s('rect', { id: 'meter-mark', x: 0, y: 9, width: 16, height: 8, class: 'mark' })),
+      h('div', { class: 'meter-row small' }, h('span', {}, 'SINGLE PHASE, MARRIED HOUSEHOLD'), h('span', { class: 'num' }, `${Math.round(power.load).toLocaleString('en-GB')} W now`))),
+    h('p', { 'data-key': 'state' }, power.onBattery ? warn('The mains is off. The battery is carrying everything') : power.on ? good('The mains is on') : bad(state.powerOutUntil > state.hour ? `The mains is off for another ${durationText(state.powerOutUntil - state.hour)}` : 'The mains is off until the incident is dealt with')),
+    h('h3', { 'data-key': 'h1' }, 'What it costs'),
+    h('div', { class: 'costs', 'data-key': 'costs' }, [['An hour', kw * price], ['A day', kw * price * 24], ['A month', power.monthlyCost]].map(([label, n]) => h('div', {}, h('span', { class: 'dim' }, label), h('b', { class: 'num' }, pence(n))))),
+    rows([
+      ['Price for each unit', `${(price * 100).toFixed(0)}p`],
+      ['This month so far', pence(state.ledger.power)],
+      ['Since you moved the car out', pence(state.stats.kwh * price)],
+      [state.hour - last.hour < 24 ? 'Since you last looked, earlier today' : `Since you last looked, ${days(Math.floor((state.hour - last.hour) / 24))} ago`, `${trimNumber(since)} kWh, ${pence(since * price)}`],
+    ]),
+    h('h3', { 'data-key': 'h2' }, `The ${d.stage.circuitName}`),
+    bar('Load', power.load, power.limit, `${trimNumber(power.load)} of ${trimNumber(power.limit)} W`),
+    risk ? h('p', { class: 'status bad', 'data-key': 'risk' }, `✕ Overloaded. About a ${Math.round((1 - (1 - risk) ** 24) * 100)}% chance of tripping each day.`) : null,
+    h('h3', { 'data-key': 'h3' }, 'What is drawing it'),
+    h('table', { 'data-key': 'draw' }, h('tbody', {}, hungry.slice(0, 8).map((x) => h('tr', { 'data-key': `p${x.uid}` }, h('td', {}, nameOf(state.hw.find((o) => o.uid === x.uid))), h('td', { class: 'num' }, `${trimNumber(x.watts)} W`), h('td', { class: 'num' }, `${pence((x.watts / 1000) * price * 24)} a day`))))),
+    hungry.length > 8 ? h('p', { class: 'dim' }, `And ${hungry.length - 8} more, sipping quietly.`) : null,
+  ] };
+}
+
+// ---- The router ----
+function router(state, d) {
+  const n = d.network;
+  const link = n.list[0];
+  const users = Object.keys(state.services).map((id) => services.get(id)).filter((x) => x.up).sort((a, b) => b.up - a.up);
+  const light = (name, level, word) => h('div', { class: `lamp ${level}` }, h('span', { class: 'bulb', 'aria-hidden': 'true' }, { ok: '●', warn: '▲', bad: '✕', off: '○' }[level]), h('span', {}, name), h('b', {}, word));
+  const powered = d.power.on;
+  return { title: 'The Router', nodes: [
+    h('div', { class: 'router-face', 'data-key': 'face' },
+      light('Power', powered ? 'ok' : 'off', powered ? 'On' : 'Off'),
+      light('Internet', !powered ? 'off' : n.up ? 'ok' : 'bad', !powered ? 'Off' : n.up ? 'Up' : 'Down'),
+      light('Upload', !powered || !n.up ? 'off' : n.congested ? 'warn' : 'ok', !powered || !n.up ? 'Off' : n.congested ? 'Full' : 'Fine')),
+    h('p', { 'data-key': 'say' }, !n.up ? bad('No internet. The light is red, and so are you') : n.congested ? warn('The upload is full, so everything outside the house is slow') : good('Connected')),
+    h('h3', { 'data-key': 'h1' }, link.name),
+    facts(link.isp, `${link.up} Mbps up`, `${link.down} Mbps down`, n.latency !== null && `${Math.round(n.latency)} ms right now`, link.monthly ? `${money(link.monthly)} a month` : 'Included with the house'),
+    bar('Upload', n.demand, n.capacity, `${trimNumber(n.demand)} of ${n.capacity} Mbps`),
+    h('h3', { 'data-key': 'h2' }, 'How it gets here'),
+    h('ul', { class: 'plain', 'data-key': 'routes' }, link.routes.map((r) => {
+      const until = state.routesOut[r] ?? 0;
+      return h('li', { 'data-key': r }, n.cut.has(r) ? bad(`Cut: ${ROUTES[r]}${until > state.hour ? `, back in ${durationText(until - state.hour)}` : ''}`) : good(`Intact: ${ROUTES[r]}`));
+    })),
+    h('h3', { 'data-key': 'h3' }, 'What is using the upload'),
+    users.length ? rows(users.map((x) => [x.name, `${x.up} Mbps`])) : h('p', { class: 'empty', 'data-key': 'none' }, 'Nothing yet.'),
+    h('h3', { 'data-key': 'h4' }, 'Change your plan'),
+    linkCards(state),
+  ] };
+}
+
+// ---- A device ----
+/** Its name, and what you do to it when nobody is looking. */
+export function deviceExtras(state, item, ui) {
+  const why = whyNotThump(state, item.uid);
+  return h('div', { class: 'extras', 'data-key': `x${item.uid}` },
+    h('div', { class: 'naming' }, h('label', { class: 'field' }, 'What do you call it?', h('input', { type: 'text', 'data-name': item.uid, maxlength: MAX_NAME, value: item.name ?? '', placeholder: hardware.get(item.id).name, autocomplete: 'off', spellcheck: 'false' })), button('Name it', 'rename', { arg: item.uid }), button('Suggest one', 'suggestName', { arg: item.uid })),
+    ui.selected === item.uid && ui.walk ? null : h('div', { class: 'row' }, button('Hit it', 'thump', { arg: item.uid, why }), why ? reason(why) : h('span', { class: 'dim' }, 'Flat-handed, on the left. It works more often than it should.')));
+}
+function device(state, d, ui) {
+  const item = state.hw.find((x) => x.uid === ui.device);
+  const def = hardware.get(item.id);
+  const info = d.power.devices.find((x) => x.uid === item.uid);
+  return { title: nameOf(item), nodes: [
+    h('div', { class: 'device-plate', 'data-key': 'plate' }, h('span', { class: 'tape-label' }, def.tag), h('span', { class: 'num' }, `${trimNumber(info.watts)} W, ${pence((info.watts / 1000) * BALANCE.pricePerKwh * 24)} a day`)),
+    item.name ? h('p', { class: 'dim', 'data-key': 'really' }, `${def.name}, really.`) : null, ...inspector(state, d, item.uid).slice(1), deviceExtras(state, item, ui), def.ups ? upsSection(state, d.power) : null,
+    def.genW ? generatorSection(state, d) : null, def.spot === 'roof' ? solarSection(state, d) : null, def.kind === 'power' && def.spot ? flowSection(state, d) : null, def.kind === 'smarthome' ? hubSection(state, d) : null,
+  ] };
+}
+
+// ---- The bench, the shelf and the recycling ----
+function bench(state, d) {
+  const job = state.parcels.find((p) => p.where === 'bench');
+  const waiting = state.parcels.filter((p) => p.kind === 'job' && p !== job);
+  const total = job && Math.max(1, Math.round(parcelDef(job).hours));
+  return { title: 'The Workbench', nodes: [
+    job ? h('div', { class: 'card', 'data-key': `j${job.uid}` }, h('div', { class: 'row between' }, h('h3', {}, parcelName(job)), h('span', { class: 'num' }, `Pays ${money(jobFee(state, parcelDef(job)))}`)),
+      h('p', { class: 'dim' }, parcelDef(job).note),
+      job.ready ? h('p', {}, status({ glyph: '✓', level: 'ok' }, `Mended. ${parcelDef(job).done}`)) : bar('Being mended', total - (job.at - state.hour), total, `${durationText(Math.max(1, job.at - state.hour))} left`, { warnAt: 2, badAt: 2 }),
+      job.ready ? h('div', { class: 'row' }, button('Pick it up', 'lift', { arg: job.uid, kind: 'primary', why: carried(state) ? 'Your hands are full' : null }), h('span', { class: 'dim' }, 'Then put it down on the drive to be paid.')) : null)
+      : h('p', { class: 'empty', 'data-key': 'none' }, 'Nothing on the bench but the laptop, a mug ring and a screw from something.'),
+    waiting.length ? [h('h3', { 'data-key': 'h1' }, 'Waiting to be mended'), h('ul', { class: 'plain', 'data-key': 'list' }, waiting.map((p) => h('li', { 'data-key': p.uid }, parcelName(p), h('span', { class: 'dim' }, ` ${{ drive: 'on the drive', garage: 'on the floor', shelf: 'on the storage shelf', carried: 'in your hands' }[p.where]}`))))] : null,
+    h('p', { class: 'dim', 'data-key': 'foot' }, `${state.stats.jobs} ${state.stats.jobs === 1 ? 'repair' : 'repairs'} handed back so far. ${d.mods.jobMul > 1 ? 'Word has got round.' : 'Neighbours leave them on the drive. Bring one to the bench and press E.'}`),
+  ] };
+}
+
+function storage(state) {
+  const boxes = state.parcels.filter((p) => p.where === 'shelf').sort((a, b) => a.slot - b.slot);
+  const why = carried(state) ? 'Your hands are full' : null;
+  return { title: 'The Storage Shelf', nodes: [
+    bar('Spaces', spacesUsed(state), BALANCE.storage.spaces, `${spacesUsed(state)} of ${BALANCE.storage.spaces}`, { warnAt: 2 }),
+    boxes.length ? h('ul', { class: 'cards', 'data-key': 'boxes' }, boxes.map((p) => {
+      const def = parcelDef(p);
+      return h('li', { class: 'card', 'data-key': p.uid }, h('h3', {}, def.name), h('p', { class: 'dim' }, def.desc ?? def.note), p.kind === 'upgrade' ? facts(effectFacts(def.effects)) : null,
+        h('div', { class: 'row' }, button('Take it down', 'lift', { arg: p.uid, why, attrs: { 'aria-label': `Take down ${def.name}` } })));
+    })) : h('p', { class: 'empty', 'data-key': 'none' }, 'Empty. Enjoy it. Nobody has ever seen one of these empty twice.'),
+    h('p', { class: 'dim', 'data-key': 'foot' }, 'Boxes keep here for as long as you like. Rack servers take two spaces. Left on the drive, they get "looked after" by next door.'),
+  ] };
+}
+
+function recycling(state, d, ui) {
+  const { bag } = BALANCE.cardboard;
+  const left = Math.max(1, Math.ceil((state.recycling.nextAt - state.hour) / 24));
+  return { title: 'The Recycling Bag', nodes: [
+    bar('In the bag', state.recycling.bag, bag, `${state.recycling.bag} of ${bag} boxes`, { warnAt: 1, badAt: 1 }),
+    rows([['Collected', left === 1 ? 'Tomorrow' : `In ${days(left)}`], ['Cardboard in the garage', String(state.cardboard)], ['Recycled so far', String(state.recycling.total)]]),
+    ui.walk ? null : h('div', { class: 'row' }, button('Take the cardboard out', 'recycleAll', { why: whyNotRecycleAll(state) })),
+    h('p', { class: 'dim', 'data-key': 'foot' }, bagSpace(state) ? 'Cardboard only. There is a leaflet about it. There is a second leaflet about the first leaflet.' : 'Full. The council will empty it when the calendar on the fridge says so, and not before.'),
+  ] };
+}
+
+const cardboard = (state) => ({ title: 'A Pile of Cardboard', nodes: [
+  h('p', { 'data-key': 'p' }, state.cardboard ? `${state.cardboard} flattened ${state.cardboard === 1 ? 'box' : 'boxes'}. You can carry ${BALANCE.cardboard.hands} at once.` : 'Gone. You can see the floor. It was better before.'),
+  h('p', { class: 'dim', 'data-key': 'q' }, `The household starts to mention it above ${BALANCE.cardboard.ignoreUpTo}.`),
+] });
+
+// ---- People, and things that are not computers ----
+const notebook = (state) => ({ title: 'The Notebook', nodes: [doing(state, 'docs', 'Write it down'), h('div', { class: 'paper', 'data-key': 'paper' }, ...logPanel(state, 40).slice(1))] });
+const kettle = (state, d) => ({ title: state.upgrades.includes('kettle') ? 'The Kettle' : 'The Flask', nodes: [
+  doing(state, 'tea', 'Have a cup of tea'), h('h3', { 'data-key': 'h' }, `Your Sanity is ${Math.round(state.sanity)}`), settling(d.sanityReasons, d.sanityTarget),
+  h('p', { class: 'dim', 'data-key': 'foot' }, 'It drifts towards that number. At zero, there are goats.')] });
+const frontdoor = (state, d) => ({ title: 'The Front Door', nodes: [
+  h('p', { 'data-key': 'say' }, state.approval > 75 ? 'They have their coats on already. Somebody is humming.' : state.approval > 45 ? 'They would come, if you asked. They would like the phone to stay here.' : state.approval > 20 ? 'You could take them out. You could start by saying sorry, and let the pudding do the rest.' : 'There is a suitcase in the hall. You think it is yours.'),
+  bar('Household Approval', Math.round(state.approval), 100, `${Math.round(state.approval)} of 100`, { warnAt: 2 }),
+  doing(state, 'dinner', 'Take the family out'), holidaySection(state), h('h3', { 'data-key': 'h' }, 'What they are thinking'), settling(d.approvalReasons, d.approvalTarget),
+  h('p', { class: 'dim', 'data-key': 'foot' }, 'It drifts towards that number. At zero, the lab goes out with the recycling.')] });
+/** One thing in the house or garden, up close. */
+function thing(state, d, ui) {
+  const def = smartThings.get(ui.thing);
+  const on = state.smart[def.id];
+  const group = smartGroups.get(def.group);
+  const have = group.items.filter((x) => state.smart[x.id] !== undefined).length;
+  return { title: def.name, nodes: [
+    h('p', { 'data-key': 'say' }, on === undefined ? 'It has a switch, or it does not need one. It has worked perfectly for years. You have had an idea.' : !answers(state, d, def.id) ? bad(whySilent(state, d, def.id)) : on ? good(def.says) : status({ glyph: '○', level: 'off' }, 'Off. It is waiting to be asked by a computer')),
+    h('div', { class: 'row', 'data-key': 'do' }, smartControl(state, d, def, false)),
+    rows([['Where', PLACES[def.place].replace('the ', '')], ['Speaks', PROTOCOLS[protocolOf(def.id)].name], ['Smart things in the house', `${d.smart.total} of ${d.smart.of}`], [`${group.name}, converted`, `${have} of ${group.items.length}`]]),
+    h('p', { class: 'dim', 'data-key': 'foot' }, 'Finishing the set is worth: ', effectFacts(group.bonus).join(', '), '.'),
+  ] };
+}
+function person(state, d, ui) {
+  const p = d.people.find((x) => x.def.id === ui.person);
+  const why = whyNotTalk(state, p.def.id);
+  return { title: p.def.name, nodes: [
+    h('div', { class: 'who', 'data-key': 'who' }, h('img', { class: 'portrait', src: `assets/portraits/${p.def.model}.webp`, alt: '', width: 160, height: 160 }), h('p', { class: 'dim' }, p.def.about)),
+    h('p', { class: 'bubble', 'data-key': 'say' }, p.def.says[p.level]),
+    bar('Mood', Math.round(p.mood), 100, `${Math.round(p.mood)}, heading for ${Math.round(p.target)}`, { warnAt: 9, badAt: 9 }),
+    h('div', { class: 'row', 'data-key': 'do' }, button(`Sit down with ${p.def.name}`, 'talk', { arg: p.def.id, why, kind: why ? '' : 'primary' }), why ? reason(why) : h('span', { class: 'dim' }, 'Mood +8. Do not mention computers.')),
+    h('h3', { 'data-key': 'h' }, 'On their mind'), p.reasons.length ? rows(p.reasons.map(([words, n]) => [words, signed(n)])) : h('p', { class: 'dim', 'data-key': 'none' }, 'Nothing. It is suspicious.'),
+  ] };
+}
+function drawer(state) {
+  const why = whyNotRummage(state);
+  const wanted = cableWanted(state);
+  return { title: 'The Drawer of Cables', nodes: [
+    h('p', { 'data-key': 'say' }, wanted ? warn(`You are looking for ${wanted}. It is not in here. You know it is not in here`) : 'It opens as far as the thing that stops it opening. Everything in it might be useful, which is why it is still in it.'),
+    h('div', { class: 'row', 'data-key': 'do' }, button('Have a rummage', 'rummage', { why, kind: why ? '' : 'primary' }), why ? reason(why) : h('span', { class: 'dim' }, 'It may save you. It will not have the cable you need.')),
+    state.drawer.part ? h('p', { 'data-key': 'part' }, good('You have a mystery part. The next fix is free')) : null,
+    rows([['Rummages', String(state.drawer.draws)], ['Cables found just after buying another', String(state.drawer.found)], ['Cables in total', 'Yes']]),
+    logRow(state),
+  ] };
+}
+const logRow = (state) => { const last = [...state.log].reverse().find((x) => x.text.startsWith('The Drawer of Cables')); return last ? h('p', { class: 'dim', 'data-key': 'last' }, last.text.replace('The Drawer of Cables', 'Last time')) : null; };
+const cat = (state) => ({ title: 'The Cat', nodes: [
+  h('p', { 'data-key': 'say' }, state.hour - (state.activityAt.cat ?? -1e9) < 24 ? 'It has been stroked, and is considering whether that was a mistake.' : 'It has a name. It does not answer to it. It would like you to know it could switch everything off.'),
+  doing(state, 'cat', 'Stroke the cat'),
+  h('div', { class: 'row', 'data-key': 'shoo' }, button('Move it', 'shoo', { why: whyNotShoo(state) }), whyNotShoo(state) ? reason(whyNotShoo(state)) : h('span', { class: 'dim' }, 'It will be back.')),
+  rows([['Job title', 'Head of Physical Security'], ['Currently', whereIsCat(state)], ['Cables chewed', String(state.stats.chewed)], ['Incidents it will admit to', '0']])] });
+const freezer = (state, d) => ({ title: 'The Freezer', nodes: [
+  h('p', { 'data-key': 'say' }, 'Peas, more peas, and something in foil dated the year you moved in.'),
+  rows([['In there', d.power.grid ? '−18°C' : '−18°C, for now'], ['Out here', `${Math.round(d.temp)}°C`], ['Shares a socket with', 'The lab, and knows it'], ['Bags of peas', '3']]),
+  h('p', { class: 'dim', 'data-key': 'foot' }, d.power.grid ? 'It was here first. It has never once asked for a firmware update.' : 'The power is off. The peas have started a clock of their own.')] });
+const bicycle = (state) => ({ title: 'The Bicycle', nodes: [
+  h('p', { 'data-key': 'say' }, 'You will ride it when things calm down. It has a cobweb, and the cobweb has a cobweb.'),
+  rows([['Miles this year', '0.0'], ['Days since you said you would', String(Math.floor(state.hour / 24))], ['Tyres', 'Philosophical'], ['Basket', 'Contains a network cable']])] });
+const mower = (state) => ({ title: 'The Mower', nodes: [
+  h('p', { 'data-key': 'say' }, 'The lawn is a documentation problem.'),
+  rows([['Length of the grass', `${(6 + (state.hour / 24) * 0.12).toFixed(1)} cm`], ['Fuel', 'Some'], ['Last serviced', 'Is that a thing people do'], ['Next door\'s lawn', 'Immaculate. Pointedly']])] });
+const bin = (state) => ({ title: 'The Wheelie Bin', nodes: [
+  h('p', { 'data-key': 'say' }, 'Household waste only. There is a power supply at the bottom that says otherwise.'),
+  rows([['Collected', 'Wednesday, or the other Wednesday'], ['Belongs to', 'Number 14, according to the paint'], ['Contents', `${Math.min(99, 20 + Math.floor(state.hour / 24) % 14 * 6)}% full`]]),
+  h('p', { class: 'dim', 'data-key': 'foot' }, 'Cardboard goes in the bag next to it.')] });
+const photo = (state, d, ui) => ({ title: 'Employee of the Month', nodes: [ui.portrait(state.character, state.player), h('p', { class: 'dim', 'data-key': 'foot' }, `Awarded ${dateText(state.hour)}, and every month before that. There is one employee.`)] });
+
+// ---- The radio ----
+function radio(state, d, ui) {
+  const { radio: on, station, musicVolume } = ui.settings;
+  const now = STATIONS.find((x) => x.id === station) ?? STATIONS[0];
+  return { title: 'The Radio', nodes: [
+    h('div', { class: 'radio-face', 'data-key': 'face' }, h('div', { class: 'dial', 'aria-hidden': 'true' }, STATIONS.map((x) => h('span', { class: x === now ? 'on' : '' }, x.freq)), h('i', { style: `--at:${STATIONS.indexOf(now) / (STATIONS.length - 1)}` })),
+      h('p', { 'data-key': 'now' }, !on ? status({ glyph: '○', level: 'off' }, 'Off. You can hear the lab thinking') : !d.power.on ? bad('No electricity. It has gone very quiet') : good(`${now.freq}, ${now.name}`)), on ? h('p', { class: 'dim', 'data-key': 'track' }, now.track) : null),
+    h('div', { class: 'row', 'data-key': 'do' }, button(on ? 'Turn it off' : 'Turn it on', 'radio', { kind: 'primary', attrs: { 'aria-pressed': String(on) } }), h('label', { class: 'field vol' }, 'Volume', h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: musicVolume, 'data-setting': 'musicVolume' }))),
+    h('fieldset', { class: 'picker', 'data-key': 'stations' }, h('legend', {}, 'Stations'), STATIONS.map((x) => h('button', { type: 'button', class: 'pick-card', 'data-key': x.id, 'data-act': 'station', 'data-arg': x.id, 'aria-pressed': String(x === now) }, h('b', {}, `${x.freq} ${x.name}`), h('span', {}, x.about)))),
+  ] };
+}
+// ---- The pile, and upstairs ----
+const pile = (state) => ({ title: 'The Pile', nodes: [h('p', { 'data-key': 'say' }, pileLine(state)), pileList(state), h('p', { class: 'dim', 'data-key': 'foot' }, 'Listing something puts it on the internet with a photograph of your foot in it.')] });
+const kitdesk = (state, d) => ({ title: 'Kit\'s Desk', nodes: [
+  h('p', { 'data-key': 'say' }, 'Three energy drinks, a sock, and a screen showing your graphs. You did not give anybody your graphs.'),
+  rows([['Ping', d.network.up && d.network.latency !== null ? `${Math.round(d.network.latency)} ms. Kit has opinions` : 'None. Kit has more opinions'], ['Block game', state.services.game ? 'Open' : 'Not installed. You have been told'], ['Password', 'The same as yours. You should change yours'], ['Homework', 'Rendering']])] });
+const lofthatch = (state) => ({ title: 'The Loft Hatch', nodes: [
+  h('p', { 'data-key': 'say' }, state.fiddler.desk >= 5 ? 'You have been up there. It is still running. You wave at the hatch now.' : 'You are fairly sure there is nothing up there. Something up there is warm.'),
+  rows([['Insulation', 'Yes, and somebody else\'s'], ['Christmas decorations', '4 boxes'], ['Network cables you ran and forgot', '1, live'], ['DESKTOP-7F3K', state.fiddler.desk >= 5 ? 'Found' : 'Never heard of it']])] });
+const sparebed = (state) => ({ title: 'The Spare Room', nodes: [
+  h('p', { 'data-key': 'say' }, 'For guests. There have been no guests since the garage started humming.'),
+  rows([['Under the bed', 'The box for every router you have owned'], ['On the bed', 'Coats'], ['Would make', 'A lovely second site'], ['Household view of that', 'No']])] });
+const boxdesk = (state, d) => ({ title: 'Sam\'s Desk', nodes: [
+  h('p', { 'data-key': 'say' }, d.network.up ? 'There is a call going on. You are in the background of it now. Several people have waved.' : 'The call has frozen on Sam, mid-word, eyes shut. It has been like that for a while.'),
+  rows([['Broadband', d.network.up ? (d.network.congested ? 'Struggling, and blamed on you' : 'Fine, and nobody has said so') : 'Gone'], ['Noise from the garage', `${trimNumber(d.noise)} of ${d.stage.noiseTolerance} tolerated`], ['Background', 'A photograph of a tidier room'], ['Notes', '"Ask about the shed"']])] });
+const airing = (state, d) => ({ title: 'The Airing Cupboard', nodes: [
+  h('p', { 'data-key': 'say' }, 'Warm, dry, dark, and near the middle of the house. You have measured it. Twice. The towels know.'),
+  rows([['Temperature', '27°C'], ['Would fit', 'One small switch, and nobody would ever find it'], ['Temperature in the garage', `${Math.round(d.temp)}°C`], ['Towels', 'Folded, and against the idea']])] });
+
+const WINDOWS = { radio, pile, kitdesk, lofthatch, sparebed, boxdesk, airing, fiddler: fiddlerWindow, meter, router, device, bench, storage, recycling, cardboard, notebook, kettle, frontdoor, thing, person, drawer, cat, freezer, bicycle, mower, bin, photo };
+
+export function windowNodes(kind, state, d, ui) {
+  const { title, nodes } = WINDOWS[kind](state, d, ui);
+  // No two windows look alike, and none looks like the laptop.
+  return [h('div', { class: 'win-head', 'data-key': 'head' }, h('h2', { id: 'dialog-title', tabindex: '-1' }, title), button(ui.walk ? 'Step back' : 'Close', 'close', { small: true, attrs: { title: 'E or Esc' } })),
+    h('div', { class: 'win-body', 'data-key': 'body' }, nodes)];
+}

@@ -1,0 +1,23 @@
+// Things the player can do by hand. cooldownDays: how long before doing it again.
+export const ACTIVITIES = [
+  { id: 'tea', name: 'Have a cup of tea', stage: 1, at: 'the little table', cost: 2, cooldownDays: 4, effects: { sanity: 6 },
+    hint: 'Sanity +6', log: 'You had a cup of tea. Nothing broke. You found this suspicious.' },
+  { id: 'docs', name: 'Write it down', stage: 1, at: 'the notebook on the bench', cost: 0, cooldownDays: 8, effects: { chaos: -6, sanity: -3 },
+    hint: 'Chaos −6, Sanity −3, and future you knows what is going on', log: 'You documented the lab. The document says "see other document".' },
+  { id: 'cat', name: 'Stroke the cat', stage: 1, cost: 0, cooldownDays: 3, at: 'the cat, wherever that is', effects: { sanity: 2 },
+    hint: 'Sanity +2', log: 'You stroked the cat. The cat permitted this. For a moment there were no computers.' },
+  { id: 'dinner', name: 'Take the household out', stage: 1, at: 'the door to the house', cost: 38, costScales: true, cooldownDays: 18, effects: { approval: 11, sanity: 3 },
+    hint: 'Approval +11, Sanity +3', log: 'You took the household out for tea. You only checked your phone twice, and one of those was genuine.' },
+  { id: 'restore', name: 'Test a restore', stage: 3, cost: 0, cooldownDays: 5, needsService: 'backup', effects: { sanity: -3 }, special: 'restoreTest',
+    hint: 'Proves the backups work, Sanity −3', log: '' },
+  { id: 'upstest', name: 'Test the UPS', stage: 4, cost: 0, cooldownDays: 7, needsTag: 'ups', effects: { sanity: -2 }, special: 'upsTest',
+    hint: 'Finds out if the battery is real, Sanity −2', log: '' },
+  { id: 'gentest', name: 'Test-run the generator', stage: 5, at: 'the generator', cost: 0, cooldownDays: 10, needsTag: 'generator', effects: {}, special: 'genTest',
+    hint: 'Keeps it willing to start', log: '' },
+  { id: 'washpanels', name: 'Wash the solar panels', stage: 5, at: 'the ladder', cost: 0, cooldownDays: 6, needsTag: 'solar', effects: { sanity: -1 }, special: 'washPanels',
+    hint: 'Clean panels make more, Sanity −1', log: '' },
+  { id: 'powerdrill', name: 'Pull the main switch', stage: 5, cost: 0, cooldownDays: 4, effects: { sanity: -4 }, special: 'powerDrill',
+    hint: 'Twelve hours with no mains, on purpose. Passes if nothing goes down. Sanity −4', log: '' },
+  { id: 'nodedrill', name: 'Pull the plug on a server', stage: 5, cost: 0, cooldownDays: 4, needsService: 'hamgr', effects: { sanity: -4 }, special: 'nodeDrill',
+    hint: 'Takes away the busiest one in the cluster for twelve hours. Passes if nothing stays down. Sanity −4', log: '' },
+];

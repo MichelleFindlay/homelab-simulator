@@ -1,0 +1,408 @@
+// More simulation tests: resilience, the household rules, the smart home, the command line, saves on Patch, and playing together.
+import { newGame, addHardware } from '../js/engine/state.js';
+import { tick } from '../js/engine/sim.js';
+import { derive } from '../js/engine/derive.js';
+import * as act from '../js/engine/actions.js';
+import { exportSave, importSave } from '../js/engine/save.js';
+import { startIncident } from '../js/engine/incidents.js';
+import { hardware, incidents, services } from '../js/engine/content.js';
+import { convert, smartThings, whyNotConvert, whySilent } from '../js/engine/smart.js';
+import { flick } from '../js/engine/scenes.js';
+import { PROTOCOLS, protocolOf, radios } from '../js/engine/hub.js';
+import { SPEAKS } from '../js/data/smart.js';
+import { CLUES, BY_HAND } from '../js/data/terminal.js';
+import { complete, newSession, runLine } from '../js/engine/terminal.js';
+import { OPS, perform } from '../js/engine/ops.js';
+import { actAs, carried, letGo } from '../js/engine/parcels.js';
+import { automate, oopsChance } from '../js/engine/automation.js';
+import { hostFriend, answer } from '../js/engine/friends.js';
+import { rummage } from '../js/engine/drawer.js';
+import { makeChange, runChanges, windowAt } from '../js/engine/changes.js';
+import { isMystery, workOut, writeUp } from '../js/engine/docs.js';
+import { patchAll } from '../js/engine/security.js';
+import { talk } from '../js/engine/people.js';
+import { startGenerator, generatorRunning } from '../js/engine/generator.js';
+import { emptyPlan, layoutOf, migrate } from '../js/engine/migrate.js';
+import { join, clusterStatus } from '../js/engine/cluster.js';
+import { weatherAt } from '../js/engine/weather.js';
+import { createSaves, tagOf } from '../js/saves.js';
+import { mergeBoards } from '../js/board.js';
+import { pack, unpack, createTogether } from '../js/net.js';
+
+const assert = (ok, message = 'expected true') => { if (!ok) throw new Error(message); };
+const equal = (a, b, message = '') => { const [x, y] = [JSON.stringify(a), JSON.stringify(b)]; if (x !== y) throw new Error(`${message} expected ${y?.slice(0, 200)}, got ${x?.slice(0, 200)}`); };
+const must = (r) => { assert(r.ok, r.text); return r; };
+/** Waits until something is so, or gives up after two seconds and lets the test say what was wrong. */
+const until = async (test) => { for (let i = 0; i < 400 && !test(); i++) await pause(5); };
+const pause = (ms = 5) => new Promise((resolve) => { setTimeout(resolve, ms); });
+function lab(stage = 3, kit = []) {
+  const s = newGame('more');
+  Object.assign(s, { stage, money: 50000, rep: 5000, nextIncidentAt: 1e9, nextJobAt: 1e9 });
+  for (const id of kit) addHardware(s, id);
+  return s;
+}
+const run = (s, n) => { for (let i = 0; i < n; i++) tick(s); return s; };
+
+// ---- A stand-in for Patch's saves ----
+function fakeStore(values = {}) {
+  const at = new Map(Object.entries(values));
+  const read = new Map();
+  return {
+    at, down: false,
+    async get(key) { if (this.down) throw new Error('unreachable'); read.set(key, at.get(key)); return structuredClone(at.get(key) ?? null); },
+    async set(key, value) { if (this.down) throw new Error('unreachable'); if (JSON.stringify(read.get(key)) !== JSON.stringify(at.get(key))) throw Object.assign(new Error('conflict'), { code: 'save_conflict' }); if (value === null) at.delete(key); else at.set(key, structuredClone(value)); read.set(key, at.get(key)); },
+  };
+}
+const fakePatch = ({ player = null, saves = fakeStore(), localSaves = fakeStore() } = {}) => ({ has: () => true, getPlayer: async () => player, saves, localSaves });
+function open(patch, disk = new Map()) {
+  const saves = createSaves({ names: { save: 'save', aside: 'aside', board: 'board' }, disk: { read: (k) => disk.get(k) ?? null, write: (k, v) => { disk.set(k, v); return true; } }, patch: () => patch, mergeBoards, every: 1, retry: 20, patience: 50 });
+  return saves.open().then(() => saves);
+}
+const runAt = (name, hour) => { const s = newGame(name, { run: name }); s.hour = hour; return exportSave(s); };
+
+// ---- A stand-in for a room ----
+function fakeRoom() {
+  const seats = [];
+  const everyone = () => seats.map((s) => ({ id: s.id, name: s.id }));
+  let data = null;
+  const seat = (id) => {
+    const on = {};
+    const me = { id, fire: (t, ...a) => (on[t] ?? []).forEach((f) => f(...a)) };
+    me.room = {
+      code: 'AB12CD', me: { id }, get players() { return everyone(); }, get host() { return seats[0]?.id; }, get isHost() { return seats[0] === me; }, get data() { return data; },
+      on: (t, f) => (on[t] ??= []).push(f), setData: (d) => { data = d; }, stream() {}, invite: async () => ({ copied: true, link: '' }),
+      send: (m, { to } = {}) => { const text = JSON.stringify(m); assert(text.length <= 16384, 'a message too big for Patch'); for (const s of seats) if (s !== me && (!to || to === s.id)) queueMicrotask(() => s.fire('message', JSON.parse(text), id)); },
+      leave: () => { const was = seats[0]; seats.splice(seats.indexOf(me), 1); for (const s of seats) { s.fire('leave', { id, name: id }); if (was !== seats[0]) s.fire('host', seats[0].id); } },
+    };
+    seats.push(me);
+    for (const s of seats) if (s !== me) s.fire('join', { id, name: id });
+    return me.room;
+  };
+  return { seat };
+}
+function player(rooms, id, state) {
+  const game = { state, paused: true, speed: 1, hasRun: true, settings: {}, changed() {} };
+  const patch = { has: () => true, rooms: { create: async () => rooms.seat(id), join: async () => rooms.seat(id) } };
+  const together = createTogether({ patch: () => patch, game, tell() {}, changed() {}, arrived() {} });
+  return { game, together };
+}
+
+export const MORE = {
+  // ---- Stage 5 ----
+  'cluster: three machines make a vote, two do not': () => {
+    const s = lab(5, ['switch24', 'r1u', 'r1u', 'r1u']);
+    const [a, b, c] = s.hw.filter((x) => x.id === 'r1u');
+    must(join(s, a.uid)); must(join(s, b.uid));
+    assert(!clusterStatus(s).ok);
+    must(join(s, c.uid));
+    assert(clusterStatus(s).ok);
+    a.status = 'failed';
+    assert(clusterStatus(s).ok, 'should survive losing one');
+    b.status = 'failed';
+    assert(!clusterStatus(s).ok, 'should not survive losing two');
+  },
+  'generator: needs fuel, starts, and burns it while the mains is off': () => {
+    const s = lab(5, ['r1u', 'generator']);
+    assert(!startGenerator(s).ok, 'started on nothing');
+    s.generator.fuel = 20;
+    s.generator.ranAt = s.hour;
+    for (let i = 0; i < 40 && !s.generator.on; i++) startGenerator(s);
+    assert(generatorRunning(s));
+    s.powerOutUntil = s.hour + 10;
+    assert(derive(s).power.on, 'the lab should be on');
+    run(s, 4);
+    assert(s.generator.fuel < 20, 'it should use fuel');
+  },
+  'solar: panels cut the bill': () => {
+    const dark = lab(5, ['r1u']);
+    const lit = lab(5, ['r1u', 'solar', 'solar', 'solar']);
+    dark.hour = lit.hour = 24 * 120;
+    run(dark, 72); run(lit, 72);
+    assert(lit.stats.solarKwh > 0 && dark.stats.solarKwh === 0);
+  },
+  // ---- The rules ----
+  'household: one person unplugging something is not everybody': () => {
+    const s = lab();
+    s.people.pat = 20;
+    const before = { ...s.people };
+    must(talk(s, 'pat'));
+    assert(s.people.pat > before.pat);
+    equal(s.people.sam, before.sam);
+    assert(!talk(s, 'pat').ok, 'not twice in a row');
+  },
+  'documentation: debt makes incidents arrive as ???, and writing it down clears them': () => {
+    const s = lab();
+    s.debt = 0;
+    assert(!isMystery(s));
+    s.debt = 100;
+    let inc;
+    for (let i = 0; i < 40 && !inc?.unclear; i++) { s.active = []; inc = startIncident(s, 'hum'); }
+    assert(inc.unclear);
+    must(workOut(s, inc.uid));
+    assert(!inc.unclear);
+    writeUp(s);
+    equal(s.debt, 55);
+  },
+  'change windows: 3am and Friday are booked for the right time': () => {
+    const s = lab(3);
+    s.hour = 24 * 30 + 10;
+    equal(windowAt(s, 'night') % 24, 3);
+    const friday = windowAt(s, 'friday');
+    equal([Math.floor(friday / 24) % 7, friday % 24], [4, 19]);
+    makeChange(s, 'spur', 'night');
+    assert(!s.upgrades.includes('spur'));
+    s.hour = windowAt(s, 'night');
+    runChanges(s);
+    assert(s.upgrades.includes('spur') && s.stats.nights === 1);
+  },
+  'the drawer: never has the cable until you have bought one': () => {
+    const s = lab();
+    startIncident(s, 'cable-needed');
+    for (let i = 0; i < 25; i++) { s.drawer.at = 0; must(rummage(s)); }
+    equal(s.drawer.found, 0);
+    s.active = [];
+    s.flags['bought-cable'] = 1;
+    s.drawer.at = 0;
+    must(rummage(s));
+    equal(s.drawer.found, 1);
+  },
+  'security: patches go stale, and patching brings them back': () => {
+    const s = lab();
+    run(s, 24 * 30);
+    assert(s.patch < 80, `still ${s.patch}`);
+    must(patchAll(s));
+    equal(s.patch, 100);
+  },
+  'automation: more of it means more ways to be wrong at once': () => {
+    const s = lab(4, ['tower', 'nas4']);
+    equal(oopsChance(s), 0);
+    must(automate(s, 'dust'));
+    const one = oopsChance(s);
+    must(automate(s, 'patch'));
+    assert(one > 0 && oopsChance(s) > one);
+  },
+  'friends: pay, and then telephone': () => {
+    const s = lab(4, ['tower', 'nas4']);
+    for (const x of ['blog', 'bot', 'files', 'startpage']) must(act.deploy(s, x));
+    run(s, 20);
+    const before = derive(s).income;
+    const id = ['mum', 'dave', 'auntie', 'choir'].find((x) => hostFriend(s, x).ok);
+    assert(id, 'nobody wanted hosting');
+    assert(derive(s).income >= before);
+    for (let i = 0; i < 24 * 60 && !s.calls.length; i++) tick(s);
+    assert(s.calls.length, 'nobody rang in two months');
+    must(answer(s, s.calls[0].uid, 'help'));
+  },
+  'weather: the same seed has the same weather, and a year has some of each': () => {
+    const s = lab();
+    const year = Array.from({ length: 360 * 3 }, (_, d) => weatherAt(s, d * 24));
+    equal(year.slice(0, 50), Array.from({ length: 50 }, (_, d) => weatherAt(lab(), d * 24)));
+    equal([...new Set(year)].sort(), ['fair', 'frost', 'heatwave', 'rain', 'storm']);
+  },
+  // ---- The smart home ----
+  'smart: every thing speaks one protocol, and there is hardware for each': () => {
+    const listed = Object.values(SPEAKS).flat();
+    equal(listed.filter((id) => !smartThings.has(id)), []);
+    equal(listed.length, new Set(listed).size, 'one protocol each');
+    const s = lab(4, ['hagreen', 'zbt2', 'zbt2', 'zwa2', 'aux2']);
+    equal(Object.keys(PROTOCOLS).filter((p) => !radios(s).has(p)), []);
+    s.money = 1e6;
+    for (const id of smartThings.keys()) must(convert(s, id));
+    equal(derive(s).smart.lost, 0);
+  },
+  'smart: one stick does Zigbee, and a second does Thread': () => {
+    const s = lab(3, ['hagreen']);
+    equal([...radios(s)], ['wifi']);
+    addHardware(s, 'zbt2');
+    equal([radios(s).has('zigbee'), radios(s).has('thread')], [true, false]);
+    addHardware(s, 'zbt2');
+    assert(radios(s).has('thread'));
+  },
+  'smart: no radio, no conversion, and losing the radio loses the thing': () => {
+    const s = lab(3, ['hagreen']);
+    const id = [...smartThings.keys()].find((x) => protocolOf(x) === 'zigbee');
+    assert(/Zigbee/.test(whyNotConvert(s, id)));
+    addHardware(s, 'zbt2');
+    must(convert(s, id));
+    must(flick(s, id, derive(s)));
+    s.hw.find((h) => h.id === 'zbt2').status = 'failed';
+    assert(whySilent(s, derive(s), id));
+    equal(derive(s).smart.lost, 1);
+    assert(!flick(s, id, derive(s)).ok);
+  },
+  'smart: a hub of its own keeps the lights on when the lab is dead': () => {
+    const s = lab(3, ['hagreen']);
+    const id = [...smartThings.keys()].find((x) => protocolOf(x) === 'wifi');
+    must(convert(s, id));
+    for (const h of s.hw) if (hardware.get(h.id).cpu) h.status = 'failed';
+    equal(whySilent(s, derive(s), id), null);
+  },
+  'save: every kind of new state survives, and nonsense does not': () => {
+    const s = lab(5, ['hagreen', 'zbt2', 'generator', 'r1u']);
+    s.money = 9e5;
+    for (const id of [...smartThings.keys()].slice(0, 20)) convert(s, id);
+    Object.assign(s, { debt: 33, patch: 44, kettle: 55, window: 'night' });
+    s.generator.fuel = 12;
+    const text = exportSave(s);
+    equal(exportSave(importSave(text)), text);
+    const bad = importSave(JSON.stringify({ ...s, smart: { constructor: true, nope: true }, window: 'toString', front: '__proto__', people: 7, calls: 'x', nodes: [null, 'a'] }));
+    equal([bad.smart, bad.window, bad.front, bad.nodes], [{}, 'day', 'open', []]);
+    run(bad, 48);
+  },
+  // ---- The command line ----
+  'terminal: every incident in the logs can be mended by what the logs suggest': () => {
+    for (const id of [...Object.keys(CLUES), ...Object.keys(BY_HAND)]) assert(incidents.has(id), `no incident called ${id}`);
+    for (const [id, clue] of Object.entries(CLUES)) {
+      const s = lab(5, ['tower', 'nas4', 'switch16']);
+      must(act.deploy(s, 'blog'));
+      run(s, 12);
+      const { target } = incidents.get(id);
+      const inc = startIncident(s, id, target ? (target.service ? 'blog' : s.hw.at(-2).uid) : null);
+      s.powerOutUntil = 0; // some of them turn the lights off as well
+      const seen = runLine(s, derive(s), newSession(), 'journalctl -xe').out.join('\n');
+      assert(inc.unclear || seen.includes(clue.says[0].replaceAll('{unit}', typeof inc.target === 'string' ? inc.target : '')) || clue.says[0].includes('{unit}'), `${id}: not in the log`);
+      const result = runLine(s, derive(s), newSession(), `sudo ${clue.eg}`);
+      equal(result.fixed, id, `typed "${clue.eg}":`);
+      assert(inc.fixUntil !== null && s.stats.typed === 1);
+    }
+  },
+  'terminal: some things need sudo, and !! remembers': () => {
+    const s = lab();
+    startIncident(s, 'it-was-dns');
+    const term = newSession();
+    assert(/Permission denied/.test(runLine(s, derive(s), term, 'systemctl restart named').out.join()));
+    equal(runLine(s, derive(s), term, 'sudo !!').fixed, 'it-was-dns');
+  },
+  'terminal: nothing typed can break it': () => {
+    const s = lab(4, ['tower', 'nas4', 'hagreen']);
+    must(act.deploy(s, 'blog'));
+    const term = newSession();
+    const lines = ['', ' ', '|', '| |', 'cat', 'cat ..', 'cat /', 'cd ../../../..', 'cd', 'ls -la /nope', 'grep', 'grep "', 'ls | grep x | wc', 'constructor', 'toString', '__proto__', 'cat __proto__', 'systemctl status constructor', 'ssh constructor', 'docker restart', 'ha light on', 'ha light on zzz', 'man constructor', 'head -n', 'tail -99999 /var/log/syslog', 'sudo', 'sudo sudo', '!!', 'vim', ':q', ':q!', 'exit', 'ip', 'dig', 'ping', 'rm -rf /', 'x'.repeat(5000), 'top | head -2', 'sudo reboot'];
+    for (const line of lines) { const { out } = runLine(s, derive(s), term, line); assert(Array.isArray(out) && out.every((x) => typeof x === 'string'), `"${line.slice(0, 40)}" printed ${JSON.stringify(out)}`); }
+    for (const line of [...lines, 'sys', 'systemctl ', 'cat /e', 'ssh ']) assert(typeof complete(s, derive(s), newSession(), line).line === 'string');
+    equal(complete(s, derive(s), newSession(), 'journ').line, 'journalctl ');
+  },
+  // ---- Patch keeps the saves ----
+  'saves: a guest\'s run is kept by Patch in this browser': async () => {
+    const localSaves = fakeStore();
+    const saves = await open(fakePatch({ localSaves }));
+    equal(saves.info.where, 'guest');
+    saves.write('save', runAt('one', 5));
+    await saves.flush();
+    equal(localSaves.at.get('save').hour, 5);
+  },
+  'saves: signing in brings the guest\'s run along, and clears the old copy': async () => {
+    const localSaves = fakeStore({ save: JSON.parse(runAt('one', 9)) });
+    const account = fakeStore();
+    const saves = await open(fakePatch({ player: { id: 'p1' }, saves: account, localSaves }));
+    equal([saves.info.where, tagOf(saves.read('save')).hour, account.at.get('save').hour, localSaves.at.has('save')], ['account', 9, 9, false]);
+  },
+  'saves: two different runs are a question, and neither is lost': async () => {
+    for (const choice of ['mine', 'theirs']) {
+      const account = fakeStore({ save: JSON.parse(runAt('theirs', 50)) });
+      const saves = await open(fakePatch({ player: { id: 'p1' }, saves: account }), new Map([['save', runAt('mine', 7)]]));
+      assert(saves.info.clash, 'should ask');
+      equal(account.at.get('save').hour, 50, 'nothing written before an answer:');
+      saves.choose(choice);
+      await saves.flush();
+      equal([account.at.get('save').run, account.at.get('aside').run], choice === 'mine' ? ['mine', 'theirs'] : ['theirs', 'mine']);
+    }
+  },
+  'saves: when Patch stops answering, nothing is lost, and it catches up': async () => {
+    const localSaves = fakeStore();
+    const disk = new Map();
+    const saves = await open(fakePatch({ localSaves }), disk);
+    localSaves.down = true;
+    saves.write('save', runAt('one', 5));
+    await saves.flush();
+    assert(saves.info.trouble);
+    const again = await open(fakePatch({ localSaves }), disk);
+    equal(tagOf(again.read('save')).hour, 5, 'kept on this computer:');
+    localSaves.down = false;
+    await pause(60);
+    await saves.flush();
+    equal([saves.info.trouble, localSaves.at.get('save').hour], [null, 5]);
+  },
+  // ---- Playing together ----
+  'together: the state packs small, and comes back the same': async () => {
+    const text = exportSave(run(lab(4, ['tower', 'nas4', 'r1u']), 400));
+    const packed = await pack(text);
+    equal(await unpack(packed), text);
+    assert(packed.length < text.length * 0.7, `${packed.length} of ${text.length}`);
+  },
+  'together: nobody can ask for something that is not an action': () => {
+    const s = lab();
+    const before = exportSave(s);
+    for (const [name, args] of [['constructor', []], ['__proto__', []], ['nope', []], ['order', 'pi'], ['order', [{ a: { b: 1 } }]], ['order', ['x'.repeat(999)]], ['order', [1, 2, 3, 4, 5]], ['move', [NaN]]]) assert(!perform(s, name, args).ok, name);
+    equal(exportSave(s), before);
+    for (const name of Object.keys(OPS)) { try { perform(s, name, ['constructor', -1, null]); } catch { /* Refused loudly. The host catches it. */ } }
+    run(importSave(exportSave(s)), 24);
+  },
+  'together: everybody has their own hands': () => {
+    const s = lab();
+    for (const uid of [901, 902]) s.parcels.push({ uid, kind: 'hw', id: 'pi', where: 'garage', at: 1e9, x: 0, z: 0, ready: false });
+    must(perform(s, 'pickUp', [901]));
+    assert(!perform(s, 'pickUp', [901], 'b').ok, 'took it out of their hands');
+    must(perform(s, 'pickUp', [902], 'b'));
+    equal([carried(s).uid, actAs('b', () => carried(s).uid)], [901, 902]);
+    equal(importSave(exportSave(s)).parcels.map((p) => p.where), ['carried', 'carried']);
+    assert(letGo(s, ['']));
+    equal(s.parcels.map((p) => p.where), ['carried', 'garage']);
+  },
+  'together: a visitor sees the lab, changes it, and takes over the clock': async () => {
+    const rooms = fakeRoom();
+    const a = player(rooms, 'a', lab(3, ['tower', 'nas4']));
+    const b = player(rooms, 'b', newGame('theirs'));
+    await a.together.open();
+    await b.together.join('ab12cd');
+    await until(() => b.game.state.seed === 'more');
+    equal([b.game.state.seed, b.together.visiting(), a.together.info.host, b.together.following()], ['more', true, true, true]);
+    must(b.together.act('order', ['pi']));
+    await until(() => a.game.state.parcels.length && exportSave(b.game.state) === exportSave(a.game.state));
+    equal(a.game.state.parcels.map((p) => p.id), ['pi'], 'the host should have the order:');
+    equal(exportSave(b.game.state), exportSave(a.game.state), 'both the same:');
+    a.game.state.parcels[0].where = 'garage';
+    must(a.together.act('pickUp', [a.game.state.parcels[0].uid]));
+    a.together.pace();
+    await until(() => b.game.state.parcels[0]?.where === 'carried');
+    a.together.leave();
+    await until(() => b.together.info.host);
+    equal([b.together.info.host, b.game.state.parcels[0].where, a.together.info.on], [true, 'garage', false], 'the clock moves over, and what was held is put down:');
+  },
+  'services: the catalogue and the smart home do not share ids': () => equal([...services.keys()].filter((id) => smartThings.has(id)), []),
+  'migrate: several at once, and two full machines can swap': () => {
+    const s = lab(3, ['tower', 'nas4']);
+    const hosts = layoutOf(s, 'host');
+    const [a, b] = [hosts[0], hosts.at(-1)];
+    assert(a.uid !== b.uid, 'needs two computers');
+    const ids = ['notes', 'startpage', 'blog'];
+    s.services = {};
+    for (const id of ids) s.services[id] = { host: a.uid, vol: s.hw.find((x) => (hardware.get(x.id).gb ?? 0) > 100).uid, busyUntil: 0, busyWhy: null, downUntil: 0, copy: null };
+    const plan = Object.fromEntries(ids.map((id) => [id, b.uid]));
+    const after = layoutOf(s, 'host', plan);
+    equal([after.find((x) => x.uid === a.uid).ids, after.find((x) => x.uid === b.uid).ids], [[], ids]);
+    must(migrate(s, 'host', plan));
+    equal(ids.map((id) => [s.services[id].host, s.services[id].busyUntil]), ids.map(() => [b.uid, s.hour + 3]));
+    equal(layoutOf(s, 'host').map((x) => [x.used, x.cpu]), after.map((x) => [x.used, x.cpu]), 'the preview should be what happened:');
+    assert(!migrate(s, 'host', { notes: a.uid }).ok, 'it is still moving');
+    run(importSave(exportSave(s)), 12);
+  },
+  'migrate: all or nothing, and nonsense is refused': () => {
+    const s = lab(3, ['tower', 'nas4']);
+    const small = [...layoutOf(s, 'host')].sort((x, y) => x.size - y.size)[0];
+    const big = [...layoutOf(s, 'host')].sort((x, y) => y.size - x.size)[0];
+    const disk = s.hw.find((x) => (hardware.get(x.id).gb ?? 0) > 100).uid;
+    s.services = {};
+    const ids = [...services.values()].filter((x) => !x.gpu).sort((x, y) => y.ram - x.ram).slice(0, 12).map((x) => x.id);
+    for (const id of ids) s.services[id] = { host: big.uid, vol: disk, busyUntil: 0, busyWhy: null, downUntil: 0, copy: null };
+    const before = JSON.stringify(s);
+    const all = Object.fromEntries(ids.map((id) => [id, small.uid]));
+    assert(migrate(s, 'host', all).text.startsWith('No room'), 'it should not fit');
+    for (const [kind, plan] of [['host', {}], ['host', null], ['host', 'x'], ['toString', all], ['host', { nope: big.uid }], ['host', JSON.parse('{"__proto__":1}')], ['host', { [ids[0]]: 99999 }], ['host', { [ids[0]]: big.uid }], ['vol', { [ids[0]]: null }]]) assert(!perform(s, 'migrate', [kind, plan]).ok, `${kind} ${JSON.stringify(plan)}`);
+    equal(JSON.stringify(s), before);
+    const { plan, left } = emptyPlan(s, 'host', {}, big.uid);
+    equal(Object.keys(plan).length + left.length, ids.length);
+    if (Object.keys(plan).length) must(migrate(s, 'host', plan));
+    assert(layoutOf(s, 'host').every((x) => x.uid === big.uid || !x.over));
+  },
+};

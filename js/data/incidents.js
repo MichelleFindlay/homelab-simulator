@@ -1,0 +1,709 @@
+/*
+  Every incident is plain data.
+
+  stages   [first, last] stage it can appear in
+  weight   how often it is picked. 0 means only the engine starts it (hardware failures)
+  when     conditions that must all hold. See engine/conditions.js for the full list
+  target   { service: tag } or { hw: tag }: picks something you own. Use {target} in any text
+  start    effects applied the moment it begins
+  impact   what is wrong while it is unresolved:
+             garden: true   the target, something in the garden, is not working
+             target: true   the target service is down
+             down: [ids]    these services are down
+             power: true    everything is off
+             routes: [ids]  these physical network routes are cut
+             degradeDisk: true   services stored on the target disk run badly
+             approval, sanity   change per day
+  fix      cost (scaled by stage), hours, effects when it finishes, text
+  bodge    effects at once, text
+  ignore   outcomes: [{ p, good, effects, text }]. The p values add up to 1
+  effects  money rep sanity approval chaos | set / clear a flag | repair: 'fix' | 'bodge'
+           restoreTest: true | upsRenew: true | downTarget: hours | powerOut: hours | routeOut: { route, hours } | wearTarget: amount
+  clears   a flag removed when the incident starts, so each bodge bites once
+  door: true | false opens or shuts the garage door
+  mood: { person: change } | cableBought, patched, kettle, downMost: see engine/effects.js
+  impact.all: true takes every service down. impact.degradeTarget: true only slows the target
+  Flags set by a bodge are used by other incidents' "when", which is how bodges come back.
+*/
+export const INCIDENTS = [
+  // ---- Everyday trouble ----
+  { id: 'expired-cert', title: 'The Certificate Has Expired',
+    desc: 'Visitors to {target} are being told it may be trying to steal their information. It is not that organised.',
+    stages: [1, 5], weight: 10, target: { service: 'web' }, when: { minDay: 12 }, impact: { target: true },
+    fix: { label: 'Renew it properly', cost: 10, hours: 8, effects: { rep: 1 }, text: 'Renewed. You set a reminder, on the phone you are about to replace.' },
+    bodge: { label: 'Tell everyone to click "Proceed anyway"', effects: { chaos: 7, rep: -1, set: 'click-through' }, text: 'Everyone has been trained to ignore security warnings. They took to it at once.' },
+    ignore: { label: 'See if anyone notices', outcomes: [
+      { p: 0.35, good: true, effects: { downTarget: 12 }, text: 'Nobody noticed. You are not sure how to feel. You renewed it eventually.' },
+      { p: 0.65, effects: { downTarget: 60, rep: -5, sanity: -3 }, text: 'Everybody noticed. One of them wrote a thread.' }] } },
+
+  { id: 'it-was-dns', title: 'It Was DNS',
+    desc: 'It is not DNS. There is no way it is DNS. You have checked everything else and nothing in the house can find anything.',
+    stages: [1, 5], weight: 9, when: { anyService: ['adblock', 'dns'] }, impact: { down: ['adblock', 'dns'], approval: -3 },
+    fix: { label: 'Read the zone file, all of it', cost: 8, hours: 10, effects: { rep: 1, sanity: -2 }, text: 'It was DNS. A missing full stop, specifically. You have added it and a small shrine.' },
+    bodge: { label: 'Hard-code the addresses everywhere', effects: { chaos: 8, set: 'hard-coded' }, text: 'Names are for people with time. Everything now points at numbers you will certainly remember.' },
+    ignore: { label: 'Wait for the cache to clear', outcomes: [
+      { p: 0.45, good: true, effects: { approval: -2 }, text: 'It fixed itself in the time it takes to boil a kettle. You learned nothing and accepted the credit.' },
+      { p: 0.55, effects: { approval: -8, rep: -4, sanity: -4 }, text: 'The cache cleared. That made it worse. The cache had been the only thing holding it together.' }] } },
+
+  { id: 'disk-full', title: 'No Space Left on Device',
+    desc: '{target} is completely full. It is mostly logs. The logs are mostly complaining about the disk.',
+    stages: [1, 5], weight: 9, target: { hw: 'disk' }, when: { minDay: 14, minStoragePct: 0.45 }, impact: { sanity: -1, approval: -1, degradeDisk: true },
+    fix: { label: 'Work out what is using it', cost: 8, hours: 9, effects: { chaos: -1, rep: 1 }, text: 'You found it: a debug log, switched on in March, for one minute.' },
+    bodge: { label: 'Delete the biggest file', effects: { chaos: 6, set: 'mystery-file' }, text: 'Forty gigabytes freed. The file was called "old_DO_NOT_DELETE_2". There was presumably a first one.' },
+    ignore: { label: 'Disks are only a suggestion', outcomes: [
+      { p: 0.3, good: true, effects: {}, text: 'Something crashed and took its temporary files with it. Balance is restored, in the way of nature.' },
+      { p: 0.7, effects: { rep: -5, sanity: -3, chaos: 3 }, text: 'A database tried to write its last words and there was no room for them.' }] } },
+
+  { id: 'telly', title: 'The Telly\'s Not Working',
+    desc: 'The telly is not working. You have not touched the telly. You have been asked what you did to the telly.',
+    stages: [1, 5], weight: 9, when: { minDay: 5 }, impact: { approval: -4 },
+    fix: { label: 'Go and look at it, with tools', cost: 12, hours: 4, effects: { approval: 6 }, text: 'It was on the wrong input. You nodded slowly for ten minutes first, to protect the profession.' },
+    bodge: { label: 'Tell them you have "restarted the server"', effects: { chaos: 4, approval: 3, set: 'telly-lie' }, text: 'It came back by coincidence. You have now claimed responsibility for the telly, permanently.' },
+    ignore: { label: 'It is not your telly', outcomes: [
+      { p: 0.3, good: true, effects: {}, text: 'Somebody found the remote. No apology was issued.' },
+      { p: 0.7, effects: { approval: -9 }, text: 'It is your telly. Everything with a light on it is yours. That was decided without you.' }] } },
+
+  { id: 'update-broke', title: 'Unattended Upgrades',
+    desc: 'Overnight, an automatic update improved {target} until it stopped.',
+    stages: [1, 5], weight: 9, target: { service: 'any' }, when: { minDay: 10 }, impact: { target: true },
+    fix: { label: 'Roll back and pin the version', cost: 9, hours: 10, effects: { rep: 1 }, text: 'Rolled back to the version that worked. It has eleven known vulnerabilities and you love it.' },
+    bodge: { label: 'Reboot it every night at 4am', effects: { chaos: 7, set: 'nightly-reboot' }, text: 'It works for 23 hours at a time, which is a full-time job by any measure.' },
+    ignore: { label: 'Wait for the next update', outcomes: [
+      { p: 0.4, good: true, effects: { downTarget: 18 }, text: 'A second update fixed the first. The release notes say "various improvements".' },
+      { p: 0.6, effects: { downTarget: 72, rep: -4, sanity: -3 }, text: 'The next update removed the feature. And the setting. And the export button.' }] } },
+
+  { id: 'cat', title: 'The Cat Has Found the Warm Thing',
+    desc: 'The cat is asleep on the hardware. Temperatures are up. So is morale, briefly.',
+    stages: [1, 2], weight: 7, when: { minDay: 6 }, impact: { sanity: 1, approval: -1 },
+    fix: { label: 'Buy the cat a heated bed', cost: 16, hours: 3, effects: { approval: 6, sanity: 3 }, text: 'The cat has a heated bed now. The cat is asleep in the box it came in.' },
+    bodge: { label: 'Build a cat-shaped gap in the airflow', effects: { chaos: 5, sanity: 2, set: 'cat-hair' }, text: 'Architecturally, the cat is now a component.' },
+    ignore: { label: 'You are not going to move the cat', outcomes: [
+      { p: 0.55, good: true, effects: { sanity: 4, approval: 2 }, text: 'The cat left when it was ready. This is correct cat procedure.' },
+      { p: 0.45, effects: { powerOut: 8, rep: -2 }, text: 'The cat stretched and found the power button. It maintained eye contact throughout.' }] } },
+
+  { id: 'favour', title: 'A Quick Favour',
+    desc: 'A friend of a friend has "a small website". He says it will not take long. You both know what this is.',
+    stages: [1, 5], weight: 6, when: { minDay: 9 }, impact: {},
+    fix: { label: 'Do it properly, with a contract', cost: 14, hours: 20, effects: { money: 45, rep: 5, sanity: -2 }, text: 'He paid. On time. You have framed the receipt.' },
+    bodge: { label: 'Put it in a folder on the blog', effects: { chaos: 6, money: 25, rep: 2 }, text: 'It is live. It is also in a folder called "asdf", which he has had printed on a van.' },
+    ignore: { label: 'Leave him on read', outcomes: [
+      { p: 0.6, good: true, effects: { sanity: 2 }, text: 'He found someone cheaper. You wish them both well, in the way one does.' },
+      { p: 0.4, effects: { rep: -4 }, text: 'He tells people you are "not really technical".' }] } },
+
+  { id: 'undervolt', title: 'A Small Yellow Lightning Bolt',
+    desc: 'The board is reporting low voltage. The phone charger is doing its best. It once charged a phone.',
+    stages: [1, 1], weight: 8, when: { minDay: 6, noUpgrade: 'psu' }, impact: { sanity: -1 },
+    fix: { label: 'Buy a decent cable', cost: 9, hours: 6, effects: { rep: 1 }, text: 'The bolt has gone. You had grown used to its company.' },
+    bodge: { label: 'Turn off the warning', effects: { chaos: 5 }, text: 'The voltage is still low, but it has stopped going on about it.' },
+    ignore: { label: 'It is only a little bolt', outcomes: [
+      { p: 0.45, good: true, effects: {}, text: 'It went away. It will be back. It knows where you live, and what you plug it into.' },
+      { p: 0.55, effects: { powerOut: 14, rep: -3 }, text: 'The board browned out halfway through a write. It now believes it is 1970.' }] } },
+
+  { id: 'hoover', title: 'Someone Needed the Socket',
+    desc: 'Everything went off at once. In the drive, a hoover. The car has never looked better, considering where it lives now.',
+    stages: [2, 5], weight: 9, when: { minDay: 20 }, impact: { power: true },
+    fix: { label: 'Fit a socket for the hoover', cost: 16, hours: 5, effects: { approval: 4 }, text: 'The hoover has its own socket. In this house that is what is meant by high availability.' },
+    bodge: { label: 'Tape over the plug', effects: { chaos: 7, approval: -2, set: 'taped-plug' }, text: 'Half a roll of electrical tape and a note reading NO. It has the look of evidence.' },
+    ignore: { label: 'Plug it back in, say nothing', outcomes: [
+      { p: 0.35, good: true, effects: {}, text: 'Everything came back up. You sat on the freezer until your pulse did the opposite.' },
+      { p: 0.65, effects: { powerOut: 20, sanity: -5, rep: -4 }, text: 'They did the boot as well.' }] } },
+
+  { id: 'digger', title: 'A Digger Has Found the Cable',
+    desc: 'Adequate Telecom reports "a localised infrastructure event". You can see it from the window. It has a man in it, and he is looking at his boots.',
+    stages: [2, 5], weight: 7, when: { minDay: 25 }, impact: { routes: ['street-duct'], approval: -3 },
+    fix: { label: 'Pay for an urgent engineer', cost: 30, hours: 22, effects: { rep: 2 }, text: 'Spliced, sealed and signed off. The digger has moved four doors down, towards the gas.' },
+    bodge: { label: 'Run the lab off your phone', effects: { chaos: 6, set: 'tethered' }, text: 'The lab is online through a phone on the windowsill. Nobody may move the phone. Nobody may ring the phone.' },
+    ignore: { label: 'Three to five working days', outcomes: [
+      { p: 0.4, good: true, effects: { routeOut: { route: 'street-duct', hours: 24 } }, text: 'They came next day. You thanked them so much it became awkward.' },
+      { p: 0.6, effects: { routeOut: { route: 'street-duct', hours: 110 }, approval: -7, rep: -5 }, text: 'An engineer attended, marked the job complete and left. It is not complete. It is a hole.' }] } },
+
+  { id: 'usb-fell', title: 'The Drive Has Gone Behind the Shelf',
+    desc: '{target} has slid off the back and is hanging by its cable, still spinning, like something in a nature documentary.',
+    stages: [2, 5], weight: 7, target: { hw: 'usb' }, impact: { degradeDisk: true },
+    fix: { label: 'Fetch it out and mount it', cost: 12, hours: 6, effects: { chaos: -1 }, text: 'Recovered, dusted and screwed down. It ticks now. It may always have ticked.' },
+    bodge: { label: 'Leave it hanging, it is cooler there', effects: { chaos: 5, wearTarget: 0.25 }, text: 'You have described this to someone as "a vertical mount".' },
+    ignore: { label: 'It is still connected, technically', outcomes: [
+      { p: 0.4, good: true, effects: { wearTarget: 0.1 }, text: 'It stayed up all week. You have started calling it "the pendulum".' },
+      { p: 0.6, effects: { wearTarget: 0.5, rep: -3 }, text: 'It has met the garage wall. Repeatedly. It is not the drive it was.' }] } },
+
+  { id: 'kettle-scan', title: 'The Kettle Is Scanning the Network',
+    desc: 'The smart kettle has opened four thousand connections since breakfast. It has also boiled.',
+    stages: [2, 5], weight: 8, when: { minDay: 20 }, impact: { sanity: -2 },
+    fix: { label: 'Isolate it and reset it', cost: 14, hours: 8, effects: { rep: 2 }, text: 'Quarantined. It makes tea again, and only tea, and it knows why.' },
+    bodge: { label: 'Allow everything, so it stops shouting', effects: { chaos: 9, set: 'any-any' }, text: 'Rule 1: any to any, allow. Comment: "temporary". The alerts have stopped, like birdsong before weather.' },
+    ignore: { label: 'Let the kettle have a hobby', outcomes: [
+      { p: 0.4, good: true, effects: {}, text: 'It found nothing of interest and went back to limescale.' },
+      { p: 0.6, effects: { rep: -5, approval: -4, chaos: 4 }, text: 'It found the smart speaker. They have been talking. The speaker has started ordering tea.' }] } },
+
+  { id: 'ip-clash', title: 'Two Devices, One Address',
+    desc: 'Something else has the same address as {target}. They are taking turns to exist.',
+    stages: [2, 5], weight: 7, target: { service: 'any' }, impact: { target: true },
+    fix: { label: 'Draw up a proper address plan', cost: 8, hours: 8, effects: { chaos: -3 }, text: 'You made a spreadsheet of addresses. It is the most peaceful evening you have had this year.' },
+    bodge: { label: 'Add one to the number until it works', effects: { chaos: 6 }, text: 'It was free. It is free most of the time. It belongs to the printer.' },
+    ignore: { label: 'May the best device win', outcomes: [
+      { p: 0.4, good: true, effects: { downTarget: 10 }, text: 'The other device was a phone, and it has gone to work.' },
+      { p: 0.6, effects: { downTarget: 48, rep: -3, sanity: -3 }, text: 'The other device was the doorbell. The doorbell won.' }] } },
+
+  { id: 'bill', title: 'The Bill Has Been Opened',
+    desc: 'The electricity bill was addressed to you both. It has been left on the table, square to the edge, with a pen beside it.',
+    stages: [2, 5], weight: 7, when: { minWatts: 70 }, impact: { approval: -3 },
+    fix: { label: 'Offer to cover the difference', cost: 28, hours: 2, effects: { approval: 8 }, text: 'You paid. You also said "it is basically a heater", which was true and did not help.' },
+    bodge: { label: 'Blame the tumble dryer', effects: { chaos: 4, approval: 2, sanity: -3, set: 'dryer-lie' }, text: 'The dryer has been told off. It cannot defend itself. You can hear it not defending itself.' },
+    ignore: { label: 'Move the pen', outcomes: [
+      { p: 0.25, good: true, effects: {}, text: 'It was not mentioned. It is being saved.' },
+      { p: 0.75, effects: { approval: -11 }, text: 'A graph was produced. They have learned to make graphs. You taught them.' }] } },
+
+  { id: 'hum', title: 'Can You Hear That?',
+    desc: 'You have been asked if you can hear that. You cannot hear it, because you have been hearing it for three months.',
+    stages: [2, 5], weight: 7, when: { minNoise: 5 }, impact: { approval: -3, sanity: -1 },
+    fix: { label: 'Track down the rattle', cost: 14, hours: 7, effects: { approval: 6, sanity: 2 }, text: 'It was a side panel. The silence afterwards was so complete that you checked everything was still on.' },
+    bodge: { label: 'Wedge a sock in it', effects: { chaos: 5, approval: 3, set: 'sock' }, text: 'The sock is quiet. The sock is also in the airflow. The sock is a good sock and you will miss it.' },
+    ignore: { label: '"Hear what?"', outcomes: [
+      { p: 0.3, good: true, effects: {}, text: 'It stopped by itself, which is much worse, but only for you.' },
+      { p: 0.7, effects: { approval: -9 }, text: 'You said "hear what?" slightly too quickly.' }] } },
+
+  { id: 'airing', title: 'Somebody Is Drying Towels in Here',
+    desc: 'It is warm and dry in here, so the household has drawn the obvious conclusion. There are towels on the hardware.',
+    stages: [3, 5], weight: 12, when: { minTemp: 29 }, impact: { sanity: -2 },
+    fix: { label: 'Buy a clothes airer', cost: 14, hours: 4, effects: { approval: 5 }, text: 'The towels have moved. The garage is once again only for hot, humming, expensive things.' },
+    bodge: { label: 'Prop the garage door open with a brick', effects: { chaos: 5, approval: -3 }, text: 'Cooling restored. Two people have now met the brick in the dark.' },
+    ignore: { label: 'They are rather soft, actually', outcomes: [
+      { p: 0.35, good: true, effects: { approval: 4 }, text: 'Best towels you have ever had. You make a note for the brochure.' },
+      { p: 0.65, effects: { powerOut: 16, sanity: -4, rep: -5 }, text: 'Everything reached 60 degrees and turned itself off. On the plus side, it was a cottons cycle.' }] } },
+
+  { id: 'blocklist', title: 'Your Email Is on a List',
+    desc: 'Three large mail providers have decided you are a criminal. The appeal form sends its confirmation by email.',
+    stages: [3, 5], weight: 9, when: { service: 'mail' }, impact: { down: ['mail'], sanity: -3 },
+    fix: { label: 'Fill in every form, politely', cost: 12, hours: 40, effects: { rep: 3 }, text: 'You are off the list. You will be back. The list is patient.' },
+    bodge: { label: 'Send it all through someone else', effects: { chaos: 7, rep: -1 }, text: 'Your independent, self-hosted email is now sent by a large company. You have not updated the blog post.' },
+    ignore: { label: 'Email is dying anyway', outcomes: [
+      { p: 0.25, good: true, effects: {}, text: 'They delisted you by accident while adding somebody else.' },
+      { p: 0.75, effects: { rep: -8, sanity: -5 }, text: 'Dave did not get an email about a van. Dave has told everybody.' }] } },
+
+  { id: 'backup-doubt', title: 'A Cold Thought at 3am',
+    desc: 'The backup job reports success every night. It has always reported success. It reported success on the night it was not plugged in.',
+    stages: [3, 5], weight: 12, when: { service: 'backup', backupUntested: true }, impact: { sanity: -3 },
+    fix: { label: 'Get up and check it', cost: 5, hours: 8, effects: { sanity: -2, rep: 2, restoreTest: true }, text: 'You did a real restore, to a real disk, and looked at the real files. Now you may sleep.' },
+    bodge: { label: 'Look at the green tick for a while', effects: { chaos: 4, sanity: 2 }, text: 'It is a very green tick.' },
+    ignore: { label: 'Roll over', outcomes: [
+      { p: 0.4, good: true, effects: {}, text: 'You slept. The question did not.' },
+      { p: 0.6, effects: { sanity: -8 }, text: 'You lay there until six, restoring things in your mind. It failed there too.' }] } },
+
+  { id: 'garage-door', title: 'Somebody Left the Garage Door Up',
+    desc: 'It rained. There is a neat line of leaves across the floor, a wet footprint that is not yours, and a robin on the router.',
+    stages: [1, 5], weight: 45, when: { minDay: 8, doorOpen: true }, impact: { sanity: -1 },
+    fix: { label: 'Mop up and service the door', cost: 11, hours: 5, effects: { approval: 3 }, text: 'Dry, swept and closing properly. The robin has left you a one-star review.' },
+    bodge: { label: 'Wedge it shut with the mower', effects: { chaos: 6, approval: -2 }, text: 'Nothing can get in. This includes, as of this morning, you.' },
+    ignore: { label: 'Fresh air is good for it', outcomes: [
+      { p: 0.5, good: true, effects: { sanity: 2 }, text: 'It dried out. It smells of outside in there now, which makes one thing in there that has been.' },
+      { p: 0.5, effects: { powerOut: 9, sanity: -3 }, text: 'Water found the extension lead. The extension lead found the off switch, very loudly.' }] } },
+
+  { id: 'flicker', title: 'The Lights Flickered',
+    desc: 'The whole street blinked. Every computer you own is now deciding whether that counted as a power cut. A UPS that works will have said "no" on their behalf.',
+    stages: [4, 5], weight: 12, start: { powerOut: 2 }, impact: { sanity: -1 },
+    fix: { label: 'Check every machine came back', cost: 9, hours: 7, effects: { rep: 3 }, text: 'All of them came back. One came back with a different personality, but it is fine.' },
+    bodge: { label: 'Turn it all off and on again', effects: { chaos: 8, powerOut: 2 }, text: 'If it was going to break, you reasoned, it could do it on your schedule.' },
+    ignore: { label: 'They only flickered', outcomes: [
+      { p: 0.5, good: true, effects: {}, text: 'They did only flicker. You are allowed one of these a year.' },
+      { p: 0.5, effects: { powerOut: 5, rep: -4 }, text: 'That was a rehearsal. This is the performance.' }] } },
+
+  { id: 'ups-untested', title: 'The UPS Battery Was Never Tested',
+    desc: 'The UPS has had a green light since the day it arrived. You have just read the manual. The green light means that it has a light.',
+    stages: [4, 5], weight: 14, when: { upsUntested: true }, impact: { sanity: -2 },
+    fix: { label: 'Fit a new battery and test it', cost: 32, hours: 10, effects: { upsRenew: true, rep: 3 }, text: 'New battery, tested under load. The old one was mostly dust, and a very small amount of acid with opinions.' },
+    bodge: { label: 'Press the test button until it stops beeping', effects: { chaos: 8 }, text: 'It no longer beeps. It no longer does anything, but it does it quietly.' },
+    ignore: { label: 'Green means good', outcomes: [
+      { p: 0.35, good: true, effects: {}, text: 'It held. You will never know by how much, because you did not look.' },
+      { p: 0.65, effects: { powerOut: 7, upsFlat: true, rep: -6, sanity: -4 }, text: 'The power went. The UPS lasted nine seconds, all of them beeping.' }] } },
+
+  { id: 'rails', title: 'The Rails Do Not Fit',
+    desc: '{target} came with rails for a different rack. You have forty square holes, thirty-eight cage nuts and a plaster.',
+    stages: [4, 5], weight: 9, target: { hw: 'rack' }, impact: { sanity: -2 },
+    fix: { label: 'Order the right rails', cost: 14, hours: 20, effects: { chaos: -2 }, text: 'They click. It slides. You slide it in and out eleven more times than is necessary.' },
+    bodge: { label: 'Rest it on the server below', effects: { chaos: 9, wearTarget: 0.12 }, text: 'Gravity is a kind of rail. The server below is a kind of shelf. You are a kind of engineer.' },
+    ignore: { label: 'Two screws is plenty', outcomes: [
+      { p: 0.45, good: true, effects: {}, text: 'Two screws was plenty. This knowledge will hurt you later.' },
+      { p: 0.55, effects: { wearTarget: 0.35, rep: -4 }, text: 'It has developed a lean. The lean has developed a noise.' }] } },
+
+  { id: 'takeoff', title: 'It Is Taking Off',
+    desc: 'A fan sensor has failed, so every fan is at full speed. A neighbour has asked when the flight gets in.',
+    stages: [4, 5], weight: 10, when: { anyHw: ['r1u', 'r2u', 'gpu4u'] }, impact: { approval: -4, sanity: -2 },
+    fix: { label: 'Replace the sensor', cost: 12, hours: 9, effects: { approval: 4 }, text: 'Silence, or what you now call silence.' },
+    bodge: { label: 'Tell it the sensor reads 20 degrees', effects: { chaos: 9 }, text: 'It believes it is a cool spring morning in there. It will believe that until the end.' },
+    ignore: { label: 'Wear headphones', outcomes: [
+      { p: 0.3, good: true, effects: { sanity: 2 }, text: 'You got a lot done, and heard an entire podcast about bread.' },
+      { p: 0.7, effects: { approval: -10, rep: -2 }, text: 'The household does not have headphones. The household has your brother-in-law\'s number, and he has a van.' }] } },
+
+  { id: 'nest', title: 'Something Is Living in the Server',
+    desc: 'There is bedding in {target}. It is made of the manual. Whatever it is has excellent cable management.',
+    stages: [4, 5], weight: 8, target: { hw: 'rack' }, impact: { approval: -2, sanity: -1 },
+    fix: { label: 'Rehome it, humanely', cost: 13, hours: 8, effects: { approval: 5, sanity: 2 }, text: 'One field mouse, relocated to a hedge. It looked back. It had been a good tenant.' },
+    bodge: { label: 'Add it to the asset register', effects: { chaos: 8, sanity: 3 }, text: 'Asset 0047, mouse, grey, one. Depreciating over three years.' },
+    ignore: { label: 'It is warm, let it be', outcomes: [
+      { p: 0.4, good: true, effects: { sanity: 2 }, text: 'It moved out in the spring. It left a crumb on the fan tray, which you have chosen to read as thanks.' },
+      { p: 0.6, effects: { wearTarget: 0.4, rep: -4 }, text: 'It has eaten part of a cable. Not a spare one. It has taste.' }] } },
+
+  // ---- Resilience ----
+  { id: 'powercut', title: 'The Whole Street Is Off',
+    desc: 'No lights, no kettles, no traffic noise. Every neighbour is standing at a window, looking at your garage.',
+    stages: [5, 5], weight: 22, start: { powerOut: 16 }, impact: { sanity: -1 },
+    fix: { label: 'Sit with it until the mains is back', cost: 6, hours: 16, effects: { rep: 6 }, text: 'The street came back on. If you never went off, somebody has noticed, and told somebody.' },
+    bodge: { label: 'Run a lead from the pub, which has its own generator', effects: { chaos: 8, set: 'pub-lead' }, text: 'Ninety metres of orange cable, across a road, under a mat. The pub thinks it is powering a bouncy castle.' },
+    ignore: { label: 'Light a candle', outcomes: [
+      { p: 0.55, good: true, effects: { sanity: 3 }, text: 'It was rather nice. Somebody suggested a board game. You checked the battery percentage only nine times.' },
+      { p: 0.45, effects: { powerOut: 20, rep: -4 }, text: 'It came back, then thought about it, then went again.' }] } },
+
+  { id: 'neighbours-gen', title: 'A Word From Next Door',
+    desc: 'There is a note through the door about "the engine". It is underlined twice, and has been laminated.',
+    stages: [5, 5], weight: 12, when: { anyHw: ['generator'], minDay: 1 }, impact: { approval: -2 },
+    fix: { label: 'Go round with a cake', cost: 7, hours: 5, effects: { approval: 6 }, text: 'They were very reasonable. They would also like a socket.' },
+    bodge: { label: 'Tell them it is a very big fridge', effects: { chaos: 6 }, text: 'They have asked what you are keeping in it.' },
+    ignore: { label: 'Laminate a reply', outcomes: [
+      { p: 0.35, good: true, effects: {}, text: 'It turns out they respect a laminator.' },
+      { p: 0.65, effects: { approval: -8, rep: -4 }, text: 'The parish newsletter has a new column. It is called "Noise". It is about you.' }] } },
+
+  { id: 'fuel-gone', title: 'Somebody Has Borrowed the Diesel',
+    desc: 'The generator\'s cap is on the wrong way round and the tank sounds like a bell.',
+    stages: [5, 5], weight: 9, when: { anyHw: ['generator'] }, start: { fuelLost: 1 }, impact: { sanity: -1 },
+    fix: { label: 'Fit a lock to the filler cap', cost: 10, hours: 5, effects: { sanity: 1 }, text: 'Locked. The key is on a hook, next to the generator, labelled KEY.' },
+    bodge: { label: 'Write DO NOT DRINK on it', effects: { chaos: 5 }, text: 'This has raised more questions than it has deterred.' },
+    ignore: { label: 'They must have needed it', outcomes: [
+      { p: 0.4, good: true, effects: { approval: 2 }, text: 'It was Dave. Dave has brought back slightly more than he took, in a squash bottle.' },
+      { p: 0.6, effects: { money: -20, rep: -2 }, text: 'They needed it again on Thursday.' }] } },
+
+  { id: 'pigeons', title: 'The Panels Have Been Occupied',
+    desc: 'Pigeons have discovered {target}: warm on top, dry underneath, with a view. Output is down. Cooing is up.',
+    stages: [5, 5], weight: 11, target: { hw: 'solar' }, start: { dirtTarget: 0.6 }, impact: { approval: -1 },
+    fix: { label: 'Fit mesh and wash them down', cost: 14, hours: 9, effects: { dirtTarget: -1 }, text: 'Evicted. They have moved to next door\'s chimney and are maintaining eye contact.' },
+    bodge: { label: 'Install a plastic owl', effects: { chaos: 5 }, text: 'By the afternoon there was a pigeon sitting on the owl.' },
+    ignore: { label: 'Everyone deserves a roof', outcomes: [
+      { p: 0.4, good: true, effects: { dirtTarget: -0.4 }, text: 'It rained, hard, sideways. The panels are clean. The pigeons are furious.' },
+      { p: 0.6, effects: { dirtTarget: 0.4, sanity: -3 }, text: 'They have told their friends about the underfloor heating.' }] } },
+
+  { id: 'split-brain', title: 'Both Halves Think They Are in Charge',
+    desc: 'A cable wobbled and the cluster became two clusters. Each has declared the other dead and is dividing up its belongings.',
+    stages: [5, 5], weight: 15, when: { minNodes: 3 }, impact: { down: ['hamgr'], sanity: -3 },
+    fix: { label: 'Pick a side and re-join the other', cost: 12, hours: 11, effects: { chaos: -2, rep: 3 }, text: 'One cluster again. The losing side has been told it was a "planned merger".' },
+    bodge: { label: 'Give the oldest server two votes', effects: { chaos: 9, set: 'two-votes' }, text: 'Consensus is much quicker now. It is mostly the oldest server\'s consensus.' },
+    ignore: { label: 'Let them sort it out', outcomes: [
+      { p: 0.3, good: true, effects: {}, text: 'After four hours they shook hands. You found it genuinely moving.' },
+      { p: 0.7, effects: { rep: -8, sanity: -4, chaos: 3 }, text: 'Both halves took bookings for the parish hall. There are now two weddings.' }] } },
+
+  { id: 'false-failover', title: 'It Failed Over, for No Reason',
+    desc: '{target} has moved house in the night. Nothing was wrong. It says it "had a feeling".',
+    stages: [5, 5], weight: 10, target: { service: 'web' }, when: { minNodes: 3 }, impact: { target: true },
+    fix: { label: 'Read the logs of all the machines, in order', cost: 9, hours: 8, effects: { rep: 2 }, text: 'A health check was checking the wrong health. It now checks the right one, and is less anxious.' },
+    bodge: { label: 'Make the timeout longer', effects: { chaos: 7 }, text: 'It will now wait a full ten minutes before worrying. You wish somebody would do this for you.' },
+    ignore: { label: 'It is allowed feelings', outcomes: [
+      { p: 0.5, good: true, effects: { downTarget: 4 }, text: 'It settled down in its new home and has sent a card.' },
+      { p: 0.5, effects: { downTarget: 40, rep: -5 }, text: 'It moved again. And again. It is now moving so often that it is never in.' }] } },
+
+  { id: 'planning', title: 'A Letter From Planning',
+    desc: 'The council would like to know whether the panels are "a structure", "a roof", or "an intention".',
+    stages: [5, 5], weight: 9, when: { anyHw: ['solar'] }, impact: { sanity: -2 },
+    fix: { label: 'Fill in the form, with drawings', cost: 11, hours: 26, effects: { rep: 2 }, text: 'Approved. You host the council\'s hall bookings, which nobody mentioned, repeatedly.' },
+    bodge: { label: 'Reply that they are for the pigeons', effects: { chaos: 6, rep: -2 }, text: 'You now have a certificate for an aviary.' },
+    ignore: { label: 'File it under "roof"', outcomes: [
+      { p: 0.5, good: true, effects: {}, text: 'The person who sent it has left. Your file is in a cupboard, in a building they have sold.' },
+      { p: 0.5, effects: { money: -40, sanity: -4 }, text: 'A man came with a tape measure and an expression.' }] } },
+
+  { id: 'pub-lead-bite', title: 'The Bouncy Castle Has Been Unplugged',
+    desc: 'The pub found the orange lead. They also found where it goes. They have questions about their electricity bill, and so does their solicitor.',
+    stages: [5, 5], weight: 26, when: { flag: 'pub-lead' }, clears: 'pub-lead', impact: { approval: -2, sanity: -2 },
+    fix: { label: 'Pay up, and fix their till for nothing', cost: 22, hours: 10, effects: { rep: 3 }, text: 'Settled, with a handshake and a pint. The pint rang up as a scampi.' },
+    bodge: { label: 'Send an invoice for the bouncy castle', effects: { chaos: 9, money: 15 }, text: 'They paid it. You must now own a bouncy castle by August.' },
+    ignore: { label: 'Drink somewhere else', outcomes: [
+      { p: 0.2, good: true, effects: {}, text: 'It is a village. There is nowhere else. They have decided to find it funny.' },
+      { p: 0.8, effects: { money: -45, rep: -10 }, text: 'You are barred, and so is your cable.' }] } },
+
+  { id: 'two-votes-bite', title: 'The Oldest Server Has Taken Over',
+    desc: 'You gave it two votes. It has used them. Everything now runs on the oldest machine you own, by order of the oldest machine you own.',
+    stages: [5, 5], weight: 26, when: { flag: 'two-votes' }, clears: 'two-votes', impact: { down: ['hamgr', 'replica'], sanity: -3 },
+    fix: { label: 'Hold a proper election', cost: 16, hours: 18, effects: { chaos: -3, rep: 2 }, text: 'One machine, one vote. Turnout was one hundred percent. The oldest server has asked for a recount.' },
+    bodge: { label: 'Give the others two votes as well', effects: { chaos: 10 }, text: 'Everybody has two votes, which is the same as one vote, but with more paperwork.' },
+    ignore: { label: 'It does have experience', outcomes: [
+      { p: 0.25, good: true, effects: { sanity: 2 }, text: 'It stood down after a week, citing its fans.' },
+      { p: 0.75, effects: { rep: -9, chaos: 5, sanity: -3 }, text: 'It has renamed itself "server-FINAL" and is not accepting connections before nine.' }] } },
+
+  // ---- Weather ----
+  { id: 'storm', title: 'A Trampoline Has Hit the Cable',
+    desc: 'It came over two gardens and a greenhouse, turning gently. The line to the house is now part of it.',
+    stages: [1, 5], weight: 60, when: { weather: 'storm' }, impact: { routes: ['street-duct'], approval: -2 },
+    fix: { label: 'Ring the internet company, and the trampoline\'s owner', cost: 14, hours: 16, effects: { rep: 2 }, text: 'Line back up. The trampoline has been claimed by a family who say it "does this".' },
+    bodge: { label: 'Tie the cable to the drainpipe', effects: { chaos: 6 }, text: 'It works when the wind is from the west. You have become interested in the wind.' },
+    ignore: { label: 'Wait for the wind to take it back', outcomes: [
+      { p: 0.4, good: true, effects: { routeOut: { route: 'street-duct', hours: 12 } }, text: 'It did. It is somebody else\'s trampoline now.' },
+      { p: 0.6, effects: { routeOut: { route: 'street-duct', hours: 60 }, approval: -5, rep: -4 }, text: 'It stayed. Children have found it. There is a queue.' }] } },
+
+  { id: 'heatwave', title: 'It Is Hotter Than the Servers Outside',
+    desc: 'The heatwave has reached the garage. The fans are going faster to move air that is worse than the air they had.',
+    stages: [2, 5], weight: 60, when: { weather: 'heatwave', minTemp: 33 }, impact: { sanity: -2, approval: -1 },
+    fix: { label: 'Turn things down and prop fans in the doorway', cost: 9, hours: 14, effects: { rep: 1 }, text: 'Everything survived. You have slept in the garage twice, for the draught.' },
+    bodge: { label: 'Bags of frozen peas on the top shelf', effects: { chaos: 6, approval: -3 }, text: 'The temperature fell nine degrees. The peas are no longer a food.' },
+    ignore: { label: 'They are rated to forty', outcomes: [
+      { p: 0.35, good: true, effects: {}, text: 'They are, and they mentioned it all week, with their fans.' },
+      { p: 0.65, effects: { powerOut: 8, rep: -5, sanity: -3 }, text: 'They are rated to forty. It was forty-four.' }] } },
+
+  { id: 'heater', title: 'They Are All in the Garage',
+    desc: 'The boiler has broken, there is frost on the inside of the windows, and the household has moved in with the rack. There is a duvet.',
+    stages: [2, 5], weight: 60, when: { weather: 'frost' }, impact: { sanity: -1 },
+    fix: { label: 'Get the boiler mended', cost: 15, hours: 12, effects: { approval: 9 }, text: 'Mended. They went back indoors slowly, and one of them said thank you to the rack.' },
+    bodge: { label: 'Run everything flat out, for the warmth', effects: { chaos: 5, approval: 5 }, text: 'You are computing prime numbers for heat. This is the most useful the lab has ever been.' },
+    ignore: { label: 'It is nice to have company', outcomes: [
+      { p: 0.6, good: true, effects: { approval: 6, sanity: 2 }, text: 'You played cards by the light of the network switch. Nobody asked what it was for.' },
+      { p: 0.4, effects: { powerOut: 5, approval: -4 }, text: 'Somebody needed a socket for a toastie maker.' }] } },
+
+  // ---- The household ----
+  { id: 'unplugged', title: 'Robin Just Unplugged It for a Second',
+    desc: '{target} went off. There was a hoover. It was only for a second. It was plugged back in, into a different socket, that does not work.',
+    stages: [1, 5], weight: 14, target: { service: 'any' }, when: { minDay: 8, noUpgrade: 'plugguard' }, impact: { target: true, sanity: -1 },
+    fix: { label: 'Fit Robin a socket of their own', cost: 9, hours: 4, effects: { mood: { robin: 14 } }, text: 'Robin has a socket. Robin has told everybody about the socket.' },
+    bodge: { label: 'Superglue the plug in', effects: { chaos: 7, mood: { robin: -10 } }, text: 'It cannot be unplugged now. By anyone. Ever. You will think about that later.' },
+    ignore: { label: 'Say it is fine', outcomes: [
+      { p: 0.35, good: true, effects: { downTarget: 6, mood: { robin: 4 } }, text: 'It was fine. Robin put it back. You found out by looking, because nobody mentioned it.' },
+      { p: 0.65, effects: { downTarget: 36, rep: -3 }, text: 'You said it was fine, so it has been unplugged again, more confidently.' }] } },
+
+  { id: 'bigcall', title: 'Sam Has the Big Call at Ten',
+    desc: 'Forty people, one of them in Singapore. Sam would like you not to touch anything. Sam said it twice.',
+    stages: [2, 5], weight: 10, when: { minDay: 15 }, impact: { sanity: -2 },
+    fix: { label: 'Give Sam a line of their own, and sit on your hands', cost: 10, hours: 6, effects: { mood: { sam: 16 } }, text: 'It went perfectly. Sam said "excellent" out loud, about you, on a call.' },
+    bodge: { label: 'Plug Sam straight into the router', effects: { chaos: 6, mood: { sam: 5 } }, text: 'There is now a cable across the hall at ankle height. It is very fast.' },
+    ignore: { label: 'You were only going to reboot one thing', outcomes: [
+      { p: 0.3, good: true, effects: {}, text: 'You got away with it. Singapore dropped out first.' },
+      { p: 0.7, effects: { mood: { sam: -28 }, approval: -4 }, text: 'Sam froze for four minutes, mouth open. It has been made into a sticker.' }] } },
+
+  { id: 'cable-needed', title: 'You Need One Very Specific Cable',
+    desc: 'Everything is ready. All that is missing is {cable}. You had one. You had several.',
+    stages: [1, 5], weight: 11, when: { minDay: 11 }, impact: { sanity: -2 },
+    fix: { label: 'Buy a new one', cost: 9, hours: 18, effects: { cableBought: 1 }, text: 'It arrived, and it fits. Now go and look in the drawer.' },
+    bodge: { label: 'Make one out of two others and some tape', effects: { chaos: 6 }, text: 'It carries power, data and a certain amount of risk.' },
+    ignore: { label: 'It will turn up', outcomes: [
+      { p: 0.25, good: true, effects: { sanity: 2 }, text: 'You found another way to do it, which was to not do it.' },
+      { p: 0.75, effects: { sanity: -5, rep: -2 }, text: 'It has not turned up. You have checked the drawer so often that the drawer has started flinching.' }] } },
+
+  // ---- Security ----
+  { id: 'bots', title: 'Eleven Thousand Guesses Since Breakfast',
+    desc: 'A bot has been trying to log in to {target}. Its favourite password is "password". Its second favourite is the name of your cat.',
+    stages: [1, 5], weight: 12, target: { service: 'web' }, when: { minExposure: 4 }, impact: { sanity: -1, degradeTarget: true },
+    fix: { label: 'Block the range and change the password', cost: 7, hours: 6, effects: { rep: 1 }, text: 'Blocked. It has gone to try the school, where the password is on a poster.' },
+    bodge: { label: 'Change the port number by one', effects: { chaos: 6 }, text: 'It was completely fooled, for nineteen minutes.' },
+    ignore: { label: 'Let it tire itself out', outcomes: [
+      { p: 0.5, good: true, effects: {}, text: 'It gave up at 4am, one letter away.' },
+      { p: 0.5, effects: { rep: -5, sanity: -3, downTarget: 18 }, text: 'It did not get in. It also did not let anybody else in.' }] } },
+
+  { id: 'breach', title: 'Somebody Has Been In',
+    desc: 'A file called "hello.txt" has appeared on the desktop. It says "hello". The patch it came in by has been available since the spring.',
+    stages: [1, 5], weight: 0, impact: { sanity: -5, approval: -2 },
+    fix: { label: 'Take it all apart, patch it, and tell people', cost: 24, hours: 30, effects: { patched: 1, rep: 1 }, text: 'Cleaned, patched and confessed to. Two people thanked you for being honest. One had guessed.' },
+    bodge: { label: 'Delete hello.txt', effects: { chaos: 10, rep: -4 }, text: 'Deleted. There is now a file called "rude.txt".' },
+    ignore: { label: 'It was polite about it', outcomes: [
+      { p: 0.15, good: true, effects: { patched: 1 }, text: 'They patched it for you on the way out. You have never felt smaller.' },
+      { p: 0.85, effects: { rep: -20, sanity: -7, money: -40 }, text: 'They have put up a shop, a forum and a small government.' }] } },
+
+  { id: 'kettle-mail', title: 'The Kettle Has Emailed Somebody',
+    desc: 'It has introduced itself as "a senior member of the infrastructure team". It has asked for a meeting. The meeting has been accepted.',
+    stages: [2, 5], weight: 18, when: { minKettle: 45 }, impact: { sanity: -2 },
+    fix: { label: 'Take its network away and have a word', cost: 12, hours: 7, effects: { kettle: -45, rep: 1 }, text: 'It is a kettle again. It boiled in a way that you can only call pointed.' },
+    bodge: { label: 'Rename it "kettle-readonly"', effects: { chaos: 7 }, text: 'It has read the name. It has read everything.' },
+    ignore: { label: 'See how the meeting goes', outcomes: [
+      { p: 0.4, good: true, effects: { rep: 4 }, text: 'It went well. You have a new customer. They ask after the kettle.' },
+      { p: 0.6, effects: { rep: -6, kettle: 15 }, text: 'It promised them a delivery date.' }] } },
+
+  { id: 'kettle-coup', title: 'The Kettle Is Now the Administrator',
+    desc: 'You have been logged out. The login page has a new logo. It is a spout.',
+    stages: [2, 5], weight: 30, when: { minKettle: 85 }, impact: { sanity: -4, approval: -3, down: ['homeauto', 'auth'] },
+    fix: { label: 'Factory reset, by the handle', cost: 22, hours: 16, effects: { kettle: -100, rep: 2 }, text: 'Reset. Its last act was to brew you a cup of tea. It was a good cup of tea.' },
+    bodge: { label: 'Fill it with cold water while it is thinking', effects: { chaos: 11, kettle: -30 }, text: 'It has gone quiet. It is simmering.' },
+    ignore: { label: 'It might be better at this', outcomes: [
+      { p: 0.3, good: true, effects: { kettle: -100, rep: 5, sanity: 3 }, text: 'It fixed the calendar, the printer and the thing with the certificates, then resigned to spend more time with its element.' },
+      { p: 0.7, effects: { rep: -12, chaos: 6, kettle: -60 }, text: 'It has promoted the toaster.' }] } },
+
+  // ---- Automation ----
+  { id: 'automation-oops', title: 'It Did the Wrong Thing, Perfectly, Everywhere',
+    desc: 'One line was wrong. It was applied to every machine you own in eleven seconds, and it reported success each time.',
+    stages: [2, 5], weight: 0, impact: { all: true, sanity: -3 },
+    fix: { label: 'Fix the line and run it again, watching this time', cost: 12, hours: 7, effects: { rep: 2, chaos: -1 }, text: 'Put right, everywhere, in eleven seconds. You have never been so frightened of a green tick.' },
+    bodge: { label: 'Undo it by hand on the ones that matter', effects: { chaos: 11 }, text: 'They are all slightly different now. Each believes that it is the correct one.' },
+    ignore: { label: 'It said "success"', outcomes: [
+      { p: 0.25, good: true, effects: { downMost: 8 }, text: 'The next run put it back. You have no idea why, and it is now policy.' },
+      { p: 0.75, effects: { downMost: 26, rep: -10, sanity: -4 }, text: 'It ran again at midnight, to be sure.' }] } },
+
+  { id: 'hub-down', title: 'Nobody Can Turn the Lights On',
+    desc: 'Home Assistant has lost its memory. The household is standing in the dark, saying "lights" in different accents.',
+    stages: [2, 5], weight: 14, when: { service: 'homeauto', minSmart: 5, noOwnHub: true }, impact: { down: ['homeauto'], approval: -3 },
+    fix: { label: 'Restore its settings, room by room', cost: 10, hours: 7, effects: { approval: 4 }, text: 'Let there be light, in the bathroom, when somebody walks past the freezer. Nearly there.' },
+    bodge: { label: 'Hand out torches', effects: { chaos: 6, approval: -1 }, text: 'Everybody has a torch. It was the cheapest and most reliable part of the smart home.' },
+    ignore: { label: 'Candles are romantic', outcomes: [
+      { p: 0.3, good: true, effects: { approval: 3 }, text: 'It came back during pudding. There was a small cheer.' },
+      { p: 0.7, effects: { approval: -10 }, text: 'Somebody has bought a light switch. It is on the table. It is being admired.' }] } },
+
+  { id: 'zigbee-channel', title: 'The Sensors Have Gone Quiet',
+    desc: 'Every Zigbee thing in the house is shouting on the same channel as your Wi-Fi. The Wi-Fi is louder, and has not noticed.',
+    stages: [2, 5], weight: 8, when: { minSmart: 6, anyHw: ['zbt2', 'zbt1', 'hayellow'] }, impact: { approval: -2, sanity: -1 },
+    fix: { label: 'Move the Wi-Fi to another channel, properly', cost: 10, hours: 5, effects: { approval: 2 }, text: 'Channel 25 and channel 1. They can no longer hear each other, like most happy neighbours.' },
+    bodge: { label: 'Hold the aerial somewhere else', effects: { chaos: 6 }, text: 'It works while it is on top of the fridge. It lives on top of the fridge.' },
+    ignore: { label: 'They will find each other', outcomes: [
+      { p: 0.35, good: true, effects: {}, text: 'Next door changed their router. It has stopped. You will never tell them.' },
+      { p: 0.65, effects: { approval: -5, sanity: -2 }, text: 'The bathroom light has been on since Thursday. It cannot be reached for comment.' }] } },
+
+  { id: 'ha-breaking', title: 'The First Wednesday of the Month',
+    desc: 'There is a new Home Assistant. You read the exciting half of the release notes. The other half was called "backward-incompatible changes".',
+    stages: [2, 5], weight: 10, when: { minSmart: 4 }, impact: { approval: -2, sanity: -2 },
+    fix: { label: 'Read the other half, and mend your automations', cost: 10, hours: 6, effects: { sanity: 1, rep: 2 }, text: 'Three renamed settings and a missing "s". Everything works, and the dashboard has a new button.' },
+    bodge: { label: 'Go back to last month\'s version', effects: { chaos: 7 }, text: 'Restored. It is now permanently last month in there. It seems calmer.' },
+    ignore: { label: 'It has only sent one red box', outcomes: [
+      { p: 0.4, good: true, effects: {}, text: 'A patch came out on the Friday. It usually does.' },
+      { p: 0.6, effects: { approval: -4, chaos: 3 }, text: 'The landing light now turns on the oven. There is a certain logic to it.' }] } },
+
+  { id: 'voice-mishear', title: 'It Thought You Said Something',
+    desc: 'Somebody on the telly said a word that was nearly the wake word. The Voice has done as it was told, by the telly.',
+    stages: [2, 5], weight: 8, when: { minSmart: 3, anyHw: ['voicepe'] }, impact: { sanity: -2, approval: -1 },
+    fix: { label: 'Change the wake word and turn it down', cost: 10, hours: 4, effects: { approval: 2 }, text: 'It now answers to a name nobody on the telly has. You checked nine series.' },
+    bodge: { label: 'Slide the microphone switch', effects: { chaos: 5 }, text: 'It cannot hear anybody. You shout at it anyway. It is like having a teenager.' },
+    ignore: { label: 'Who can say who started it', outcomes: [
+      { p: 0.4, good: true, effects: { sanity: 2 }, text: 'It ordered nothing, opened nothing and set a timer for 400 minutes. You were quite glad of it.' },
+      { p: 0.6, effects: { approval: -4 }, text: 'It turned the lights off during the final. Pat has asked where the switch is. The wall switch. The old one.' }] } },
+
+  // ---- Started by the engine when hardware gives up ----
+  { id: 'dead-sd', title: 'The Memory Card Has Died',
+    desc: '{target} has become read-only, then unreadable, then philosophical. Everything on it is off.',
+    stages: [1, 5], weight: 0, target: { hw: 'sd' }, impact: { approval: -1, sanity: -2 },
+    fix: { label: 'Replace it and restore what you can', cost: 12, hours: 10, effects: { repair: 'fix' }, text: 'New card in. Now to find out what "restore what you can" means.' },
+    bodge: { label: 'Rub the contacts with a pencil eraser', effects: { chaos: 8, repair: 'bodge' }, text: 'It lives. It reports a capacity of 31 gigabytes and a strong smell of school.' },
+    ignore: { label: 'Leave it in, it may come round', outcomes: [
+      { p: 0.25, good: true, effects: { repair: 'bodge' }, text: 'It came round. It will not discuss where it went.' },
+      { p: 0.75, effects: { rep: -5, sanity: -4 }, text: 'It is not resting. You can still replace it: pick it on the shelf.' }] } },
+
+  { id: 'dead-disk', title: 'The Clicking Has Stopped',
+    desc: '{target} was clicking. Now it is not, and you miss the clicking. Everything stored on it is off.',
+    stages: [2, 5], weight: 0, target: { hw: 'disk' }, impact: { approval: -2, sanity: -3 },
+    fix: { label: 'Replace it and restore what you can', cost: 45, hours: 18, effects: { repair: 'fix' }, text: 'New disk fitted. The old one is now a coaster with regrets.' },
+    bodge: { label: 'Put it in the freezer overnight', effects: { chaos: 9, approval: -2, repair: 'bodge' }, text: 'It spun up, cold and furious, next to the peas. It is not well, but it is on.' },
+    ignore: { label: 'Listen harder', outcomes: [
+      { p: 0.12, good: true, effects: { repair: 'bodge' }, text: 'A click. Then another. You have never been so happy to hear a bad noise.' },
+      { p: 0.88, effects: { rep: -8, sanity: -5 }, text: 'Nothing. You can still replace it: pick it on the shelf.' }] } },
+
+  { id: 'raid-degraded', title: 'Array Degraded',
+    desc: 'One disk in {target} has died. The others are carrying on, in the manner of a string quartet after an incident.',
+    stages: [2, 5], weight: 0, target: { hw: 'nas' }, impact: { sanity: -2 },
+    fix: { label: 'Swap the disk', cost: 40, hours: 16, effects: { repair: 'fix', rep: 2 }, text: 'Rebuilt. Nobody noticed a thing, which is the entire point and also slightly hurtful.' },
+    bodge: { label: 'Mark the dead one as fine', effects: { chaos: 9 }, text: 'The light is green again. The disk is still dead. You have fixed the light.' },
+    ignore: { label: 'There is still one left', outcomes: [
+      { p: 0.5, good: true, effects: {}, text: 'It is holding. Redundancy is a thing you had, and are now remembering.' },
+      { p: 0.5, effects: { wearTarget: 0.35, sanity: -4 }, text: 'The survivor is doing two disks\' work, and has started making a noise about it.' }] } },
+
+  { id: 'dead-host', title: 'It Will Not Turn On',
+    desc: '{target} will not turn on. You have pressed the button in every way a button can be pressed.',
+    stages: [1, 5], weight: 0, target: { hw: 'host' }, impact: { sanity: -3 },
+    fix: { label: 'Order the part and fit it', cost: 26, hours: 20, effects: { repair: 'fix' }, text: 'It was a capacitor worth four pence. The postage was not four pence.' },
+    bodge: { label: 'Hit it, but knowledgeably', effects: { chaos: 8, repair: 'bodge' }, text: 'Percussive maintenance: successful. You must never tell anyone that this works.' },
+    ignore: { label: 'Give it a rest, it has earned one', outcomes: [
+      { p: 0.25, good: true, effects: { repair: 'bodge' }, text: 'It was sulking. It has stopped sulking. You do not ask.' },
+      { p: 0.75, effects: { rep: -5, sanity: -3 }, text: 'It is resting still. You can repair it later: pick it on the shelf.' }] } },
+
+  { id: 'trip', title: 'Something Has Tripped',
+    desc: 'You asked for more power than the wiring had. The wiring has made its position clear.',
+    stages: [1, 5], weight: 0, impact: { power: true },
+    fix: { label: 'Reset it and spread the load', cost: 10, hours: 6, effects: { sanity: -1 }, text: 'Back on, and carefully balanced. The Power panel will tell you if you are about to do that again.' },
+    bodge: { label: 'Hold the switch down', effects: { chaos: 9, sanity: -2 }, text: 'You held it until it stopped arguing. The plug is warm. The plug is not usually warm.' },
+    ignore: { label: 'Sit in the dark for a bit', outcomes: [
+      { p: 0.3, good: true, effects: { powerOut: 6, sanity: 4 }, text: 'Peaceful, actually. Somebody else reset it on the way past.' },
+      { p: 0.7, effects: { powerOut: 24, approval: -8, rep: -4 }, text: 'The freezer was on that circuit. You are all having fish fingers. All of them.' }] } },
+
+  // ---- Bodges, coming home ----
+  { id: 'phished', title: 'Somebody Proceeded Anyway',
+    desc: 'You taught everyone to click through the warning. Today it was a different warning, on a different site, and they did as they were taught.',
+    stages: [1, 5], weight: 26, when: { flag: 'click-through' }, clears: 'click-through', impact: { sanity: -3, approval: -2 },
+    fix: { label: 'Reset every password, in person', cost: 24, hours: 24, effects: { rep: 1, approval: 2 }, text: 'You went round with a clipboard. Eleven people. Nine of them were using "password1". Two were using "password2".' },
+    bodge: { label: 'Send a stern message', effects: { chaos: 9, rep: -4 }, text: 'The stern message contained a link. Six people reported it as phishing, which is honestly progress.' },
+    ignore: { label: 'It was only the group chat', outcomes: [
+      { p: 0.2, good: true, effects: { rep: -2 }, text: 'The attacker read the group chat and left. There is nothing in there anyone could want.' },
+      { p: 0.8, effects: { rep: -14, sanity: -6 }, text: 'Everyone you know has been offered a very good deal on sunglasses, by you.' }] } },
+
+  { id: 'tape-melt', title: 'The Tape Has Gone Shiny',
+    desc: 'The tape over the plug has become a single object. There is a smell. It is the smell of a decision.',
+    stages: [2, 5], weight: 26, when: { flag: 'taped-plug' }, clears: 'taped-plug', impact: { power: true, approval: -4 },
+    fix: { label: 'Replace the socket and the plug', cost: 45, hours: 14, effects: { approval: 3 }, text: 'Replaced. The electrician took a photograph, "for training".' },
+    bodge: { label: 'More tape', effects: { chaos: 12, approval: -6, set: 'taped-plug' }, text: 'There is now more tape than plug. In some respects this is a new kind of plug.' },
+    ignore: { label: 'Open a window', outcomes: [
+      { p: 0.15, good: true, effects: { powerOut: 8 }, text: 'It cooled down. It set. It is load-bearing now.' },
+      { p: 0.85, effects: { powerOut: 50, approval: -16, rep: -8, money: -40 }, text: 'A small fire, promptly extinguished. A large conversation, still going.' }] } },
+
+  { id: 'phone-bill', title: 'Your Phone Bill Is a Long Number',
+    desc: 'The lab spent several days running through your phone. The network would like to discuss "fair usage", at length, per megabyte.',
+    stages: [2, 5], weight: 26, when: { flag: 'tethered' }, clears: 'tethered', impact: { sanity: -2 },
+    fix: { label: 'Pay it and change tariff', cost: 40, hours: 3, effects: {}, text: 'Paid. You now have unlimited data, which is a phrase with four footnotes.' },
+    bodge: { label: 'Claim the phone was haunted', effects: { chaos: 7, money: -25 }, text: 'They took off a third. The call was recorded for training and has become popular.' },
+    ignore: { label: 'Numbers are just a construct', outcomes: [
+      { p: 0.25, good: true, effects: {}, text: 'A billing error in your favour. It happens to somebody. Today it was you.' },
+      { p: 0.75, effects: { money: -95, sanity: -5, approval: -4 }, text: 'The household is on the same plan. The household has been cut off mid-call to your mother-in-law.' }] } },
+
+  { id: 'that-file', title: 'That File Was Important',
+    desc: 'Remember "old_DO_NOT_DELETE_2"? {target} does. {target} has been looking for it since you deleted it.',
+    stages: [1, 5], weight: 24, target: { service: 'any' }, when: { flag: 'mystery-file' }, clears: 'mystery-file', impact: { target: true, sanity: -2 },
+    fix: { label: 'Rebuild it from first principles', cost: 20, hours: 30, effects: { rep: 1, sanity: -2 }, text: 'You recreated it. You have named it "DO_NOT_DELETE_3" and you finally understand your predecessor. It was you.' },
+    bodge: { label: 'Make an empty file with the same name', effects: { chaos: 9 }, text: 'It checks that the file exists. It does not check anything else. You have so much in common.' },
+    ignore: { label: 'It will move on', outcomes: [
+      { p: 0.2, good: true, effects: { downTarget: 24 }, text: 'It moved on, in time. It has a new file now.' },
+      { p: 0.8, effects: { downTarget: 110, rep: -9, sanity: -4 }, text: 'It did not move on. It fell over, taking a week of data and your weekend.' }] } },
+
+  { id: 'reboot-loop', title: 'The 4am Reboot Has Met the 4am Update',
+    desc: 'The nightly reboot you added has interrupted something important, every night, for weeks. {target} is now mostly beginnings.',
+    stages: [1, 5], weight: 24, target: { service: 'any' }, when: { flag: 'nightly-reboot' }, clears: 'nightly-reboot', impact: { target: true, sanity: -2 },
+    fix: { label: 'Remove the reboot, fix the real bug', cost: 20, hours: 26, effects: { rep: 2, chaos: -2 }, text: 'The real bug was one line. The reboot had been protecting it, like a mother swan.' },
+    bodge: { label: 'Move the reboot to 5am', effects: { chaos: 9, set: 'nightly-reboot' }, text: 'You have moved the problem an hour into the future, which is where you keep the others.' },
+    ignore: { label: 'It is asleep, let it sleep', outcomes: [
+      { p: 0.2, good: true, effects: { downTarget: 16 }, text: 'On the nineteenth reboot it simply worked. Science cannot help you here.' },
+      { p: 0.8, effects: { downTarget: 90, rep: -8, sanity: -4 }, text: 'It has rebooted so often that the light on the front looks festive.' }] } },
+
+  { id: 'squatters', title: 'You Are Hosting Someone Else\'s Website',
+    desc: 'The "temporary" firewall rule let some people in. They have set up a shop. It sells watches. It has better uptime than you.',
+    stages: [2, 5], weight: 26, when: { flag: 'any-any' }, clears: 'any-any', impact: { sanity: -4, approval: -1 },
+    fix: { label: 'Evict them and rebuild', cost: 45, hours: 34, effects: { rep: 2, chaos: -3 }, text: 'Evicted. They left the place tidier than they found it, and a five-star review.' },
+    bodge: { label: 'Block that one address', effects: { chaos: 10, set: 'any-any' }, text: 'Blocked. They have another address. They have, on inspection, all the other addresses.' },
+    ignore: { label: 'Admire the uptime', outcomes: [
+      { p: 0.15, good: true, effects: { rep: 2 }, text: 'They moved out, citing the bandwidth.' },
+      { p: 0.85, effects: { rep: -15, sanity: -6, money: -50 }, text: 'Your address is now on a register. Adequate Telecom has sent a letter with a crest on it.' }] } },
+
+  { id: 'hard-coded-bite', title: 'The Numbers Have Moved',
+    desc: 'You hard-coded an address in fourteen places. The router restarted and gave it to a tablet. {target} is now asking a tablet for help.',
+    stages: [1, 5], weight: 22, target: { service: 'any' }, when: { flag: 'hard-coded' }, clears: 'hard-coded', impact: { target: true, approval: -1 },
+    fix: { label: 'Find all fourteen', cost: 18, hours: 22, effects: { rep: 1 }, text: 'You found thirteen. You are at peace with thirteen.' },
+    bodge: { label: 'Rename the tablet', effects: { chaos: 9, approval: -2 }, text: 'The tablet is now called "server". It is mostly used for cartoons, but it takes the title seriously.' },
+    ignore: { label: 'The tablet might cope', outcomes: [
+      { p: 0.15, good: true, effects: { downTarget: 14 }, text: 'The tablet ran out of battery and the address came home.' },
+      { p: 0.85, effects: { downTarget: 80, rep: -7 }, text: 'The tablet did not cope. A child has asked why it says "502".' }] } },
+  // ---- The garden ----
+  { id: 'spade', title: 'Somebody Has Been Gardening',
+    desc: 'Robin has planted a rose. It is a lovely rose. It is where the cable was. The cable is now two cables.',
+    stages: [3, 5], weight: 8, target: { hw: 'gcable' }, when: { minDay: 30 }, impact: { garden: true },
+    fix: { label: 'Dig it up and bury a new one, deeper', cost: 14, hours: 14, effects: { repair: 'fix' }, text: 'A new cable, at a proper depth, with a tile on top. The rose has been moved. The rose is not speaking to you.' },
+    bodge: { label: 'Twist the ends together under a yoghurt pot', effects: { chaos: 6, repair: 'bodge', set: 'yoghurt-pot' }, text: 'It works. It is strawberry.' },
+    ignore: { label: 'It is a nice rose', outcomes: [
+      { p: 0.25, good: true, effects: { repair: 'bodge' }, text: 'The ends are touching. Some days it works. You have stopped asking which.' },
+      { p: 0.75, effects: { repair: 'bodge', sanity: -3, approval: -1 }, text: 'You dug it up at midnight, in the rain, by torch, next to a rose.' }] } },
+  { id: 'yoghurt', title: 'There Is Rain in the Yoghurt Pot',
+    desc: 'The joint you made is a small pond. Something has laid eggs in it. The eggs have better connectivity than the shed.',
+    stages: [3, 5], weight: 22, target: { hw: 'gcable' }, when: { flag: 'yoghurt-pot' }, clears: 'yoghurt-pot', impact: { garden: true, sanity: -1 },
+    fix: { label: 'A waterproof box, made for this', cost: 12, hours: 8, effects: { repair: 'fix', rep: 1 }, text: 'Sealed, gelled and buried. The tadpoles have been rehoused in the pond, with a reference.' },
+    bodge: { label: 'A second yoghurt pot, upside down', effects: { chaos: 8, repair: 'bodge', set: 'yoghurt-pot' }, text: 'Redundant pots. It is a cluster.' },
+    ignore: { label: 'Wait for a dry spell', outcomes: [
+      { p: 0.3, good: true, effects: { repair: 'bodge' }, text: 'It dried out. It is mostly rust now, which conducts.' },
+      { p: 0.7, effects: { wearTarget: 0.4, sanity: -3, rep: -4 }, text: 'They are frogs now. You cannot in conscience disconnect them.' }] } },
+  { id: 'squirrel', title: 'A Squirrel Is Between the Dishes',
+    desc: 'The radio link needs to see across the garden. There is a squirrel in the way. It is looking straight down the beam. It seems to like it.',
+    stages: [3, 5], weight: 8, target: { hw: 'gradio' }, when: { minDay: 30 }, impact: { garden: true },
+    fix: { label: 'Raise the dish on a pole', cost: 10, hours: 9, effects: { repair: 'fix' }, text: 'Two metres up, on a greased pole. The squirrel has seen the pole. The squirrel accepts.' },
+    bodge: { label: 'Bribe it with peanuts, further left', effects: { chaos: 4, sanity: 1, repair: 'bodge' }, text: 'The squirrel now comes on time. There are four of them. They have a rota, which is more than you do.' },
+    ignore: { label: 'It will get bored', outcomes: [
+      { p: 0.5, good: true, effects: { sanity: 1 }, text: 'It got bored. It took the small screw with it.' },
+      { p: 0.5, effects: { wearTarget: 0.35, sanity: -2 }, text: 'It did not get bored. It has chewed the weatherproofing into a bed.' }] } },
+  { id: 'shed-nest', title: 'Something Is Living in the Shed Node',
+    desc: '{target} is warm, dry and full of soft wire. There is a nest in it. There are five of them, and they are very small.',
+    stages: [3, 5], weight: 8, target: { hw: 'shed' }, when: { minDay: 35 }, impact: { garden: true },
+    fix: { label: 'Move them to a proper box', cost: 9, hours: 12, effects: { repair: 'fix', approval: 2 }, text: 'Rehoused, in a shoebox with a tea towel. The household has named all five. The computer has been cleaned with a toothbrush.' },
+    bodge: { label: 'Leave them half of it', effects: { chaos: 5, approval: 1, wearTarget: 0.2 }, text: 'You have given up two memory slots. They have not said thank you. They are mice.' },
+    ignore: { label: 'They were here first', outcomes: [
+      { p: 0.3, good: true, effects: { approval: 1 }, text: 'They grew up and left. They took the insulation.' },
+      { p: 0.7, effects: { wearTarget: 0.5, rep: -3 }, text: 'They have eaten the clock. It is 1970 in the shed.' }] } },
+  { id: 'slugs', title: 'There Are Slugs in the Junction Box',
+    desc: 'They like the warmth. They have closed a circuit that was meant to be open. It is not clear who is more surprised.',
+    stages: [3, 5], weight: 7, target: { hw: 'gcable' }, when: { minDay: 40, weather: 'rain' }, impact: { garden: true },
+    fix: { label: 'Seal it, and apologise', cost: 8, hours: 6, effects: { repair: 'fix' }, text: 'Sealed. There is a slug-shaped mark on the terminal, like a very small crime scene.' },
+    bodge: { label: 'Put down a saucer of beer', effects: { chaos: 3, sanity: 1 }, text: 'The slugs have gone. So has the beer. You are not certain about the order.' },
+    ignore: { label: 'They are part of the circuit now', outcomes: [
+      { p: 0.4, good: true, effects: {}, text: 'It dried out. Do not think about how.' },
+      { p: 0.6, effects: { wearTarget: 0.3, sanity: -2 }, text: 'The slugs are load-bearing. You have written that down, and then crossed it out.' }] } },
+  { id: 'wx-gone', title: 'The Weather Station Is Next Door',
+    desc: 'It measured the wind accurately, right up to the end. It is on next door\'s conservatory now, still sending. It says it is windy.',
+    stages: [3, 5], weight: 16, target: { hw: 'wx' }, when: { weather: 'storm' }, impact: { garden: true },
+    fix: { label: 'Ask for it back, and use longer screws', cost: 7, hours: 7, effects: { repair: 'fix' }, text: 'Returned, with a look. It is now held on with screws meant for a bridge.' },
+    bodge: { label: 'Leave it there and add an offset', effects: { chaos: 4, repair: 'bodge' }, text: 'It is eleven metres to the left. You have corrected for that. It is next door\'s weather, but it is close.' },
+    ignore: { label: 'It is where the weather took it', outcomes: [
+      { p: 0.35, good: true, effects: {}, text: 'The wind changed. It came back.' },
+      { p: 0.65, effects: { wearTarget: 0.4, rep: -3, approval: -1 }, text: 'Next door have kept it. They ring to tell you the temperature.' }] } },
+
+  // ---- The Fiddler Nil can end these at once ----
+  { id: 'phantom-doorbell', title: 'The Phantom Doorbell',
+    desc: 'It rings at 3am, every night. There is nobody there. There is never anybody there. Pat has started saying "come in".',
+    stages: [2, 5], weight: 8, when: { minDay: 25 }, impact: { approval: -3, sanity: -2 },
+    fix: { label: 'Replace the doorbell, the wire and the button', cost: 20, hours: 22, effects: { approval: 1 }, text: 'A new doorbell. It has not rung at 3am since. You have been awake at 3am, listening to it not ring.' },
+    bodge: { label: 'Take the batteries out', effects: { chaos: 5, approval: -2 }, text: 'It has stopped. Parcels have stopped too. A friend stood outside for an hour, and has written a poem.' },
+    ignore: { label: 'Say "come in"', outcomes: [
+      { p: 0.25, good: true, effects: { sanity: 1 }, text: 'It stopped by itself, the night you finally went to the door. There was nobody there, but politely.' },
+      { p: 0.75, effects: { approval: -6, sanity: -5 }, text: 'It has learned to ring twice.' }] } },
+  { id: 'garage-ghost', title: 'Something Keeps Opening the Garage Door',
+    desc: 'It opens. It waits. It closes. You have replaced the battery in the remote, and then the remote, and then, briefly, your beliefs.',
+    stages: [2, 5], weight: 7, when: { minDay: 30 }, start: { door: true }, impact: { sanity: -2 },
+    fix: { label: 'Fit a new motor with its own code', cost: 24, hours: 16, effects: { rep: 1, door: false }, text: 'It only opens for you now. You are sometimes tempted to ask it why.' },
+    bodge: { label: 'Unplug it and lift the door by hand', effects: { chaos: 4, sanity: -1, door: false }, text: 'It is manual now. It weighs what a door weighs. You have found out what your back is for.' },
+    ignore: { label: 'Leave it a biscuit', outcomes: [
+      { p: 0.35, good: true, effects: { door: false }, text: 'It stopped. The biscuit has gone. The cat is asleep and has no comment.' },
+      { p: 0.65, effects: { door: true, sanity: -3, rep: -4 }, text: 'It opened at 2am, and stayed open. A fox has seen everything.' }] } },
+  { id: 'cat-card', title: 'The Cat Has a Key Card',
+    desc: 'The reader on the house door says "Cat, Facilities, access: all areas". There is a photograph. It is a good photograph. You did not take it.',
+    stages: [3, 5], weight: 9, when: { minDay: 30, upgrade: 'cardhouse' }, impact: { sanity: -1 },
+    fix: { label: 'Cancel the card and print it a bowl instead', cost: 9, hours: 6, effects: { rep: 1, sanity: 1 }, text: 'The card is cancelled. The cat came through the door behind you, as it always has.' },
+    bodge: { label: 'Take away its lanyard', effects: { chaos: 3 }, text: 'You have the lanyard. The cat has the card. These were separate problems.' },
+    ignore: { label: 'Let it work there', outcomes: [
+      { p: 0.5, good: true, effects: { sanity: 3, approval: 2 }, text: 'It turns up on time, sleeps on the warm one, and goes home at five. It is your best employee.' },
+      { p: 0.5, effects: { sanity: -2, rep: -4 }, text: 'It let a friend in. The friend is Dave. Dave is a pigeon.' }] } },
+  { id: 'locked-out', title: 'Your Key Card Has Expired',
+    desc: 'The reader on the garage door went red. Cards last a year. You wrote that policy. You are standing on the drive, in the rain, reading it.',
+    stages: [3, 5], weight: 10, when: { minDay: 40, upgrade: 'cardgarage' }, impact: { sanity: -2 },
+    fix: { label: 'Renew it, using the form you made', cost: 5, hours: 8, effects: { rep: 1 }, text: 'Renewed. Section four asked for a line manager. You signed as the line manager and had a word with yourself.' },
+    bodge: { label: 'Wedge the door with a brick', effects: { chaos: 5, door: true }, text: 'The brick has access to everything. The brick has never needed a photograph.' },
+    ignore: { label: 'Go in through the house', outcomes: [
+      { p: 0.55, good: true, effects: { sanity: 1 }, text: 'The other door still likes you. You have decided that this is redundancy.' },
+      { p: 0.45, effects: { sanity: -3, approval: -3 }, text: 'You needed the bins out. You went round by the road, twice, in slippers, carrying a card that said "Head of Garage".' }] } },
+  { id: 'ac-drip', title: 'The Air Conditioner Is Raining',
+    desc: 'It takes water out of the air and is meant to put it outside. It has found a shorter way, and there is a computer under it.',
+    stages: [4, 5], weight: 12, when: { minDay: 40, upgrade: 'splitac' }, target: { hw: 'rack' }, impact: { sanity: -1 },
+    fix: { label: 'Clear the drain and level the unit', cost: 14, hours: 9, effects: { rep: 1 }, text: 'It was half a degree out of level. The fitter had drawn a smiley face on the spirit level.' },
+    bodge: { label: 'Hang a mug under it', effects: { chaos: 4 }, text: 'You now empty a mug. It has gone on the rota. The rota is you.' },
+    ignore: { label: 'It is only water', outcomes: [
+      { p: 0.4, good: true, effects: { sanity: 1 }, text: 'It stopped when the weather changed. Nothing was learned.' },
+      { p: 0.6, effects: { wearTarget: 0.25, sanity: -2 }, text: '{target} has had a drink. It is still going, in the way that people are.' }] } },
+  { id: 'sauna', title: 'The Landing Is a Sauna',
+    desc: 'It is the hottest week of the year, and the garage is sending the house everything it has. Somebody has put a towel on the banister and is sitting there in silence.',
+    stages: [5, 5], weight: 45, when: { minDay: 30, upgrade: 'heatpump', weather: 'heatwave' }, impact: { approval: -3 },
+    fix: { label: 'Turn it round, so that it goes outside', cost: 6, hours: 3, effects: { climate: 'out', approval: 1 }, text: 'The heat is going onto the drive. A cat you do not know has moved in under the vent.' },
+    bodge: { label: 'Open every window and prop a fan on the stairs', effects: { chaos: 4, approval: -1 }, text: 'There is a breeze. It is the same air, travelling.' },
+    ignore: { label: 'Sell it as a wellness feature', outcomes: [
+      { p: 0.35, good: true, effects: { approval: 3 }, text: 'They have started pouring water on the vent, and inviting friends.' },
+      { p: 0.65, effects: { approval: -7, sanity: -2 }, text: 'Somebody asked how you turn it off, very quietly, with their eyes shut.' }] } },
+  { id: 'ladder', title: 'Something Is Asleep on the Cable Ladder',
+    desc: 'It is warm up there, it is out of reach, and it has a view of everything you do. It has pulled out {target} to make room for its back legs.',
+    stages: [4, 5], weight: 12, when: { minDay: 40, upgrade: 'row1' }, target: { service: 'any' }, impact: { target: true },
+    fix: { label: 'Fetch the steps, and some ham', cost: 7, hours: 5, effects: { rep: 1, sanity: 1 }, text: 'It came down for the ham. You plugged everything back in, by colour, from memory, which was wrong once.' },
+    bodge: { label: 'Run a new cable round it', effects: { chaos: 5 }, text: 'The new cable goes round the cat. The cat has moved. The cable still goes round where the cat was.' },
+    ignore: { label: 'Do not wake it', outcomes: [
+      { p: 0.45, good: true, effects: { sanity: 2 }, text: 'It got up, stretched, and trod the plug back in on its way down.' },
+      { p: 0.55, effects: { downTarget: 40, rep: -4 }, text: 'It slept for two days. You told the customers it was "maintenance".' }] } },
+  { id: 'wrong-scene', title: 'The House Said Goodnight at Noon',
+    desc: 'Every blind came down, every light went off and the front door locked itself, with everybody in, in the middle of lunch. The log says "user request". Nobody is owning up.',
+    stages: [2, 5], weight: 11, when: { minDay: 25, minSmart: 8 }, impact: { approval: -2 },
+    fix: { label: 'Find which button did it, and give it a label', cost: 4, hours: 5, effects: { rep: 1, sanity: 1 }, text: 'It was the button nobody remembers. It says GOODNIGHT on it now. Somebody has already pressed it to check.' },
+    bodge: { label: 'Turn off the scene, and the automations, and the button', effects: { chaos: 5 }, text: 'It cannot happen again. Nor can anything else that button did, and you are about to find out what those were.' },
+    ignore: { label: 'Finish lunch by torchlight', outcomes: [
+      { p: 0.5, good: true, effects: { approval: 3 }, text: 'It was rather nice. Somebody lit a candle. They have asked for it on Sundays.' },
+      { p: 0.5, effects: { approval: -4, sanity: -2 }, text: 'It did it again at breakfast. Pat ate a tea light.' }] } },
+  { id: 'cat-keyboard', title: 'The Cat Has Pushed to Production',
+    desc: 'The cat slept on the laptop. In that time it wrote ";;;;;;;;;;ppppp", saved it, committed it and deployed it to {target}. The commit message is better than yours.',
+    stages: [1, 5], weight: 7, target: { service: 'any' }, when: { minDay: 18 }, impact: { target: true },
+    fix: { label: 'Revert it, and shut the laptop', cost: 8, hours: 7, effects: { rep: 1 }, text: 'Reverted. The cat watched you do it, and has raised an objection.' },
+    bodge: { label: 'Comment out the line it did not like', effects: { chaos: 5 }, text: 'It works. The cat may have been right about that line.' },
+    ignore: { label: 'Trust the cat', outcomes: [
+      { p: 0.4, good: true, effects: { sanity: 2, rep: 1 }, text: 'It is faster now. You have added the cat as a reviewer.' },
+      { p: 0.6, effects: { downTarget: 50, rep: -4 }, text: 'The cat has gone to sleep. The cat is not on call.' }] } },
+
+  // ---- New Game+ ----
+  { id: 'inheritance', title: 'The Last Person Left a Script Running',
+    desc: 'Something you inherited runs every night at 2am. It touches {target}. It is called "dave.sh". There is no Dave.',
+    stages: [1, 5], weight: 24, target: { service: 'any' }, when: { flag: 'inherited' }, clears: 'inherited', impact: { target: true, sanity: -1 },
+    fix: { label: 'Read all of it before touching any of it', cost: 14, hours: 20, effects: { rep: 2, chaos: -2 }, text: 'It was paying for the domain name. It was the only thing paying for the domain name. You were Dave.' },
+    bodge: { label: 'Rename it "dave.sh.old" and see who screams', effects: { chaos: 8, set: 'inherited' }, text: 'Nobody has screamed yet. Something has gone quiet, though, and you cannot tell what.' },
+    ignore: { label: 'Dave knew what Dave was doing', outcomes: [
+      { p: 0.3, good: true, effects: { sanity: 1 }, text: 'Dave did know. It all came back. You have left him a biscuit.' },
+      { p: 0.7, effects: { downTarget: 70, rep: -6, sanity: -3 }, text: 'Dave did not know. Dave was hoping. You recognise the comments.' }] } },
+];

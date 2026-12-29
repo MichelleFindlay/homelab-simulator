@@ -1,0 +1,701 @@
+// Connects the page to the game: draws the current state and turns clicks and keys into actions.
+import { h, button, render } from './dom.js';
+import * as panels from './panels.js';
+import { icon } from './icons.js';
+import { addressOf, openSites, siteOf, trusted } from './sites.js';
+import * as dialogs from './dialogs.js';
+import * as menus from './menu.js';
+import { wireTerminal } from './termpage.js';
+import { signed, signedMoney } from './format.js';
+import { derive, uptime } from '../engine/derive.js';
+import { characters } from '../engine/content.js';
+import { clockText, dateText } from '../engine/calendar.js';
+import { WEATHER } from '../engine/weather.js';
+import { titleOf } from '../engine/incidents.js';
+import { hudNodes } from './hud.js';
+import { meterDigits, meterNow, windowNodes } from './windows.js';
+import { music } from '../music.js';
+import { online, postOnline, readBoard, readOnline } from '../board.js';
+import { scoreOf } from '../engine/score.js';
+import { CUSTOM, DEFAULTS, graphicsOf } from '../world/graphics.js';
+import { migrateActions } from './migrate.js';
+import { postMortem, postMortemText } from '../engine/postmortem.js';
+import { BALANCE } from '../data/balance.js';
+import { visible } from '../engine/incidents.js';
+import { addPack, removePack } from '../engine/packs.js';
+import { SERVER_NAMES } from '../data/words.js';
+import { FERRET, TOOLS } from '../data/fiddler.js';
+import { hasFiddler, whyNotFiddle } from '../engine/fiddler.js';
+import { excuse } from '../excuses.js';
+import { press, says, startGame, step } from './games.js';
+import { drawFiddler } from './fiddler.js';
+
+const $ = (id) => document.getElementById(id);
+const PLACE_KEYS = ['tab', 'kind', 'product', 'category', 'place', 'layout']; // what the browser's Back button remembers
+const MUST_ANSWER = ['title', 'clash', 'sentience', 'gameover'];
+
+export function createApp(game, sound) {
+  const ui = { tab: 'home', kind: null, product: null, category: null, place: null, layout: null, plan: {}, picks: [], drag: null, search: {}, past: [], future: [], selected: null, manage: null, dialog: null, dialogAt: 0, view: null, viewStage: null, walk: false, inPerson: false, device: null,
+    atTitle: false, live: null, window: null, meterLast: null, part: 0, pick: null, portrait: dialogs.portrait, settings: game.settings, mode: null, heir: false, tool: null, game: null, fiddled: null };
+  let latest = null; // the last derive(), for the parts drawn every frame
+  let world = null;
+  let place = 'laptop'; // or 'garage', when there is one to walk about in
+  const dialog = $('dialog');
+  let toastTimer = 0;
+
+  // ---- Camera: pulls back to show more of the garage as the lab grows ----
+  const still = () => game.settings.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function aimCamera(stage) {
+    if (ui.viewStage === stage.n) return;
+    const from = ui.view;
+    const forward = ui.viewStage !== null && stage.n === ui.viewStage + 1;
+    ui.viewStage = stage.n;
+    ui.view = [...stage.scene.view];
+    if (!forward || still()) return;
+    const start = performance.now();
+    const step = (now) => {
+      if (ui.viewStage !== stage.n) return;
+      const t = Math.min(1, Math.max(0, (now - start) / 1800));
+      const ease = t * t * (3 - 2 * t);
+      ui.view = stage.scene.view.map((n, i) => from[i] + (n - from[i]) * ease);
+      document.querySelector('.rack')?.setAttribute('viewBox', ui.view.join(' '));
+      if (t < 1) requestAnimationFrame(step);
+    };
+    ui.view = from;
+    requestAnimationFrame(step);
+  }
+
+  // ---- Drawing ----
+  function draw() {
+    const { state } = game;
+    const d = derive(state);
+    document.documentElement.classList.toggle('reduce-motion', game.settings.reduceMotion);
+    if (world) {
+      world.sync(d);
+    }
+    latest = d;
+    if (ui.window === 'device' && !state.hw.some((x) => x.uid === ui.device)) { close(); return; }
+    if (ui.live && $('live')) render($('live'), ui.live(state, d));
+    if (world && place === 'garage') { render($('hud'), hudNodes(state, d, game)); return; }
+    const { weather } = d;
+    render($('top'),
+      h('h1', { class: 'tape-label brand' }, 'Home Lab Simulator'),
+      h('p', { class: 'clock' }, h('b', { class: 'num' }, clockText(state.hour)), h('span', { class: 'date' }, dateText(state.hour)), h('span', { class: 'sky', title: WEATHER[weather].words }, WEATHER[weather].name)),
+      h('div', { class: 'speeds', role: 'group', 'aria-label': 'Speed' },
+        button(game.paused ? '▶ Paused' : 'Ⅱ Pause', 'pause', { attrs: { 'aria-pressed': String(game.paused), class: `btn speed pause ${game.paused ? 'on' : ''}` } }),
+        BALANCE.speeds.map((n) => button(`${n}x`, 'speed', { arg: n, attrs: { 'aria-pressed': String(!game.paused && game.speed === n), 'aria-label': `Speed ${n} times`, class: `btn speed ${!game.paused && game.speed === n ? 'on' : ''}` } }))),
+      button('Menu', 'menu'), world ? button('Close the lid', 'leave', { kind: 'primary', attrs: { title: 'E or Esc' } }) : null);
+    render($('meters'), panels.meterTiles(state, d, uptime(state)));
+    aimCamera(d.stage);
+    const sites = openSites(state, Boolean(world));
+    if (!sites.some((x) => x.id === ui.tab)) ui.tab = 'home';
+    const news = { incidents: [visible(state).filter((i) => i.fixUntil === null).length, 'undecided'], auction: [state.auction.won.length, 'to collect'], natter: [state.calls.length, 'on the phone'], trent: [state.parcels.filter((p) => p.where === 'drive').length, 'on the drive'] };
+    const site = siteOf(ui.tab);
+    render($('tabs'), sites.map(({ id, label }) => h('button', {
+      type: 'button', role: 'tab', id: `tab-${id}`, 'data-key': id, 'data-act': 'tab', 'data-arg': id, 'aria-controls': 'panel', title: label,
+      'aria-selected': String(ui.tab === id), tabindex: ui.tab === id ? 0 : -1, class: `site-${id}`,
+    }, icon(id, 16), h('span', {}, label), news[id]?.[0] ? h('span', { class: 'badge' }, `${news[id][0]}`, h('span', { class: 'sr' }, ` ${news[id][1]}`)) : null)));
+    const safe = trusted(site, state);
+    render($('bar'),
+      h('button', { type: 'button', class: 'nav-btn', 'data-act': 'back', 'aria-label': 'Back', 'aria-disabled': ui.past.length ? null : 'true', title: ui.past.length ? 'Back' : 'Nowhere to go back to' }, icon('back')),
+      h('button', { type: 'button', class: 'nav-btn', 'data-act': 'forward', 'aria-label': 'Forward', 'aria-disabled': ui.future.length ? null : 'true', title: ui.future.length ? 'Forward' : 'Nowhere to go forward to' }, icon('forward')),
+      h('p', { class: `address ${safe ? 'safe' : 'unsafe'}` }, h('span', { class: 'trust' }, safe ? icon('lock', 14) : '▲', h('span', {}, safe ? 'Secure' : 'Not secure, you signed it yourself')), h('span', { class: 'num' }, addressOf(site, ui))));
+    $('panel').setAttribute('aria-labelledby', `tab-${ui.tab}`);
+    $('panel').className = `site site-${ui.tab}`;
+    render($('panel'), h('div', { 'data-key': ui.tab, class: 'page' }, site.page(state, d, ui)));
+  }
+  /** Goes somewhere in the browser, remembering where it was. */
+  function browse(to) {
+    const here = Object.fromEntries(PLACE_KEYS.map((k) => [k, ui[k]]));
+    if (PLACE_KEYS.every((k) => !(k in to) || to[k] === here[k])) { draw(); return; }
+    ui.past = [...ui.past, here].slice(-40);
+    ui.future = [];
+    Object.assign(ui, to);
+    draw();
+    $('panel').scrollTop = 0;
+  }
+  function travel(from, onto) {
+    const to = ui[from].pop();
+    if (!to) return;
+    ui[onto].push(Object.fromEntries(PLACE_KEYS.map((k) => [k, ui[k]])));
+    Object.assign(ui, to);
+    draw();
+    $('panel').scrollTop = 0;
+  }
+
+  // ---- The laptop, and everywhere that is not the laptop ----
+  function attend() {
+    if (!world) return;
+    const walking = place === 'garage';
+    document.body.classList.toggle('walking', walking);
+    $('hud').hidden = $('aim').hidden = !walking || ui.atTitle;
+    if (!walking || ui.dialog) { $('prompt').hidden = true; $('prompt-more').hidden = true; }
+    world.setActive(walking && !ui.dialog);
+    world.showcase(ui.atTitle ? (ui.dialog === 'character' ? 'character' : 'title') : null, ui.dialog === 'character' ? ui.pick : game.state.character);
+  }
+  function openLaptop(tab) {
+    place = 'laptop';
+    if (tab) ui.tab = tab;
+    attend();
+    draw();
+    scrollTo(0, 0);
+    const urgent = visible(game.state).find((i) => i.fixUntil === null);
+    if (urgent && !tab) ui.tab = 'incidents';
+    draw();
+    $(`tab-${ui.tab}`).focus({ preventScroll: true });
+  }
+  function leaveLaptop() {
+    if (!world) return;
+    place = 'garage';
+    document.activeElement?.blur();
+    attend();
+    draw();
+    world.lock();
+  }
+  function attachWorld(made) {
+    world = made;
+    ui.walk = true;
+    place = 'garage';
+    document.body.classList.add('has-world');
+    $('view').hidden = false;
+    attend();
+    draw();
+  }
+  function done(result) {
+    if (result.text) toast(result.text, result.ok ? 'info' : 'warn');
+    if (result.ok) game.changed();
+    draw();
+  }
+  function openDevice(uid) {
+    const { state } = game;
+    if (!state.hw.some((x) => x.uid === uid)) return;
+    ui.device = uid;
+    openWindow('device');
+  }
+  /** A window for one thing in the garage, which keeps itself up to date and does not stop the clock. */
+  function openWindow(kind, about) {
+    if (about !== undefined) ui[kind] = about;
+    if (kind === 'meter') ui.meterLast = game.do('readMeter').value;
+    openLive(`window win-${kind}`, (state, d) => windowNodes(kind, state, d, ui));
+    ui.window = kind;
+    attend();
+  }
+  function openLive(kind, nodes) {
+    const first = h('div', { id: 'live' }, nodes(game.state, derive(game.state)));
+    open(kind, [first]);
+    ui.live = nodes;
+  }
+  function openIncident(inc, inPerson = false) {
+    ui.inPerson = inPerson;
+    open('incident', dialogs.incidentDialog(game.state, derive(game.state), inc, inPerson));
+  }
+
+  // ---- Dialogs ----
+  function open(kind, nodes) {
+    ui.dialog = kind.split(' ')[0];
+    ui.live = ui.window = null;
+    ui.dialogAt = performance.now();
+    dialog.className = `dialog-${kind}`;
+    document.body.classList.toggle('at-title', ui.atTitle);
+    const box = $('toast');
+    box.className = '';
+    dialog.replaceChildren(...nodes.flat(Infinity).filter((n) => n instanceof Node), box);
+    if (!dialog.open) dialog.showModal();
+    attend();
+    dialog.scrollTop = 0;
+    $('dialog-title').focus();
+  }
+  function close() {
+    // From the opening screen, closing something goes back to the opening screen.
+    if (ui.atTitle) { showTitle(); return; }
+    ui.dialog = ui.live = ui.window = null;
+    if (dialog.open) dialog.close();
+    document.body.classList.remove('at-title');
+    document.body.append($('toast'));
+    ui.inPerson = false;
+    ui.device = ui.game = ui.fiddled = null;
+    attend();
+    if (world && place === 'garage') { draw(); world.lock(); }
+    next();
+  }
+  /** Shows whatever the game is waiting on, if anything. */
+  function next() {
+    const { state } = game;
+    if (ui.window && (state.ending || state.pendingChoice)) { close(); return; }
+    if (ui.dialog) return;
+    if (game.saves.info.clash) open('clash', dialogs.clashDialog(game.saves.info, game.aside()));
+    else if (state.ending) open('gameover', dialogs.gameOverDialog(state));
+    else if (state.pendingChoice) open('sentience', dialogs.choiceDialog(state));
+  }
+  function showTitle(message) {
+    ui.atTitle = true;
+    music.at('title');
+    ui.pick = ui.live = ui.window = null;
+    if (world) place = 'garage';
+    draw();
+    if (game.saves.info.clash) { open('clash', dialogs.clashDialog(game.saves.info, game.aside())); return; }
+    open('title', dialogs.titleDialog({ run: game.hasRun ? game.state : null, aside: game.aside(), message, saves: game.saves.info, tune: game.settings.music }));
+  }
+  /** Patch has stopped answering, or started again, or has a different idea of where you had got to. */
+  let warned = false;
+  function savesChanged() {
+    const { clash, trouble } = game.saves.info;
+    if (clash) { if (ui.atTitle || ui.window || !ui.dialog) { ui.dialog = null; ui.window = null; ui.live = null; if (ui.atTitle) showTitle(); else next(); } return; }
+    if (trouble && !warned) toast(dialogs.troubleText(trouble), 'warn');
+    else if (!trouble && warned) toast('Patch is answering again. Your run is saved.', 'good');
+    warned = Boolean(trouble);
+  }
+  /** What every page of the menu needs to know. */
+  const about = () => ({ together: game.together, state: game.hasRun ? game.state : null, atTitle: ui.atTitle, saves: game.saves.info, walk: ui.walk });
+  function showTogether() { openLive('together full', () => menus.togetherDialog(about(), game.together)); }
+  function leaveTitle() {
+    music.at('game');
+    ui.atTitle = false;
+    document.body.classList.remove('at-title');
+  }
+  function showCharacters() {
+    ui.atTitle = true;
+    music.at('title');
+    if (world) place = 'garage';
+    ui.pick = characters.has(game.settings.character) ? game.settings.character : [...characters.keys()][0];
+    ui.mode = game.settings.mode;
+    ui.heir = false;
+    const fixed = { name: game.settings.player, seed: game.freshSeed(), run: game.hasRun ? game.state : null, aside: game.aside() };
+    openLive('character', () => dialogs.characterDialog({ ...fixed, pick: ui.pick, mode: ui.mode, heir: ui.heir }));
+    attend();
+  }
+  const board = { there: false, list: null, error: null, score: 0 };
+  function showBoard() {
+    Object.assign(board, { there: online(), list: null, error: null, score: game.hasRun ? scoreOf(game.state) : 0 });
+    if (game.hasRun) game.changed();
+    const list = readBoard(game.store);
+    openLive('board full', () => dialogs.boardDialog(about(), { list, current: game.hasRun ? game.state.run : null, online: board }));
+    if (board.there) refreshOnline();
+  }
+  async function refreshOnline() {
+    try { board.list = await readOnline(); } catch { board.error = 'Patch did not answer. It may be having an incident of its own.'; }
+    if (ui.dialog === 'board') draw();
+  }
+  const drawnSmooth = graphicsOf(game.settings).smooth;
+  function showGraphics() {
+    openLive('graphics full', () => menus.graphicsDialog(about(), game.settings, world?.info() ?? null, graphicsOf(game.settings).smooth !== drawnSmooth));
+  }
+  function setGraphic(key, value) {
+    // Changing one thing starts from what is on screen now and makes it your own.
+    if (CUSTOM.includes(key) && game.settings.gfx !== 'custom') {
+      const now = graphicsOf(game.settings);
+      for (const k of CUSTOM) game.set(k, now[k]);
+      game.set('gfx', 'custom');
+    }
+    game.set(key, value);
+    world?.setGraphics(graphicsOf(game.settings));
+    draw();
+    // The browser remembers what was clicked, so say again what each control should show.
+    for (const node of dialog.querySelectorAll('[data-setting]')) {
+      const shown = node.dataset.setting === 'gfx' ? game.settings.gfx : graphicsOf(game.settings)[node.dataset.setting] ?? game.settings[node.dataset.setting];
+      if (node.type === 'checkbox') node.checked = shown; else node.value = String(shown);
+    }
+  }
+
+  function toast(text, kind = 'info') {
+    const box = $('toast');
+    // Anything outside an open dialog is dimmed and silent to screen readers, so go inside it.
+    const home = dialog.open ? dialog : document.body;
+    if (box.parentNode !== home) home.append(box);
+    box.className = `show ${kind}`;
+    box.textContent = text;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { box.className = ''; }, 3500 + text.length * 45);
+  }
+
+  function incidentStarted(inc) {
+    sound.play('alert', { volume: 0.5 });
+    if (game.settings.autoPause && !ui.dialog && place === 'laptop') openIncident(inc);
+    else toast(`Incident: ${titleOf(inc)}. ${place !== 'garage' ? 'See the Incidents tab.' : world.area() === 'house' ? 'It is in the garage. It is always in the garage.' : 'Follow the yellow sign.'}`, 'warn');
+  }
+
+  // ---- Actions ----
+  const run = (result) => {
+    toast(result.text, result.ok ? 'info' : 'warn');
+    if (result.ok) game.changed();
+    draw();
+    return result.ok;
+  };
+
+  function decide(uid, choice) {
+    const { state } = game;
+    const before = { ...state };
+    const inc = state.active.find((i) => i.uid === uid);
+    const result = game.do('decideIncident', uid, choice, Boolean(ui.inPerson));
+    if (!result.ok || choice === 'fix') { if (result.ok) close(); run(result); return; }
+    const diff = (key, label) => {
+      const n = Math.round(state[key] - before[key]);
+      return n ? `${label} ${key === 'money' ? signedMoney(n) : signed(n)}` : null;
+    };
+    const changes = [diff('money', 'Money'), diff('rep', 'Reputation'), diff('sanity', 'Sanity'), diff('approval', 'Household'), diff('chaos', 'Chaos')].filter(Boolean);
+    game.changed();
+    draw();
+    open('outcome', dialogs.outcomeDialog({ heading: `${choice === 'bodge' ? 'Bodged' : 'Ignored'}: ${titleOf(inc)}`, text: result.text, changes }));
+  }
+
+  function download(name, text, type) {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const link = h('a', { href: url, download: name });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  async function copy(text, done) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(done, 'good');
+    } catch {
+      // Clipboard access can be refused, so offer the text to copy by hand.
+      const box = h('textarea', { rows: 8, readonly: true, 'aria-label': 'Copy this text' });
+      box.value = text;
+      dialog.append(box);
+      box.select();
+      toast('Your browser would not let me copy. The text is selected at the bottom, copy it yourself.', 'warn');
+    }
+  }
+  function load(text) {
+    try { game.load(text); } catch (error) { open('import full', menus.importDialog(about(), error.message)); return; }
+    leaveTitle();
+    ui.selected = ui.manage = ui.viewStage = null;
+    if (world) place = 'garage';
+    close();
+    draw();
+    toast('Save loaded. The clock is paused.', 'good');
+  }
+
+  const split = (arg) => { const [a, b] = arg.split(':'); return [a, b]; };
+  const report = () => postMortemText(postMortem(game.state));
+  const ACTIONS = {
+    use: () => world?.use(),
+    useMore: () => world?.use(true),
+    drop: () => world?.drop(),
+    leave: () => leaveLaptop(),
+    bringIn: (uid) => run(game.do('bringIn', Number(uid))),
+    clean: (uid) => run(game.do('clean', [Number(uid)])),
+    lift: (uid) => { if (run(game.do('pickUp', Number(uid)))) close(); },
+    recycleAll: () => run(game.do('recycleAll')),
+    category: (id) => browse({ category: ui.category === id ? null : id }),
+    place: (id) => browse({ place: id }),
+    trentKind: (id) => { ui.search.trent = ''; clearSearch('trent'); browse({ kind: id || null, product: null }); },
+    product: (id) => { ui.search.trent = ''; clearSearch('trent'); browse({ product: id }); },
+    seeProduct: (id) => { ui.search.trent = ''; clearSearch('trent'); browse({ tab: 'trent', product: id }); },
+    back: () => travel('past', 'future'),
+    forward: () => travel('future', 'past'),
+    window: (id) => run(game.do('setWindow', id)),
+    front: (id) => run(game.do('setFront', id)),
+    patch: () => run(game.do('patchAll')),
+    automate: (id) => run(game.do('automate', id)),
+    hostFriend: (id) => run(game.do('hostFriend', id)),
+    dropFriend: (id) => run(game.do('dropFriend', id)),
+    answer: (arg) => { const [uid, how] = split(arg); run(game.do('answer', Number(uid), how)); },
+    talk: (id) => run(game.do('talk', id)),
+    rummage: () => run(game.do('rummage')),
+    workOut: (uid) => { const inc = game.state.active.find((i) => i.uid === Number(uid)); if (run(game.do('workOut', Number(uid))) && ui.dialog === 'incident') openIncident(inc, ui.inPerson); },
+    joinCluster: (uid) => run(game.do('join', Number(uid))),
+    leaveCluster: (uid) => run(game.do('leave', Number(uid))),
+    convert: (arg) => { const [id, way] = split(arg); run(game.do('convert', id, way ?? 'local')); },
+    rescue: (id) => run(game.do('rescue', id)),
+    unsmart: (id) => run(game.do('unsmart', id)),
+    chase: (key) => run(game.do('chase', key)),
+    triage: () => run(game.do('triage')),
+    setLevel: (id) => run(game.do('setLevel', id)),
+    undo: (uid) => run(game.do('undo', Number(uid))),
+    settle: (id) => run(game.do('settle', id)),
+    dig: () => run(game.do('dig')),
+    climbOut: () => run(game.do('climbOut')),
+    explainMoney: (arg) => { const [uid, story] = split(arg); run(game.do('explain', Number(uid), story)); },
+    shareWifi: (open) => run(game.do('shareWifi', open === 'open')),
+    denyCat: () => run(game.do('denyCat')),
+    shoo: () => run(game.do('shoo')),
+    bid: (uid) => run(game.do('bid', Number(uid))),
+    collect: () => run(game.do('collect')),
+    listForSale: (uid) => run(game.do('listForSale', Number(uid))),
+    reuse: (uid) => run(game.do('reuse', Number(uid))),
+    tip: (uid) => run(game.do('tip', Number(uid))),
+    retire: (uid) => { if (run(game.do('retire', Number(uid)))) { ui.selected = null; draw(); } },
+    thump: (uid) => run(game.do('thump', Number(uid))),
+    search: (uid) => again(Number(uid), game.do('search', Number(uid))),
+    excuse: async (uid) => {
+      const { text, live } = await excuse(game.settings.liveExcuses);
+      const result = game.do('giveExcuse', Number(uid));
+      again(Number(uid), result.ok ? { ok: true, text: `You said: "${text.replace(/\.$/, '')}." ${result.text}${live ? ' (Excuse by the API of Chaos)' : ''}` } : result);
+    },
+    rename: (uid) => { const box = nameBox(uid); if (box && run(game.do('rename', Number(uid), box.value))) box.value = game.state.hw.find((x) => x.uid === Number(uid))?.name ?? ''; },
+    suggestName: (uid) => { const taken = new Set(game.state.hw.map((x) => x.name)); const free = SERVER_NAMES.filter((n) => !taken.has(n)); const box = nameBox(uid); if (box && free.length) { box.value = free[Math.floor(Math.random() * free.length)]; box.focus(); } },
+    holiday: () => {
+      const result = game.do('goAway');
+      if (!result.ok) { run(result); return; }
+      game.changed();
+      if (ui.dialog) close();
+      draw();
+      if (!game.state.ending && !game.state.pendingChoice) open('outcome', dialogs.holidayDialog(result.value));
+    },
+    radio: () => { setSound('radio', !game.settings.radio); sound.play('click', { volume: 0.5 }); draw(); },
+    station: (id) => { setSound('station', id); if (!game.settings.radio) setSound('radio', true); sound.play('click', { volume: 0.4, rate: 1.4 }); draw(); },
+    openFiddler: () => { if (hasFiddler(game.state)) openWindow('fiddler'); },
+    fiddle: (id) => { const why = whyNotFiddle(game.state, id); if (why) { toast(why, 'warn'); return; } ui.tool = id; ui.fiddled = null; ui.game = startGame(TOOLS.find((t) => t.id === id).game); draw(); $('dialog-title').focus(); dialog.scrollTop = 0; },
+    fiddleFor: (id) => { ui.tool = id; fiddled(game.do('fiddle', id, 0, true)); },
+    stopFiddling: () => { ui.game = null; ui.fiddled = `${FERRET} looks at you. Nothing has been used up.`; draw(); },
+    padKey: (key) => padKey(key),
+    pet: () => fiddled(game.do('pet')),
+    tempt: (choice) => fiddled(game.do('tempt', choice)),
+    mode: (id) => { ui.mode = id; draw(); },
+    heir: () => { ui.heir = !ui.heir; draw(); },
+    packs: () => open('packs full', menus.packsDialog(about())),
+    addPack: async () => { const file = $('pack-file').files[0]; packed(addPack(game.state, file ? await file.text() : $('pack-text').value)); },
+    removePack: (key) => packed(removePack(game.state, key)),
+    examplePack: async () => { try { const reply = await fetch('packs/example.json'); if (!reply.ok) throw new Error(); download('example-pack.json', await reply.text(), 'application/json'); } catch { toast('The example is not where it should be. It has been working from home.', 'warn'); } },
+    flick: (id) => run(game.do('flick', id)),
+    genStart: () => run(game.do('startGenerator')),
+    genStop: () => run(game.do('stopGenerator')),
+    refuel: () => run(game.do('refuel')),
+    music: () => { game.set('music', !game.settings.music); music.set('music', game.settings.music); showTitle(); },
+    medals: () => open('medals full', menus.medalsDialog(about())),
+    pause: () => { game.paused = !game.paused; game.together.pace(); draw(); },
+    speed: (n) => { game.speed = Number(n); game.paused = false; game.together.pace(); draw(); },
+    together: () => showTogether(),
+    openLab: async () => { await game.together.open(); if (game.together.info.on) game.changed(); },
+    joinLab: async () => { const code = $('room-code').value; await game.together.join(code); },
+    invite: () => game.together.invite(),
+    leaveLab: () => { game.together.leave(); },
+    menu: () => open('menu full', menus.menuDialog(about())),
+    signIn: async () => {
+      if (game.hasRun) game.changed();
+      await game.saves.flush();
+      // Signing in loads the page again. Getting here at all means they would rather not.
+      try { await window.patch.signIn({ reason: 'keep_save' }); toast('Not signed in. Your run stays in this browser.', 'info'); } catch { toast('Patch would not open the door. Try again in a minute.', 'warn'); }
+    },
+    clash: (choice) => { game.choose(choice); freshRun(); draw(); if (ui.atTitle) showTitle(); else close(); toast('Settled. The other one is put aside, on the opening screen.', 'good'); },
+    clashFile: () => { const other = game.aside(); if (other) download('home-lab-put-aside.json', JSON.stringify(other), 'application/json'); },
+    title: () => showTitle(),
+    home: () => showTitle(),
+    resume: () => { leaveTitle(); close(); draw(); },
+    newGame: () => showCharacters(),
+    pick: (id) => { ui.pick = id; attend(); draw(); },
+    swapRun: () => { if (game.swap()) { freshRun(); leaveTitle(); close(); draw(); toast('Welcome back. The clock is paused.', 'good'); } },
+    board: () => showBoard(),
+    postScore: async () => {
+      try {
+        const kept = await postOnline(board.score);
+        toast(kept === null ? 'Not signed in, so nothing was posted.' : `Posted. Your best on Patch is ${kept.toLocaleString('en-GB')}.`, kept === null ? 'warn' : 'good');
+        if (kept !== null) refreshOnline();
+      } catch { toast('Patch would not take the score. Try again in a minute.', 'warn'); }
+    },
+    settings: () => open('settings full', menus.settingsDialog(about(), game.settings)),
+    controls: () => open('controls full', menus.controlsDialog(about(), game.settings)),
+    saves: () => open('saves full', menus.savesDialog(about())),
+    graphics: () => showGraphics(),
+    graphicsReset: () => { for (const [key, value] of Object.entries(DEFAULTS)) game.set(key, value); setGraphic('gfx', 'auto'); },
+    reload: async () => { if (game.hasRun) game.changed(); await game.saves.flush(); location.reload(); },
+    credits: () => open('credits full', dialogs.creditsDialog(about())),
+    close,
+    tab: (id) => browse({ tab: id }),
+    select: (uid) => { ui.selected = uid === '' || Number(uid) === ui.selected ? null : Number(uid); if (ui.selected !== null && ui.tab !== 'home') browse({ tab: 'home' }); else draw(); if (ui.selected !== null) $('inspector')?.scrollIntoView({ block: 'nearest' }); },
+    manage: (id) => { ui.manage = ui.manage === id ? null : id; draw(); },
+    explain: (id) => open('explain', dialogs.explainDialog(id, game.state, derive(game.state))),
+    deploy: (id) => run(game.do('deploy', id)),
+    remove: (id) => run(game.do('remove', id)),
+    moveHost: (arg) => { const [id, uid] = split(arg); run(game.do('move', id, 'host', Number(uid))); },
+    moveVol: (arg) => { const [id, uid] = split(arg); run(game.do('move', id, 'vol', Number(uid))); },
+    ...migrateActions({ ui, game, draw, toast, run, browse }),
+    order: (id) => run(game.do('order', id)),
+    sell: (uid) => { if (run(game.do('sell', Number(uid)))) { ui.selected = null; draw(); } },
+    repair: (uid) => run(game.do('repair', Number(uid))),
+    upgrade: (id) => run(game.do('upgrade', id)),
+    link: (id) => run(game.do('switchLink', id)),
+    activity: (id) => run(game.do('doActivity', id)),
+    decide: (arg) => { const [uid, choice] = split(arg); decide(Number(uid), choice); },
+    advance: () => { if (run(game.do('advanceStage'))) open('intro', dialogs.introDialog(game.state.stage)); },
+    signoff: () => { if (run(game.do('signOff'))) next(); },
+    ending: (id) => { game.do('chooseEnding', id); game.changed(); draw(); close(); },
+    newRun: () => {
+      const player = $('player').value.trim();
+      game.set('character', ui.pick);
+      game.set('player', player);
+      game.set('mode', ui.mode);
+      const from = ui.heir ? dialogs.ancestor(game.hasRun ? game.state : null, game.aside()) : null;
+      game.start($('seed').value.trim(), { character: ui.pick, player, mode: ui.mode, from });
+      freshRun();
+      leaveTitle();
+      draw();
+      open('intro', dialogs.introDialog(1, ui.walk, game.state.heir ? game.state.log.find((e) => e.text.startsWith('You have taken over'))?.text : null));
+    },
+    importAsk: () => open('import full', menus.importDialog(about(), '')),
+    importRun: async () => {
+      const file = $('import-file').files[0];
+      load(file ? await file.text() : $('import-text').value);
+    },
+    exportFile: () => { download(`home-lab-${game.state.seed.replace(/[^\w-]+/g, '-')}.json`, game.save(), 'application/json'); toast('Save file made.', 'good'); },
+    exportCopy: () => copy(game.save(), 'Save copied.'),
+    copyReport: () => copy(report(), 'Post-mortem copied. Share it responsibly.'),
+    saveReport: () => download('post-mortem.txt', report(), 'text/plain'),
+  };
+
+  /** Sound that belongs to this computer, and is heard at once. */
+  function setSound(key, value) { game.set(key, value); music.set(key, value); }
+  /** Something done about an incident without deciding it, so its window has to be drawn again. */
+  function again(uid, result) {
+    const inc = game.state.active.find((i) => i.uid === uid);
+    if (run(result) && inc && ui.dialog === 'incident') { openIncident(inc, ui.inPerson); toast(result.text); }
+  }
+  const nameBox = (uid) => (dialog.open ? dialog : document).querySelector(`[data-name="${uid}"]`);
+  function packed(result) {
+    if (result.ok) { game.changed(); game.together.pace(); draw(); }
+    open('packs full', menus.packsDialog(about(), result));
+  }
+  function fiddled(result) {
+    ui.game = null;
+    if (!result.ok) { toast(result.text, 'warn'); draw(); return; }
+    ui.fiddled = result.text;
+    sound.play(result.value === false ? 'click' : 'alert', { volume: 0.3, rate: 1.6 });
+    game.changed();
+    draw();
+  }
+  function padKey(key) {
+    if (!ui.game || ui.game.done) return;
+    ui.game.pressed = ui.game.t;
+    press(ui.game, key);
+    sound.play('click', { volume: 0.25, rate: 1.8 });
+  }
+  let over = 0; // how long the finished game has been on the screen
+  /** The Fiddler Nil's screen, and the game on it. */
+  function runFiddler(now, dt) {
+    const g = ui.game;
+    if (g && !g.done) { step(g, dt); over = 0; }
+    const canvas = $('fiddler-screen');
+    if (canvas) drawFiddler(canvas, game.state, ui, now, still());
+    if (!g) return;
+    const line = $('fiddler-says');
+    const text = says(g);
+    if (line && line.textContent !== text) line.textContent = text;
+    if (g.done && (over += dt) > 0.8) fiddled(game.do('fiddle', ui.tool, Math.round(g.score * 1000) / 1000, false));
+  }
+
+  function clearSearch(id) { const box = document.querySelector(`[data-search="${id}"]`); if (box) box.value = ''; }
+
+  function freshRun() {
+    if (world) { place = 'garage'; world.stand(0.4, 4.2, 0.45); }
+    ui.selected = ui.manage = ui.viewStage = ui.term = null;
+    Object.assign(ui, { tab: 'home', kind: null, product: null, category: null, place: null, layout: null, plan: {}, picks: [], search: {}, past: [], future: [] });
+  }
+
+  function activate(node) {
+    const { act: name, arg = '' } = node.dataset;
+    // A dialog that has only just opened should not swallow a click meant for the lab.
+    if (dialog.contains(node) && performance.now() - ui.dialogAt < 300) return;
+    if (node.getAttribute('aria-disabled') === 'true') { toast(node.title || 'Not possible right now.', 'warn'); return; }
+    if (game.together.visiting() && ['newGame', 'newRun', 'swapRun', 'importRun', 'importAsk', 'clash', 'addPack', 'removePack'].includes(name)) { toast('You are in somebody else\'s lab. Leave it first, from Together.', 'warn'); return; }
+    ACTIONS[name](arg);
+  }
+
+  document.addEventListener('click', (event) => {
+    const node = event.target.closest('[data-act]');
+    if (node) activate(node);
+  });
+  document.addEventListener('change', (event) => {
+    const key = event.target.dataset?.setting;
+    if (!key) return;
+    const { type, value, checked } = event.target;
+    const to = type === 'checkbox' ? checked : typeof game.settings[key] === 'number' ? Number(value) : value;
+    if (key in DEFAULTS) { setGraphic(key, to); return; }
+    game.set(key, to);
+    if (['music', 'radio', 'station', 'musicVolume'].includes(key)) music.set(key, to);
+    // The garage is only loaded when it is wanted.
+    if (key === 'walk') { ACTIONS.reload(); return; }
+    draw();
+  });
+  document.addEventListener('input', (event) => {
+    const { search } = event.target.dataset ?? {};
+    if (search) { ui.search[search] = event.target.value; draw(); return; }
+    const key = event.target.dataset?.setting;
+    if (key === 'musicVolume') { game.set(key, Number(event.target.value)); music.set(key, Number(event.target.value)); }
+    if (event.target.type === 'range' && key in DEFAULTS) { game.set(key, Number(event.target.value)); world?.setGraphics(graphicsOf(game.settings)); }
+  });
+  dialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    if (!MUST_ANSWER.includes(ui.dialog)) close();
+  });
+  document.addEventListener('keydown', (event) => {
+    const { target, key } = event;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (target.getAttribute?.('role') === 'tab') {
+      const open = openSites(game.state, Boolean(world));
+      const at = open.findIndex((x) => x.id === ui.tab);
+      const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: open.length - 1 }[key];
+      if (to !== undefined) {
+        event.preventDefault();
+        ACTIONS.tab(open[(to + open.length) % open.length].id);
+        $(`tab-${ui.tab}`).focus();
+        return;
+      }
+    }
+    if (target.closest?.('.device') && (key === 'Enter' || key === ' ')) { event.preventDefault(); activate(target.closest('.device')); return; }
+    const typing = target.closest?.('input, textarea, select');
+    if (ui.game && !typing) {
+      const pad = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', ' ': 'ok', Enter: 'ok' }[key];
+      if (pad && !(pad === 'ok' && target.closest?.('button'))) { event.preventDefault(); if (pad !== 'ok' || !event.repeat) padKey(pad); return; }
+    }
+    if (typing && target.dataset.name && key === 'Enter') { event.preventDefault(); ACTIONS.rename(target.dataset.name); return; }
+    if (ui.window && !typing && key.toLowerCase() === 'e' && !event.repeat) { event.preventDefault(); close(); return; }
+    if (world && !ui.dialog && !typing) {
+      const letter = key.toLowerCase();
+      if (place === 'garage') {
+        if (letter === 'e' && !event.repeat) { event.preventDefault(); ACTIONS.use(); return; }
+        if (letter === 'r' && !event.repeat) { ACTIONS.useMore(); return; }
+        if (letter === 'q' && !event.repeat) { ACTIONS.drop(); return; }
+        if (key === 'Escape') { ACTIONS.menu(); return; }
+      } else if ((letter === 'e' && !event.repeat) || key === 'Escape') { event.preventDefault(); leaveLaptop(); return; }
+    }
+    if (game.settings.shortcuts && !typing && key.toLowerCase() === 'm' && !event.repeat) { const on = !game.settings.sound; game.set('sound', on); setSound('music', on); setSound('radio', on); toast(on ? 'Sound on' : 'Sound off'); for (const box of dialog.querySelectorAll('[data-setting="sound"], [data-setting="music"], [data-setting="radio"]')) box.checked = on; draw(); return; }
+    if (!game.settings.shortcuts || ui.dialog || target.closest?.('button, input, textarea, a') && key === ' ' || typing) return;
+    if (key.toLowerCase() === 'f' && hasFiddler(game.state) && !event.repeat) { event.preventDefault(); openWindow('fiddler'); return; }
+    if (key === ' ') { event.preventDefault(); ACTIONS.pause(); }
+    else if (['1', '2', '3'].includes(key)) ACTIONS.speed(BALANCE.speeds[Number(key) - 1]);
+  });
+
+  wireTerminal({ ui, game, draw, still });
+
+  /** The line under the cross-hair: [words, what it does], or null. */
+  function showPrompt(offer) {
+    const box = $('prompt');
+    $('prompt-more').hidden = !offer?.[2];
+    const text = offer?.[0] ?? '';
+    box.hidden = !text;
+    if (!text || (box.dataset.text === text && box.dataset.can === String(Boolean(offer[1])))) return;
+    box.dataset.text = text;
+    box.dataset.can = String(Boolean(offer[1]));
+    box.replaceChildren(...(offer[1] ? [h('kbd', {}, 'E'), ` ${text}`] : [text]));
+  }
+
+  const mark = { at: 0, last: 0 };
+  /** Every frame: the parts of the electricity meter that never stop. part: how far through the hour it is. */
+  function animate(now, part) {
+    const dt = Math.min(0.1, (now - mark.last) / 1000);
+    mark.last = now;
+    ui.part = part;
+    if (ui.window === 'fiddler') { runFiddler(now, dt); return; }
+    if (ui.window !== 'meter' || !latest) return;
+    const { load, on } = latest.power;
+    $('meter-digits').textContent = meterDigits(meterNow(game.state, latest, part));
+    if (!on || game.paused || still()) return;
+    mark.at = (mark.at + dt * game.speed * (0.12 + Math.sqrt(load) / 60)) % 1;
+    $('meter-mark').setAttribute('x', String(Math.round(mark.at * 290 - 25)));
+  }
+
+  return {
+    latest: () => latest, animate, openWindow, savesChanged,
+    draw, toast, next, showTitle, incidentStarted, attachWorld, openLaptop, openDevice, openIncident, done, showPrompt,
+    walkMenu: () => { if (!ui.dialog && place === 'garage') ACTIONS.menu(); },
+    walking: () => world !== null && place === 'garage',
+    blocked: () => ui.dialog !== null && !ui.window,
+    atTitle: () => ui.atTitle,
+    /** Straight into the garage, from the opening screen: somebody is expecting you. */
+    arrive() { if (!ui.atTitle) return; freshRun(); leaveTitle(); close(); draw(); },
+  };
+}

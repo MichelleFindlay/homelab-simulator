@@ -1,0 +1,43 @@
+// Tuning numbers. Change these to rebalance the game without touching the engine.
+export const BALANCE = {
+  hoursPerSecond: 1, // game hours per real second at 1x
+  speeds: [1, 2, 4],
+
+  start: { money: 70, rep: 0, sanity: 80, approval: 72, chaos: 4 },
+  wagePerMonth: 45, // what is left of the day job after bills
+  overdraft: 150, // spending is refused below minus this
+  bankruptDays: 21, // days allowed below zero before the bank loses patience
+  pricePerKwh: 0.28,
+  resale: 0.4,
+  repairCost: 0.6,
+
+  degradedFactor: 0.5,
+  downRepFactor: 1.2, // how fast a dead service loses the Reputation it earned
+
+  approval: { base: 53, drift: 0.045, noise: 3, billFree: 25, bill: 0.12, heatFrom: 32, heat: 0.8, brokenPromise: 1.5 },
+  sanity: { base: 75, drift: 0.05, chaos: 0.32, incident: 6, noise: 1 },
+  chaos: { perService: 0.012, perDevice: 0.015, fixRelief: 1 },
+
+  ambient: { mean: 19, swing: 4 },
+  throttleAt: 40,
+
+  incidents: { firstAfterDays: 7, meanDays: [16, 14, 11, 11], minDays: 5, maxActive: 2, cooldownDays: 50, patienceHours: 240 },
+  // Added to every Ignore that goes badly, multiplied by the stage's cost scale.
+  badIgnore: { money: -13, rep: -4 },
+  failure: { storageBase: 0.0003, storageWear: 0.05, hostBase: 0.0002, hostWear: 0.02, tripPerHour: 0.12 },
+  ups: { freshDays: 90, efficiency: 0.9, rechargePerHour: 0.125, dudBase: 0.003, dudWear: 0.02 },
+  solar: { export: 0.09, dirt: 0.55, reserve: 0.5, topUpW: 1500 }, // reserve: what a wall battery keeps back for a power cut
+  generator: { tank: 40, perKwh: 0.34, idle: 0.4, pricePerLitre: 1.55, noise: 14, startOdds: 0.97, stale: 0.55, staleDays: 200, wear: 0.3 },
+  cluster: { minNodes: 3, moveHours: 1, copyPerHour: 1, keepFree: 0.12 },
+  drill: { hours: 12, grace: 3, freshDays: 120 },
+  delivery: { minHours: 18, maxHours: 66, outsideHours: 144, neighbourHours: 30 },
+  jobs: { firstAfterDays: 9, minDays: 7, spreadDays: 9, maxWaiting: 2, patienceDays: 14 },
+  storage: { spaces: 6 }, // a heavy box takes two
+  cardboard: { hands: 6, bag: 12, collectDays: 14, ignoreUpTo: 5, approval: 0.6, worst: 8 },
+  dust: { perDay: 1 / 55, heat: 0.3, wear: 0.8, doorOpen: 1.6 },
+  climate: { perUnit: 7, wattsPerDegree: 85, recoverW: 900, coldBelow: 14, hotAbove: 17, gasPerKwh: 0.07, lowest: 15, highest: 32 }, // perUnit: degrees one air conditioner can take away
+  joysPerDay: 3, // how many small pleasures count
+  rowU: 24, // height of each rack down the middle
+  doorCooling: 2.5, // degrees, with the garage door up
+  backup: { freshDays: 60, goodChance: 0.5, tested: 8, lucky: 14, none: 80 },
+};

@@ -1,0 +1,194 @@
+// Turning a run into text and back. Imported files are checked field by field.
+import { HOLDERS, POWERLESS, READERS, newAccess } from './access.js';
+import { MODES as AIR } from './climate.js';
+import { incidents, jobs, hardware, services, upgrades, links, lastStage, activities } from './content.js';
+import { CHOICES, ENDINGS } from '../data/endings.js';
+import { BALANCE } from '../data/balance.js';
+import { tidyShelf } from './parcels.js';
+import { WINDOWS } from './changes.js';
+import { FRONTS } from './security.js';
+import { AUTOMATIONS } from '../data/automation.js';
+import { ACHIEVEMENTS } from '../data/achievements.js';
+import { smartThings } from './smart.js';
+import { friendOf } from './friends.js';
+import { cleanName, slugOf } from './names.js';
+import { LEVELS } from './alerts.js';
+import { makerOf } from './cloud.js';
+import { feudOf } from './feuds.js';
+import { STORIES } from './receipts.js';
+import { HOLE } from '../data/hole.js';
+import { FOBS, DESKTOP, TEMPTATIONS, TOOLS } from '../data/fiddler.js';
+import { PLACES_TO_BE } from '../data/cat.js';
+import { packsFrom } from './packs.js';
+import { TONES } from '../data/narrator.js';
+import { STREET } from './finales.js';
+import { GAME_ID, SAVE_VERSION, newGame } from './state.js';
+
+export const exportSave = (state) => JSON.stringify(state);
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const num = (v, fallback) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+const numOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const list = (v) => (Array.isArray(v) ? v : []);
+const numberMap = (v) => Object.fromEntries(Object.entries(isObject(v) ? v : {}).filter(([, n]) => Number.isFinite(n)));
+const numbersLike = (v, shape) => Object.fromEntries(Object.entries(shape).map(([k, d]) => [k, num(v?.[k], d)]));
+
+const named = (v) => { const name = typeof v?.name === 'string' ? cleanName(v.name) : ''; return name && slugOf(name) ? { name } : {}; };
+const whole = (v, max = 1e9) => Math.min(max, Math.max(0, Math.floor(num(v, 0))));
+const range = (v, lo, hi, d) => Math.min(hi, Math.max(lo, num(v, d)));
+
+/** Returns a clean state, or throws an Error with a message fit to show the player. */
+export function importSave(text) {
+  let raw;
+  try { raw = JSON.parse(text); } catch { throw new Error('That is not a save file. It is not even JSON.'); }
+  if (!isObject(raw) || raw.game !== GAME_ID) throw new Error('That file is not a Home Lab Simulator save.');
+  if (raw.version !== SAVE_VERSION) throw new Error(`That save is version ${raw.version}. This game reads version ${SAVE_VERSION}.`);
+
+  const s = newGame(raw.seed, { character: raw.character, player: typeof raw.player === 'string' ? raw.player : '', run: typeof raw.run === 'string' ? raw.run.slice(0, 60) : '', mode: raw.mode });
+  s.packs = packsFrom(raw.packs);
+  const meter = (key) => Math.min(100, Math.max(0, num(raw[key], s[key])));
+  for (const key of ['rng', 'hour', 'money', 'rep', 'nextUid', 'nextIncidentAt', 'powerOutUntil', 'nextJobAt']) s[key] = num(raw[key], s[key]);
+  for (const key of ['sanity', 'approval', 'chaos']) s[key] = meter(key);
+  s.rng >>>= 0;
+  s.hour = Math.max(0, Math.floor(s.hour));
+  s.stage = Math.min(lastStage, Math.max(1, Math.floor(num(raw.stage, 1))));
+  s.stageHours = list(raw.stageHours).filter(Number.isFinite);
+  s.negativeSince = numOrNull(raw.negativeSince);
+
+  const seenUids = new Set();
+  s.hw = list(raw.hw)
+    .filter((h) => isObject(h) && hardware.has(h.id) && Number.isInteger(h.uid) && !seenUids.has(h.uid) && seenUids.add(h.uid))
+    .map((h) => ({ uid: h.uid, id: h.id, status: ['ok', 'degraded', 'failed'].includes(h.status) ? h.status : 'ok', wear: num(h.wear, 0), ...named(h), ...(h.inside === true && hardware.get(h.id).spot === 'house' ? { inside: true } : {}), ...(numOrNull(h.hitAt) !== null ? { hitAt: h.hitAt } : {}), dust: Math.min(1, Math.max(0, num(h.dust, 0))),
+      ...(hardware.get(h.id).ups ? { charge: Math.min(1, Math.max(0, num(h.charge, 1))), dud: h.dud === true } : {}) }));
+  const isHost = (uid) => s.hw.some((h) => h.uid === uid && hardware.get(h.id).cpu);
+  const isDisk = (uid) => s.hw.some((h) => h.uid === uid && hardware.get(h.id).gb);
+  s.services = {};
+  for (const [id, v] of Object.entries(isObject(raw.services) ? raw.services : {})) {
+    if (!services.has(id) || !isObject(v) || !isHost(v.host) || !isDisk(v.vol)) continue;
+    s.services[id] = {
+      host: v.host, vol: v.vol, busyUntil: num(v.busyUntil, 0),
+      busyWhy: ['install', 'move', 'rebuild', 'failover'].includes(v.busyWhy) ? v.busyWhy : null,
+      downUntil: num(v.downUntil, 0), copy: v.copy !== v.vol && isDisk(v.copy) ? v.copy : null,
+    };
+    if (!s.services[id].busyWhy) s.services[id].busyUntil = Math.min(s.services[id].busyUntil, s.hour);
+  }
+  s.upgrades = [...new Set(list(raw.upgrades).filter((id) => upgrades.has(id)))];
+  s.links = list(raw.links).filter((id) => links.has(id)).slice(0, 1);
+  if (!s.links.length) s.links = ['copper'];
+  s.flags = numberMap(raw.flags);
+  s.routesOut = numberMap(raw.routesOut);
+  s.activityAt = Object.fromEntries(Object.entries(numberMap(raw.activityAt)).filter(([id]) => activities.has(id) || id === 'holiday' || id.startsWith('talk-')));
+  s.backup = { good: raw.backup?.good === true, testedAt: numOrNull(raw.backup?.testedAt) };
+  s.upsTestedAt = numOrNull(raw.upsTestedAt);
+  s.seen = {};
+  for (const [id, v] of Object.entries(isObject(raw.seen) ? raw.seen : {})) {
+    if (incidents.has(id)) s.seen[id] = numbersLike(v, { count: 0, last: 0 });
+  }
+  s.active = list(raw.active).filter((i) => {
+    const def = isObject(i) && incidents.get(i.id);
+    if (!def || !Number.isInteger(i.uid)) return false;
+    if (!def.target) return true;
+    return def.target.service ? i.target in s.services : s.hw.some((h) => h.uid === i.target);
+  }).map((i) => ({
+    uid: i.uid, id: i.id, target: incidents.get(i.id).target ? i.target : null,
+    targetName: typeof i.targetName === 'string' ? i.targetName : null,
+    at: num(i.at, s.hour), deadline: num(i.deadline, s.hour + 72), fixUntil: numOrNull(i.fixUntil), unclear: i.unclear === true,
+    ...(i.buried === true && i.fixUntil == null ? { buried: true } : {}), ...(['old', 'genius'].includes(i.tip) ? { tip: i.tip } : {}), ...(whole(i.asked) ? { asked: whole(i.asked, 9) } : {}), ...(i.helped === true ? { helped: true } : {}), ...(i.excused === true ? { excused: true } : {}),
+  }));
+  const shelves = { hw: hardware, upgrade: upgrades, job: jobs, cardboard: { has: (id) => id === 'flat' } };
+  const hands = new Set();
+  const free = (by) => !hands.has(by) && Boolean(hands.add(by));
+  const holder = (p) => (typeof p.by === 'string' ? p.by.slice(0, 80) : '');
+  s.parcels = list(raw.parcels).filter((p) => isObject(p) && Object.hasOwn(shelves, p.kind) && shelves[p.kind].has(p.id) && Number.isInteger(p.uid)
+    && !seenUids.has(p.uid) && seenUids.add(p.uid) && !(p.kind === 'upgrade' && s.upgrades.includes(p.id)))
+    .map((p) => ({
+      uid: p.uid, kind: p.kind, id: p.id,
+      where: ['transit', 'drive', 'garage', 'shelf', ...(p.kind === 'job' ? ['bench'] : [])].includes(p.where) || (p.where === 'carried' && free(holder(p))) ? p.where : 'drive',
+      at: num(p.at, s.hour + 48), x: num(p.x, 0), z: num(p.z, 0), ready: p.kind === 'job' && p.ready === true,
+      ...(p.kind === 'cardboard' ? { n: Math.min(BALANCE.cardboard.hands, Math.max(1, Math.floor(num(p.n, 1)))) } : {}),
+      ...(p.where === 'carried' && holder(p) ? { by: holder(p) } : {}),
+      ...(p.kind === 'hw' && isObject(p.used) ? { used: { wear: range(p.used.wear, 0, 1.5, 0), ...named(p.used) } } : {}),
+      ...(p.where === 'shelf' && Number.isInteger(p.slot) ? { slot: p.slot } : {}),
+    }));
+  tidyShelf(s);
+  s.cardboard = Math.max(0, Math.floor(num(raw.cardboard, 0)));
+  s.recycling = numbersLike(raw.recycling, s.recycling);
+  s.meterRead = numbersLike(raw.meterRead, s.meterRead);
+  s.generator = { ...numbersLike(raw.generator, { fuel: 0, ranAt: 0 }), on: raw.generator?.on === true, auto: raw.generator?.auto === true };
+  s.nodes = [...new Set(list(raw.nodes))].filter(isHost);
+  s.drills = { power: numOrNull(raw.drills?.power), node: numOrNull(raw.drills?.node) };
+  const { drill } = raw;
+  s.drill = isObject(drill) && (drill.kind === 'power' || (drill.kind === 'node' && isHost(drill.uid))) ? { kind: drill.kind, uid: drill.kind === 'node' ? drill.uid : null, from: num(drill.from, s.hour), until: num(drill.until, s.hour), down: list(drill.down).filter((id) => services.has(id)) } : null;
+  s.people = numbersLike(raw.people, s.people);
+  for (const id of Object.keys(s.people)) s.people[id] = Math.min(100, Math.max(0, s.people[id]));
+  for (const key of ['debt', 'patch', 'kettle']) s[key] = meter(key);
+  s.window = Object.hasOwn(WINDOWS, raw.window) ? raw.window : 'day';
+  s.changes = list(raw.changes).filter((c) => isObject(c) && upgrades.has(c.id) && !s.upgrades.includes(c.id) && Object.hasOwn(WINDOWS, c.window)).map((c) => ({ id: c.id, at: num(c.at, s.hour + 1), window: c.window }));
+  s.drawer = { ...numbersLike(raw.drawer, { at: 0, draws: 0, found: 0 }), part: raw.drawer?.part === true };
+  s.front = Object.hasOwn(FRONTS, raw.front) ? raw.front : 'open';
+  const flags = (v, known) => Object.fromEntries(Object.entries(isObject(v) ? v : {}).filter(([id]) => known.has(id)).map(([id, on]) => [id, on === true]));
+  s.auto = flags(raw.auto, new Set(AUTOMATIONS.map((a) => a.id)));
+  s.smart = flags(raw.smart, smartThings);
+  s.friends = Object.fromEntries(Object.entries(isObject(raw.friends) ? raw.friends : {}).filter(([id, f]) => friendOf(id) && isObject(f)).map(([id, f]) => [id, { on: f.on === true, callAt: num(f.callAt, s.hour + 240), calls: Math.max(0, Math.floor(num(f.calls, 0))) }]));
+  s.calls = list(raw.calls).filter((c) => isObject(c) && friendOf(c.friend) && Number.isInteger(c.uid)).slice(0, 4).map((c) => ({ uid: c.uid, friend: c.friend, n: Math.max(0, Math.floor(num(c.n, 0))), until: num(c.until, s.hour + 48) }));
+  s.medals = Object.fromEntries(Object.entries(numberMap(raw.medals)).filter(([id]) => ACHIEVEMENTS.some((a) => a.id === id)));
+  s.lastJob = jobs.has(raw.lastJob) ? raw.lastJob : null;
+  s.doorOpen = raw.doorOpen === true;
+  s.gardenDoor = raw.gardenDoor === true;
+  for (const id of Object.keys(s.doors)) if (typeof raw.doors?.[id] === 'boolean') s.doors[id] = raw.doors[id];
+  later(s, raw, seenUids);
+  s.nextUid = Math.max(s.nextUid, 1 + Math.max(0, ...s.hw.map((h) => h.uid), ...s.parcels.map((p) => p.uid), ...s.active.map((i) => i.uid), ...list(raw.calls).map((c) => num(c?.uid, 0)), ...[...s.pile, ...s.auction.lots, ...s.auction.won, ...s.temps, ...s.receipts].map((x) => x.uid)));
+
+  const day = (v) => numbersLike(v, { up: 0, total: 0 });
+  s.uptimeDays = list(raw.uptimeDays).slice(-29).map(day);
+  s.today = day(raw.today);
+  s.ledger = numbersLike(raw.ledger, s.ledger);
+  s.stats = numbersLike(raw.stats, s.stats);
+  const entries = (v, max) => list(v).filter((e) => isObject(e) && typeof e.text === 'string')
+    .slice(-max).map((e) => ({ hour: num(e.hour, 0), kind: ['info', 'good', 'warn', 'bad'].includes(e.kind) ? e.kind : 'info', text: e.text.slice(0, 500), ...(e.tone > 0 && e.tone < TONES.length && Number.isInteger(e.tone) ? { tone: e.tone } : {}) }));
+  s.log = entries(raw.log, 250);
+  s.timeline = entries(raw.timeline, 80);
+  s.pendingChoice = Object.hasOwn(CHOICES, raw.pendingChoice) ? raw.pendingChoice : null;
+  s.ending = isObject(raw.ending) && Object.hasOwn(ENDINGS, raw.ending.id) ? { id: raw.ending.id, hour: num(raw.ending.hour, s.hour) } : null;
+  return s;
+}
+
+/** The parts of a run that arrived in later versions. A save from before them has none, and gets the usual start. */
+function later(s, raw, seenUids) {
+  const mine = (v) => isObject(v) && hardware.has(v.id) && Number.isInteger(v.uid) && !seenUids.has(v.uid) && Boolean(seenUids.add(v.uid));
+  const kit = (v) => ({ uid: v.uid, id: v.id, wear: range(v.wear, 0, 1.5, 0) });
+  const a = raw.alerts;
+  s.alerts = { level: Object.hasOwn(LEVELS, a?.level) ? a.level : 'all', rules: a?.rules === true, unread: range(a?.unread, 0, 999, 0), total: Math.max(0, num(a?.total, 0)), gone: list(a?.gone).filter(Number.isInteger).slice(-60) };
+  s.pile = list(raw.pile).filter(mine).slice(0, 60).map((p) => ({ ...kit(p), at: num(p.at, s.hour), listed: numOrNull(p.listed), ...named(p) }));
+  s.auction = {
+    lots: list(raw.auction?.lots).filter(mine).slice(0, 6).map((l) => ({ ...kit(l), says: whole(l.says, 2), seller: whole(l.seller, 99), limit: num(l.limit, 50), bid: Math.max(1, num(l.bid, 5)), top: typeof l.top === 'string' ? l.top.slice(0, 30) : '', ends: num(l.ends, s.hour + 24) })),
+    won: list(raw.auction?.won).filter(mine).slice(0, 30).map((w) => ({ ...kit(w), price: Math.max(0, num(w.price, 0)), by: num(w.by, s.hour + 240), park: whole(w.park, 3), ...(w.late === true ? { late: true } : {}) })),
+    nextAt: num(raw.auction?.nextAt, 0),
+  };
+  s.cloud = Object.fromEntries(Object.entries(isObject(raw.cloud) ? raw.cloud : {}).filter(([id, m]) => s.smart[id] !== undefined && makerOf(m)));
+  s.feuds = Object.fromEntries(Object.entries(isObject(raw.feuds) ? raw.feuds : {}).filter(([id, f]) => feudOf(id) && isObject(f)).map(([id, f]) => [id, { at: num(f.at, s.hour), settled: f.settled === true }]));
+  s.temps = list(raw.temps).filter((t) => isObject(t) && incidents.has(t.id) && Number.isInteger(t.uid)).slice(-40).map((t) => ({ uid: t.uid, id: t.id, at: num(t.at, s.hour), ...(typeof t.on === 'string' ? { on: t.on.slice(0, 60) } : {}) }));
+  s.receipts = list(raw.receipts).filter((r) => isObject(r) && hardware.has(r.id) && Number.isInteger(r.uid)).slice(-12)
+    .map((r) => ({ uid: r.uid, id: r.id, price: Math.max(0, num(r.price, 0)), at: num(r.at, s.hour), story: Object.hasOwn(STORIES, r.story) ? r.story : null, ...(Object.hasOwn(STORIES, r.story) ? { told: num(r.told, s.hour) } : {}) }));
+  s.hole = { depth: whole(raw.hole?.depth, HOLE.length), next: num(raw.hole?.next, 0) };
+  const { access, climate } = raw;
+  const usual = newAccess();
+  s.access = {
+    cards: isObject(access?.cards) ? Object.fromEntries(HOLDERS.filter((x) => access.cards[x.id] === true).map((x) => [x.id, true])) : usual.cards,
+    autoShut: access?.autoShut !== false, fail: Object.hasOwn(POWERLESS, access?.fail) ? access.fail : 'open', opened: num(access?.opened, s.hour),
+    log: list(access?.log).filter((x) => isObject(x) && Object.hasOwn(READERS, x.door) && typeof x.who === 'string' && typeof x.says === 'string').slice(-20).map((x) => ({ hour: num(x.hour, s.hour), who: x.who.slice(0, 30), door: x.door, ok: x.ok === true, says: x.says.slice(0, 90) })),
+  };
+  s.climate = { mode: Object.hasOwn(AIR, climate?.mode) ? climate.mode : 'out', target: range(climate?.target, BALANCE.climate.lowest, BALANCE.climate.highest, 24) };
+  s.joys = { day: num(raw.joys?.day, -1), n: whole(raw.joys?.n, 99) };
+  s.cat = { on: s.hw.some((h) => h.uid === raw.cat?.on) ? raw.cat.on : null, spot: Object.hasOwn(PLACES_TO_BE, raw.cat?.spot) ? raw.cat.spot : 'sofa', until: num(raw.cat?.until, s.hour), rules: whole(raw.cat?.rules, 99) };
+  const f = raw.fiddler;
+  const known = (v) => isObject(v) && TEMPTATIONS.some((t) => t.id === v.id);
+  s.fiddler = {
+    xp: Math.max(0, num(f?.xp, 0)), mood: range(f?.mood, 0, 100, 70), petAt: num(f?.petAt, 0), used: Object.fromEntries(Object.entries(numberMap(f?.used)).filter(([id]) => TOOLS.some((t) => t.id === id))),
+    fobs: whole(f?.fobs, FOBS.length), desk: whole(f?.desk, DESKTOP.length), tempt: known(f?.tempt) ? { id: f.tempt.id, until: num(f.tempt.until, s.hour + 72) } : null,
+    nextTempt: num(f?.nextTempt, 0), awkward: list(f?.awkward).filter(known).slice(0, 6).map((x) => ({ id: x.id, at: num(x.at, s.hour + 24) })),
+  };
+  s.street = { open: raw.street?.open === true, homes: whole(raw.street?.homes, STREET) };
+  s.declined = Object.fromEntries(Object.entries(numberMap(raw.declined)).filter(([id]) => Object.hasOwn(CHOICES, id)));
+  s.heir = whole(raw.heir, 999);
+}

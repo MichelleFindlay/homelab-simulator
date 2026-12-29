@@ -1,0 +1,10 @@
+{
+  "name": "home-lab-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/run.mjs",
+    "playthrough": "node tests/playthrough.mjs"
+  }
+}
