@@ -36,6 +36,12 @@ import { denyCat, shoo } from './cat.js';
 import { fiddle, pet, tempt } from './fiddler.js';
 import { shareWifi } from './finales.js';
 import { acceptIspCustomer, declineIspCustomer } from './isp.js';
+import { surveyAntenna } from './time.js';
+import { setStandby } from './standby.js';
+import { setFeed, tuneRadio } from './radio.js';
+import { dropFibre, fitFibre } from './fibre.js';
+import { setPoe } from './poe.js';
+import { meshAsk, meshSay } from './mesh.js';
 import { tick } from './sim.js';
 import { clearWasps, enterAttic, improveAttic, leaveAttic, retrieveAttic, searchAttic, traceCable, visitHoard } from './attic.js';
 
@@ -49,7 +55,7 @@ export const OPS = {
   bringIn, clean, deploy, remove, move, order, fit, sell, repair, upgrade, switchLink, doActivity, decideIncident, advanceStage, signOff,
   automate, join, joinAll, leave, joinPool, leavePool, poolAll, gatherPool, setWindow, workOut, rummage, answer, dropFriend, hostFriend, startGenerator, stopGenerator,
   rename, chase, triage, setLevel, listForSale, reuse, tip, retire: act.retire, bid, collect, rescue, unsmart, settle, goAway, undo,
-  practise, giveExcuse, search, thump, explain, shoo, denyCat, fiddle, pet, tempt, shareWifi,
+  practise, surveyAntenna, setStandby, tuneRadio, setFeed, fitFibre, dropFibre, setPoe, meshSay, meshAsk, giveExcuse, search, thump, explain, shoo, denyCat, fiddle, pet, tempt, shareWifi,
   acceptIspCustomer: (state) => {
     const d = derive(state);
     return acceptIspCustomer(state, d.network, d.power.on);

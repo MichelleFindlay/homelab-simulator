@@ -1,5 +1,6 @@
 // The tabbed panels and the cards under the rack. Each returns nodes for the current state.
 import { h, button, bar } from './dom.js';
+import { standbySection } from './wires.js';
 import { money, signedMoney, signed, gigabytes, narrate, trimNumber, batteryText, STATUS, deviceStatus, LOG_GLYPH } from './format.js';
 import { BALANCE } from '../data/balance.js';
 import { STAGES, NEXT_AFTER_LAST } from '../data/stages.js';
@@ -378,7 +379,7 @@ export function networkPanel(state, d) {
   return [
     h('h2', {}, 'Network'),
     h('p', {}, !n.up ? status({ glyph: '✕', level: 'bad' }, 'No internet') : n.congested ? status({ glyph: '▲', level: 'warn' }, 'Upload is full, so everything outside the house is slow') : status({ glyph: '●', level: 'ok' }, 'Connected')),
-    link ? h('h3', {}, link.name, n.onBackup ? ' (BGP failover)' : '') : null,
+    link ? h('h3', {}, link.name, n.onStandby ? ' (the cable is out)' : n.onBackup ? ' (BGP failover)' : '') : null,
     link ? facts(link.isp, `${link.up} Mbps up`, `${link.down} Mbps down`, n.latency !== null && `${Math.round(n.latency)} ms right now`) : null,
     bar('Upload', n.demand, n.capacity, `${trimNumber(n.demand)} of ${n.capacity} Mbps`),
     h('h3', {}, 'Connections'),
@@ -387,7 +388,7 @@ export function networkPanel(state, d) {
         level: n.cut.size && !lineIsAvailable(line, n) ? 'bad' : n.active?.id === line.id ? 'ok' : 'off' },
       `${i === 0 ? 'Primary' : 'Standby'}: ${line.name}${n.active?.id === line.id && i > 0 ? ' (active)' : ''}`)))),
     h('h3', {}, 'How it gets here'),
-    h('ul', { class: 'plain' }, [...new Set(n.list.flatMap((line) => line.routes))].map((r) => {
+    h('ul', { class: 'plain' }, [...new Set([...n.list, ...(n.onStandby ? [n.active] : [])].flatMap((line) => line.routes))].map((r) => {
       const until = state.routesOut[r] ?? 0;
       return h('li', { 'data-key': r }, n.cut.has(r)
         ? status({ glyph: '✕', level: 'bad' }, `Cut: ${ROUTES[r]}${until > state.hour ? `, back in ${durationText(until - state.hour)}` : ''}`)
@@ -395,7 +396,8 @@ export function networkPanel(state, d) {
     })),
     h('p', { class: 'dim' }, n.list.length > 1
       ? n.failover ? 'BGP routes around a failed line. Your two leased lines use independent ducts, exchanges and garage handoffs.' : 'Two lines are connected, but the standby will not carry traffic until you set up BGP.'
-      : `You have one connection, so losing ${n.singlePoints.map((r) => ROUTES[r]).join(' or ')} takes you offline. Services used only inside the house carry on.`),
+      : n.spare.length ? `If the cable goes, ${n.spare[0].name} takes over by itself.` : `You have one connection, so losing ${n.singlePoints.map((r) => ROUTES[r]).join(' or ')} takes you offline. Services used only inside the house carry on.`),
+    standbySection(state, d),
     h('h3', {}, 'Your ISP'),
     h('p', { class: 'dim' }, ready ? 'You are licensed to sell internet access to the neighbourhood.' : 'Become a licensed ISP with a leased line, public IPv4 or native IPv6, and the ISP licence from Trent.'),
     facts(`${state.isp.customers} of ${ISP_MAX_HOMES} homes`, `${money(state.isp.customers * ISP_MONTHLY_PER_HOME)}/mo at full service`, `${state.isp.customers * ISP_UPLOAD_PER_HOME} Mbps customer upload`),

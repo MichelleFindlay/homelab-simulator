@@ -1,6 +1,7 @@
 // The internet side. A link is only up if every physical route it passes through is intact,
 // so two providers sharing one duct go down together. Works for any number of links.
 import { hardware, links } from './content.js';
+import { skyShut, standbyCost, standbyReady } from './standby.js';
 
 export const linkIsUp = (link, cutRoutes) => !link.routes.some((r) => cutRoutes.has(r));
 
@@ -37,21 +38,26 @@ export function portStatus(state) {
   return { used, total };
 }
 
-export function networkStatus(state, demand, impacts) {
+/** own: what the lab itself needs. Paying customers do not come along when it is running on the backup. */
+export function networkStatus(state, demand, impacts, own = demand) {
   const cut = new Set(impacts.routes);
   for (const [route, until] of Object.entries(state.routesOut)) if (until > state.hour) cut.add(route);
+  if (skyShut(state)) cut.add('low-orbit');
   const list = state.links.map((id) => links.get(id));
   const failover = state.upgrades.includes('bgp');
-  const wan = resolveWan(list, cut, { failover });
+  let wan = resolveWan(list, cut, { failover });
+  const spare = standbyReady(state, cut);
+  const onStandby = !wan.up && spare.length > 0;
+  if (onStandby) { wan = { active: spare[0], up: true, onBackup: true }; demand = own; }
   return {
-    ...wan, list, cut, demand, failover,
+    ...wan, list, cut, demand, failover, onStandby, spare,
     wifiSignal: Math.min(2, state.attic?.radioSignal ?? 0),
     wifiName: ['Limited', 'Good', 'Excellent'][Math.min(2, state.attic?.radioSignal ?? 0)],
     capacity: wan.active?.up ?? 0,
     latency: wan.active ? effectiveLatency(wan.active, demand) : null,
     congested: wan.up && demand > wan.active.up,
-    monthlyCost: list.reduce((sum, l) => sum + l.monthly, 0),
+    monthlyCost: list.reduce((sum, l) => sum + l.monthly, 0) + standbyCost(state),
     ports: portStatus(state),
-    singlePoints: singlePointsOfFailure(list),
+    singlePoints: spare.length ? [] : singlePointsOfFailure(list),
   };
 }

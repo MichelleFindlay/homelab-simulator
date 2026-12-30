@@ -6,6 +6,7 @@ import { hardware, jobs, stageOf, upgrades } from './content.js';
 import { derive } from './derive.js';
 import { addHardware, clamp, log } from './state.js';
 import { pick, random } from './rng.js';
+import { hears } from './radio.js';
 
 const no = (text) => ({ ok: false, text });
 const yes = (text) => ({ ok: true, text });
@@ -84,9 +85,10 @@ function leftOutside(state, p) {
     return;
   }
   p.where = 'transit';
-  p.at = state.hour + BALANCE.delivery.neighbourHours;
+  const heard = hears(state, 'house'); // their doorbell went, and so did you
+  p.at = state.hour + (heard ? BALANCE.radio.heard : BALANCE.delivery.neighbourHours);
   state.approval = clamp(state.approval - 1);
-  log(state, 'warn', `Next door took in your parcel, ${parcelName(p)}, and will bring it round when it suits them. Household Approval −1.`);
+  log(state, 'warn', heard ? `You heard next door's doorbell on 433 MHz, and then your name. They have ${parcelName(p)}, and know that you know. It will be back this evening. Household Approval −1.` : `Next door took in your parcel, ${parcelName(p)}, and will bring it round when it suits them. Household Approval −1.`);
 }
 
 export function pickUp(state, uid) {

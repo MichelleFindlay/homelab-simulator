@@ -58,9 +58,10 @@ export function cascade(info, defs = services) {
   return info;
 }
 
+const CAMERAS = ['doorcam', 'catcam']; // they bring their own, until you fit proper ones
 const BUSY_TEXT = { install: 'Installing', move: 'Moving', rebuild: 'Rebuilding', failover: 'Moving itself' };
 
-export function serviceStatus(state, { powerOn, network, impacts, garden, busyByUid, throttled }) {
+export function serviceStatus(state, { powerOn, network, impacts, garden, busyByUid, throttled, time, poe }) {
   const byUid = new Map(state.hw.map((h) => [h.uid, h]));
   const info = {};
   for (const [id, s] of Object.entries(state.services)) {
@@ -81,6 +82,8 @@ export function serviceStatus(state, { powerOn, network, impacts, garden, busyBy
     else if (impacts.down.has(id)) set('down', impacts.down.get(id));
     else if (s.downUntil > state.hour) set('down', 'Still broken');
     else if (def.up && !network.up) set('down', 'No internet');
+    else if (def.time && !time.good) set('down', 'Does not know what time it is');
+    else if (CAMERAS.includes(id) && poe.cams && !poe.camsOn) set('down', 'The cameras have no power');
     else if (impacts.degradeDisks.has(vol.uid)) set('degraded', 'Disk trouble');
     else if (impacts.slow.has(id)) set('degraded', impacts.slow.get(id));
     else if (busyByUid.get(s.host) > 1) set('degraded', throttled ? 'Too hot, running slowly' : 'Not enough processor');

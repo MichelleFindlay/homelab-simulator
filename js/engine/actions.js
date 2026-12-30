@@ -11,6 +11,8 @@ import { log } from './state.js';
 import { backupStatus, volumeUsed } from './storage.js';
 import { hostsFor, hostUsage, volumesFor } from './services.js';
 import { derive } from './derive.js';
+import { clockGood } from './time.js';
+import { dropFibre } from './fibre.js';
 import { portStatus } from './network.js';
 import { packShelf, racksOf } from './shelf.js';
 import { MAX_PILE, onToPile } from './pile.js';
@@ -43,6 +45,7 @@ export function whyNotDeploy(state, id) {
   const missing = (def.needs ?? []).filter((dep) => !state.services[dep]);
   if (missing.length) return `Needs ${missing.map((m) => services.get(m).name).join(' and ')} first`;
   if (short(state, def.cost)) return short(state, def.cost);
+  if (def.time && !clockGood(state)) return 'Needs a time server that has locked on to the satellites';
   if (def.gpu && !state.hw.some((h) => hardware.get(h.id).gpu)) return 'Needs a computer with a GPU';
   if (!hostsFor(state, def).length && !roomFor(state, def)) return `No computer ${def.gpu ? 'with a GPU ' : ''}has ${def.ram} GB of memory free, even after moving things about`;
   if (!volumesFor(state, def).length) return `No disk has ${def.gb.toLocaleString('en-GB')} GB free`;
@@ -214,6 +217,8 @@ function unplug(state, item) {
   state.hw = state.hw.filter((h) => h !== item);
   state.nodes = state.nodes.filter((n) => n !== uid);
   state.pool.disks = state.pool.disks.filter((n) => n !== uid);
+  dropFibre(state, uid);
+  state.poe.off = state.poe.off.filter((n) => n !== uid);
   for (const s of Object.values(state.services)) if (s.copy === uid) s.copy = null;
   if (hardware.get(item.id).genW) state.generator = { fuel: 0, ranAt: 0, on: false, auto: false };
 }

@@ -17,7 +17,14 @@ export const LINKS = [
     routes: ['lease-trench-b', 'exchange-b', 'garage-handoff-b'], isp: 'Meridian Transit',
     desc: 'A second carrier, exchange and route into the garage. It costs nearly as much as the first one, and that is the point.' },
 ];
+// For when somebody digs up the cable. Each comes through the air to its own box, and takes over by itself. cap: it slows down after so much in a month.
+export const STANDBY = [
+  { id: 'fourg', name: '4G Backup', kit: 'lte', up: 14, down: 35, latency: 62, monthly: 8, cap: true, routes: ['phone-mast'], isp: 'Hello Mobile' },
+  { id: 'sat', name: 'Satellite Broadband', kit: 'dish', up: 20, down: 140, latency: 48, monthly: 55, routes: ['low-orbit'], isp: 'Upward Broadband' },
+];
 export const ROUTES = {
+  'phone-mast': 'the phone mast on the hill',
+  'low-orbit': 'the sky',
   'street-duct': 'the duct under the pavement',
   'green-cabinet': 'the green cabinet on the corner',
   'lease-trench-a': 'the first leased-line duct',

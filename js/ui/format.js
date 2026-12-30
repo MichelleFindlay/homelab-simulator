@@ -1,5 +1,6 @@
 import { TONES } from '../data/narrator.js';
 import { hashSeed } from '../engine/rng.js';
+import { hardware } from '../engine/content.js';
 import { visible } from '../engine/incidents.js';
 const pounds = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
 
@@ -23,7 +24,11 @@ export const DEVICE_STATUS = {
   degraded: { glyph: '▲', word: 'One disk dead', level: 'warn' },
   battery: { glyph: '▲', word: 'Battery is dead', level: 'warn' },
   failed: { glyph: '✕', word: 'Dead', level: 'bad' },
+  searching: { glyph: '▲', word: 'Looking for satellites', level: 'warn' },
+  hold: { glyph: '▲', word: 'Counting in its head', level: 'warn' },
   off: { glyph: '○', word: 'No power', level: 'off' },
+  nopoe: { glyph: '✕', word: 'Nothing coming down the cable', level: 'bad' },
+  deaf: { glyph: '▲', word: 'Hears only a buzz', level: 'warn' },
 };
 
 export function batteryText(hours) {
@@ -35,9 +40,11 @@ export function batteryText(hours) {
 
 export function deviceStatus(state, d, item) {
   if (item.status === 'failed') return DEVICE_STATUS.failed;
-  if (!d.power.on) return DEVICE_STATUS.off;
+  if (!d.power.on && !hardware.get(item.id).tags.includes('lora')) return DEVICE_STATUS.off; // that one has a sun of its own
   if (item.status === 'degraded') return 'charge' in item ? DEVICE_STATUS.battery : DEVICE_STATUS.degraded;
   if (visible(state).some((i) => i.target === item.uid)) return DEVICE_STATUS.trouble;
+  if (d.poe.loads.some((x) => x.item === item && !x.on)) return DEVICE_STATUS.nopoe;
+  if (d.time.server === item && d.time.kind !== 'locked') return DEVICE_STATUS[d.time.kind];
   if (item.wear > 0.75) return DEVICE_STATUS.worn;
   return DEVICE_STATUS.ok;
 }

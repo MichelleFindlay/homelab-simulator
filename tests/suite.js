@@ -27,6 +27,8 @@ import { MORE } from './more.js';
 import { LATER } from './later.js';
 import { GUIDE } from './guide.js';
 import { MOVES } from './motion.js';
+import { TIME } from './time.js';
+import { AIR } from './air.js';
 import { CAR } from './car.js';
 import { perform } from '../js/engine/ops.js';
 import { atticCapacity, atticConditions, whyNotEnterAttic } from '../js/engine/attic.js';
@@ -660,7 +662,7 @@ export const TESTS = {
           const s = bigLab(`${def.id}${seed}`);
           must(buy(s, 'usbhdd'));
           s.stage = 5;
-          for (const id of ['r1u', 'ups2u', 'solar', 'generator', 'shednode', 'gardencable', 'gardenradio', 'wxstation']) must(buy(s, id));
+          for (const id of ['r1u', 'ups2u', 'solar', 'generator', 'shednode', 'gardencable', 'gardenradio', 'wxstation', 'gpsantenna', 'sdr', 'ltebox', 'satdish', 'poe24', 'switch10g']) must(buy(s, id));
           deployAll(s, ['adblock', 'blog', 'dns', 'proxy', 'mail', 'backup']);
           let target = null;
           if (def.target?.service) target = 'blog';
@@ -843,7 +845,7 @@ export const TESTS = {
 /** shard: [n, of] runs every of-th test starting at n, so shards can run side by side. */
 export async function runAll(report, [n, of] = [1, 1]) {
   let failed = 0;
-  const mine = Object.entries({ ...TESTS, ...MORE, ...LATER, ...CAR, ...GUIDE, ...MOVES }).filter((_, i) => i % of === n - 1);
+  const mine = Object.entries({ ...TESTS, ...MORE, ...LATER, ...CAR, ...GUIDE, ...MOVES, ...TIME, ...AIR }).filter((_, i) => i % of === n - 1);
   for (const [name, test] of mine) {
     let error = null;
     try { await test(); } catch (e) { error = e; failed++; }

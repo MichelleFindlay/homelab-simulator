@@ -1,7 +1,8 @@
 // kind: compute | storage | network | cooling. An item may offer several things at once.
 // cells: shelf space. ports: network ports used. portsAdded: ports provided.
 // u: height in rack units, for things that go in the rack instead of on a shelf.
-// spot: outside | roof | wall | house | garden, for things that are not on a shelf or in the rack. Give exactly one of cells, u and spot.
+// poe: watts it can send down the cable. poeW: what a thing takes from a PoE switch, having no plug of its own.
+// spot: outside | roof | mast | dish | nook | ap | cam | wall | house | garden, for things that are not on a shelf or in the rack. Give exactly one of cells, u and spot.
 // hub: has Home Assistant already in it. radio: protocols it speaks. stick: speaks Zigbee or Thread, one of them.
 // solarW: most a panel makes, in full sun. genW: what a generator can carry. store: a battery that soaks up spare sunshine.
 // ups: { wh, maxW } battery size, and the most it can carry. gpu: true if it can run AI services.
@@ -71,6 +72,42 @@ export const HARDWARE = [
   { id: 'fantray', name: 'Fan Tray', tag: 'FANS', kind: 'cooling', stage: 4, price: 70, art: 'fantray', u: 1, max: 2,
     desc: 'Four fans in a drawer, all pointing at the ceiling, like a very small air show.',
     watts: [30, 30], noise: 3, wearPerDay: 0.0004, effects: { heatMul: 0.72 }, tags: ['fan', 'rack'] },
+  { id: 'timeserver', name: 'Stratum 1 Time Server', tag: 'NTP', kind: 'network', stage: 4, price: 360, art: 'timeserver', u: 1, max: 1,
+    desc: 'Listens to atomic clocks in space, so that your logs agree about when it all went wrong. Needs the GPS antenna, and a view of the sky, which the garage does not have.',
+    ports: 1, watts: [11, 11], noise: 0, wearPerDay: 0.0003, tags: ['ntp', 'rack'] },
+  { id: 'gpsantenna', name: 'GPS Antenna on a Pole', tag: 'GPS', kind: 'network', stage: 4, price: 95, art: 'pi', spot: 'mast', max: 1,
+    desc: 'A small white mushroom with a view of the whole sky, and a very long cable. Next Door has asked what it is. "The time" was not a helpful answer.',
+    watts: [0, 0], noise: 0, wearPerDay: 0.0003, tags: ['gps'] },
+  { id: 'loranode', name: 'LoRa Mesh Radio', tag: 'LORA', kind: 'network', stage: 2, price: 38, art: 'pi', spot: 'mast', max: 1,
+    desc: 'Sends text messages across the village with no internet, no mast and no bill, to the four other people who have one. Runs on a solar panel the size of a coaster, whatever the mains is doing.',
+    watts: [0, 0], noise: 0, wearPerDay: 0.0003, tags: ['lora'] },
+  { id: 'sdr', name: 'USB Radio Stick', tag: 'SDR', kind: 'network', stage: 3, price: 28, art: 'pi', spot: 'nook', max: 2,
+    desc: 'Sold for watching Portuguese television. Somebody found out that it can hear everything else instead. One listens to one thing, so there will be two.',
+    watts: [2, 2], noise: 0, wearPerDay: 0.0005, tags: ['sdr'] },
+  { id: 'discone', name: 'Listening Antenna', tag: 'AERIAL', kind: 'network', stage: 3, price: 74, art: 'pi', spot: 'mast', max: 1,
+    desc: 'Looks like an umbrella that has met the wind. Hears aeroplanes two hundred miles away, and a doorbell four doors down. Shares the pole outside.',
+    watts: [0, 0], noise: 0, wearPerDay: 0.0003, tags: ['aerial'] },
+  { id: 'ltebox', name: '4G Backup Box', tag: '4G', kind: 'network', stage: 2, price: 62, art: 'pi', spot: 'nook', max: 1,
+    desc: 'A telephone with no screen and one job. Takes over by itself when the cable is cut. £8 a month, and after 100 GB it goes and has a lie down.',
+    watts: [5, 5], noise: 0, wearPerDay: 0.0004, tags: ['lte'] },
+  { id: 'satdish', name: 'Satellite Broadband Dish', tag: 'DISH', kind: 'network', stage: 3, price: 290, art: 'pi', spot: 'dish', max: 1,
+    desc: 'The internet, from space, for when somebody digs up the other one. £55 a month. Works anywhere on Earth, except in a storm, which is when somebody will want it.',
+    watts: [48, 48], noise: 0, wearPerDay: 0.0004, tags: ['dish'] },
+  { id: 'poeswitch', name: '8-Port PoE Switch', tag: 'POE8', kind: 'network', stage: 3, price: 95, art: 'poe8', cells: 3, max: 2,
+    desc: 'Sends electricity down the network cable, so nothing on the ceiling needs a plug. Everything on the ceiling now depends on this. Adds seven ports, and 60 W to share.',
+    portsAdded: 7, poe: 60, watts: [9, 9], noise: 0, wearPerDay: 0.0004, tags: ['switch', 'poe'] },
+  { id: 'poe24', name: '24-Port PoE Switch', tag: 'POE24', kind: 'network', stage: 4, price: 265, art: 'poe24', u: 1, max: 2,
+    desc: 'The same idea, with 190 W to share and a fan that has heard about it. One switch to run every eye and ear in the house. One switch to lose.',
+    portsAdded: 23, poe: 190, watts: [24, 24], noise: 1, wearPerDay: 0.0004, tags: ['switch', 'smart', 'poe', 'rack'] },
+  { id: 'poeap', name: 'Ceiling Access Point', tag: 'AP', kind: 'network', stage: 3, price: 110, art: 'pi', spot: 'ap', max: 3,
+    desc: 'A white plate with a blue ring, and Wi-Fi that reaches the bath. Takes its power from a PoE switch and from nowhere else, so when that goes, so does the bath.',
+    ports: 1, poeW: 16, watts: [16, 16], noise: 0, wearPerDay: 0.0003, tags: ['poeload', 'ap'] },
+  { id: 'poecam', name: 'PoE Camera', tag: 'CAM', kind: 'network', stage: 3, price: 68, art: 'pi', spot: 'cam', max: 3,
+    desc: 'One for the drive, one for the garden and one for the hall. Burglars dislike them. So does the household. Needs a PoE switch.',
+    ports: 1, poeW: 9, watts: [9, 9], noise: 0, wearPerDay: 0.0004, tags: ['poeload', 'cam'] },
+  { id: 'switch10g', name: '10-Gigabit Fibre Switch', tag: '10G', kind: 'network', stage: 4, price: 340, art: 'switch10g', u: 1, max: 1,
+    desc: 'Glass instead of copper, and moving things takes a third of the time. Room for eight computers and disks. The plugs are sold separately, by people who do not speak to one another.',
+    portsAdded: 1, watts: [22, 22], noise: 2, wearPerDay: 0.0003, tags: ['switch', 'smart', 'tengig', 'rack'] },
   { id: 'ups2u', name: 'Rack UPS', tag: 'UPS', kind: 'power', stage: 4, price: 390, art: 'ups', u: 2, max: 2,
     desc: 'A battery that carries the lab through a power cut, for a while. Test it before the power cut does.',
     ups: { wh: 1100, maxW: 1500 }, watts: [14, 14], noise: 1, wearPerDay: 0.0016, tags: ['ups', 'rack'] },

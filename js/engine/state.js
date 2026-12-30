@@ -7,6 +7,12 @@ import { toneFor } from '../data/narrator.js';
 import { characters, hardware } from './content.js';
 import { newMoods } from './people.js';
 import { newCat } from './cat.js';
+import { newTime } from './time.js';
+import { newStandby } from './standby.js';
+import { newRadio } from './radio.js';
+import { newFibre } from './fibre.js';
+import { newPoe } from './poe.js';
+import { newMesh } from './mesh.js';
 import { newAccess } from './access.js';
 import { newPool } from './pool.js';
 import { newClimate } from './climate.js';
@@ -48,6 +54,8 @@ export function newGame(seed = 'home-lab-simulator', { character = null, player 
     medals: {}, // achievement id -> hour
     generator: { fuel: 0, ranAt: 0, on: false, auto: false },
     pool: newPool(), // see pool.js
+    time: newTime(), // see time.js
+    standby: newStandby(), radio: newRadio(), fibre: newFibre(), poe: newPoe(), mesh: newMesh(), // each has a file of its own
     nodes: [], // uids of the computers in the cluster
     drill: null, drills: { power: null, node: null }, // a test under way, and when each kind was last passed
     doorOpen: false, gardenDoor: false, doors: usualDoors(), // doors: the ones between the rooms, true for open

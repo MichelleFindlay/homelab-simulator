@@ -14,7 +14,7 @@ export const PRINT_BENCH = { x: 3.23, z: 1.13, top: 0.865 };
 /** Where the bicycle leans: indoors, until its place is wanted for the printer. */
 export const BICYCLE = { inside: { x: 3.15, z: 1.35 }, outside: { x: 3.15, z: 10.35 } };
 export const DOOR = { half: 2.4, height: 2.35, z: 7 };
-const MODELS = ['bench', 'toolcase', 'freezer', 'box', 'bicycle', 'mower', 'tyre', 'hoe', 'laptop', 'van', 'hedge', 'cat', 'birch', 'apple', 'bin', 'suv'];
+const MODELS = ['bench', 'toolcase', 'freezer', 'box', 'bicycle', 'mower', 'tyre', 'hoe', 'laptop', 'van', 'hedge', 'cat', 'birch', 'apple', 'bin', 'suv', 'dish'];
 
 /** Downloads every model. onPart is told how many have arrived, from 0 to 1. */
 export async function loadModels(onPart) {

@@ -29,6 +29,7 @@ The garage is a real-time 3D scene. The still picture of it (`assets/garage.webp
 
 Repainted for this game, not otherwise changed.
 
+- "Satellite dish" by Kenney (Kenney, https://kenney.nl/assets/space-kit), licensed CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Changed by Patch: re-packed GLB, pivot moved to the bottom centre, credit added to the file, scaled ×2.25 to real-world size (calibrated on the astronaut (0.79 units; about 1.8 m)).
 - "Lounge sofa long" by Kenney (Kenney, https://kenney.nl/assets/furniture-kit), licensed CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Changed by Patch: re-packed GLB, pivot moved to the bottom centre, credit added to the file, scaled ×2 to real-world size (calibrated on its doorway).
 - "Lounge sofa" by Kenney (Kenney, https://kenney.nl/assets/furniture-kit), licensed CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Changed by Patch: re-packed GLB, pivot moved to the bottom centre, credit added to the file, scaled ×2 to real-world size (calibrated on its doorway).
 - "Lounge chair" by Kenney (Kenney, https://kenney.nl/assets/furniture-kit), licensed CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Changed by Patch: re-packed GLB, pivot moved to the bottom centre, credit added to the file, scaled ×2 to real-world size (calibrated on its doorway).

@@ -3,7 +3,7 @@ import { h, button, bar } from './dom.js';
 import { gigabytes, trimNumber, STATUS, deviceStatus } from './format.js';
 import { services } from '../engine/content.js';
 import { CATEGORIES } from '../data/services.js';
-import { KINDS, deviceNames, emptyPlan, heldUp, layoutOf, tidyPlan, whyNotLand, whyNotLift, whyNotMigrate } from '../engine/migrate.js';
+import { deviceNames, emptyPlan, heldUp, hoursFor, layoutOf, tidyPlan, whyNotLand, whyNotLift, whyNotMigrate } from '../engine/migrate.js';
 import { badge, facts, status } from './panels.js';
 
 const WORDS = {
@@ -48,6 +48,13 @@ const sizeOf = (def, kind) => (kind === 'host' ? def.ram : def.gb);
 const hue = (def) => (Object.keys(CATEGORIES).indexOf(def.cat) * 137) % 360;
 
 /** The buttons that choose between the list and the two ways of laying it out. */
+/** 1 hour, or 1 to 3 hours if only some of it is on the fibre. */
+const offFor = (state, kind, plan) => {
+  const hours = Object.entries(plan).map(([id, uid]) => hoursFor(state, kind, id, uid));
+  const [low, high] = [Math.min(...hours), Math.max(...hours)];
+  return `${low === high ? high : `${low} to ${high}`} ${high === 1 ? 'hour' : 'hours'}`;
+};
+
 export const layoutSwitch = (ui) => h('div', { class: 'chips', role: 'group', 'aria-label': 'Show services', 'data-key': 'layouts' },
   [['', 'List'], ['host', WORDS.host.tab], ['vol', WORDS.vol.tab]].map(([id, label]) => button(label, 'layout', { arg: id, small: true, attrs: { 'data-key': `v${id}`, 'aria-pressed': String((ui.layout ?? '') === id) } })));
 
@@ -107,7 +114,7 @@ export function migratePage(state, d, ui) {
     h('div', { class: 'lanes', 'data-key': `lanes-${kind}` }, lanes.map((x) => lane(state, d, ui, kind, plan, names, x))),
     h('div', { class: `card plan ${moving.length || ui.picks.length ? '' : 'idle'}`, 'data-key': 'plan', role: 'group', 'aria-label': 'The plan' },
       h('div', {}, h('b', {}, moving.length ? `${many(moving.length)} to move` : 'Nothing planned'),
-        h('p', { class: 'dim' }, moving.length ? [`Off for ${KINDS[kind].hours} hours while ${moving.length === 1 ? 'it moves' : 'they move'}.`, waiting.length ? ` ${many(waiting.length)} will wait for ${moving.length === 1 ? 'it' : 'them'}: ${waiting.slice(0, 3).map((id) => services.get(id).name).join(', ')}${waiting.length > 3 ? ` and ${waiting.length - 3} more` : ''}.` : '', seen ? ' The household will notice.' : '']
+        h('p', { class: 'dim' }, moving.length ? [`Off for ${offFor(state, kind, plan)} while ${moving.length === 1 ? 'it moves' : 'they move'}.`, waiting.length ? ` ${many(waiting.length)} will wait for ${moving.length === 1 ? 'it' : 'them'}: ${waiting.slice(0, 3).map((id) => services.get(id).name).join(', ')}${waiting.length > 3 ? ` and ${waiting.length - 3} more` : ''}.` : '', seen ? ' The household will notice.' : '']
           : ui.picks.length ? `${many(ui.picks.length)} picked. Choose where to put ${ui.picks.length === 1 ? 'it' : 'them'}.` : 'Nothing moves until you press the button.'),
         moving.length && why ? h('p', { class: 'why' }, `▲ ${why}`) : null),
       h('div', { class: 'row' },

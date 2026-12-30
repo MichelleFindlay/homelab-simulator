@@ -18,6 +18,7 @@ const SITE = {
   power: 'M13 3L5 14h6l-1 7 8-11h-6z',
   network: 'M4 10a11 11 0 0 1 16 0M7 13a7 7 0 0 1 10 0M10 16a3 3 0 0 1 4 0M12 19v.2',
   auction: 'M9 4l7 7M6.5 6.5l7 7M11.500 3l6 6-3 3-6-6zM10.500 11.500L3 19l2 2 7.500-7.500M12 21h9',
+  air: 'M12 13v8M9 21h6M12 8.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM7.500 15a6.500 6.500 0 0 1 0-9M16.500 15a6.500 6.500 0 0 0 0-9M4.500 18a11 11 0 0 1 0-15M19.500 18a11 11 0 0 0 0-15',
   garden: 'M4 20v-9l8-6 8 6v9zM9 20v-6h6v6M2 20h20M12 5V2',
   log: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4',
   search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21',
@@ -71,6 +72,14 @@ Object.assign(SCENES, {
 });
 Object.assign(SCENES, {
   shednode: () => [shape('M22 78V38l38-22 38 22v40z', { fill: '#8a6239' }), [34, 48, 62, 76, 90].map((x) => box(x, 38, 1.5, 40, '#6b4a29', 0)), shape('M16 42l44-27 44 27', { stroke: '#4a3520', 'stroke-width': 6, fill: 'none' }), box(46, 46, 28, 32, '#3a2a1a', 1), box(50, 56, 20, 10, '#dfe5e6', 2), disc(66, 61, 1.8, '#5fd68a')],
+  loranode: () => [box(57, 40, 6, 40, '#8d979b', 1), box(46, 32, 28, 26, '#f4f6f6', 3), shape('M40 30l40-6v5l-40 6z', { fill: '#24476e' }), box(77, 6, 3, 40, '#22282b', 1), shape('M88 8q7 8 0 16M94 3q11 13 0 26', { stroke: '#2f8a57', 'stroke-width': 3, fill: 'none', 'stroke-linecap': 'round' }), disc(53, 50, 2.2, '#5fd68a')],
+  sdr: () => [box(26, 42, 54, 20, '#22282b', 4), box(80, 46, 16, 12, '#b9c1c4', 1), box(18, 48, 8, 8, '#c4a24a', 1), box(34, 49, 30, 2, '#59636a', 1), disc(72, 52, 2.4, '#5fd68a'), shape('M14 40q-8 12 0 24', { stroke: '#2f8a57', 'stroke-width': 3, fill: 'none', 'stroke-linecap': 'round' })],
+  discone: () => [box(58, 30, 4, 50, '#8d979b', 1), shape('M36 28h48M42 24l36 8M42 32l36-8', { stroke: '#8d979b', 'stroke-width': 2.5 }), shape('M60 32L34 70M60 32L46 74M60 32l14 42M60 32l26 38', { stroke: '#8d979b', 'stroke-width': 2.5 }), box(59, 8, 2, 20, '#59636a', 0)],
+  ltebox: () => [box(34, 40, 52, 36, '#f4f6f6', 5), box(38, 10, 5, 32, '#22282b', 2), box(77, 10, 5, 32, '#22282b', 2), [0, 1, 2, 3].map((i) => box(50 + i * 6, 62 - i * 4, 4, 6 + i * 4, i < 3 ? '#2f8a57' : '#c9d0d2', 1)), disc(42, 70, 2, '#5fd68a')],
+  satdish: () => [box(57, 50, 6, 30, '#8d979b', 1), shape('M30 20q-2 40 42 40z', { fill: '#eef1f1', stroke: '#9aa6ab', 'stroke-width': 2 }), shape('M50 42l20-18', { stroke: '#59636a', 'stroke-width': 3 }), disc(71, 23, 4.5, '#22282b'), shape('M80 10q10 4 11 14M84 2q17 6 18 22', { stroke: '#2f8a57', 'stroke-width': 3, fill: 'none', 'stroke-linecap': 'round' })],
+  poeap: () => [s('ellipse', { cx: 60, cy: 48, rx: 38, ry: 30, fill: '#eef1f1', stroke: '#b9c1c4', 'stroke-width': 2 }), s('ellipse', { cx: 60, cy: 46, rx: 30, ry: 23, fill: '#fafbfb' }), s('ellipse', { cx: 60, cy: 46, rx: 11, ry: 8.500, fill: 'none', stroke: '#5aa9ff', 'stroke-width': 3 })],
+  poecam: () => [box(28, 16, 8, 44, '#c9d0d2', 2), shape('M34 38h18', { stroke: '#8d979b', 'stroke-width': 6 }), box(48, 28, 44, 24, '#f4f6f6', 8), box(82, 26, 14, 28, '#22282b', 6), disc(90, 40, 6, '#3b5568'), disc(90, 40, 2.500, '#0c1b28'), disc(56, 40, 2, '#5fd68a')],
+  gpsantenna: () => [box(58, 40, 5, 40, '#8d979b', 1), shape('M44 40q0-22 16.500-22t16.500 22z', { fill: '#f4f6f6', stroke: '#b9c1c4', 'stroke-width': 1.5 }), box(42, 38, 37, 5, '#d3d9da', 2), shape('M36 26q3-14 14-19M85 26q-3-14-14-19', { stroke: '#2f8a57', 'stroke-width': 3, fill: 'none', 'stroke-linecap': 'round' }), shape('M61 66q16 2 20 14', { stroke: '#22282b', 'stroke-width': 3, fill: 'none' })],
   gardencable: () => [[30, 23, 16].map((r) => s('circle', { cx: 60, cy: 46, r, fill: 'none', stroke: r === 23 ? '#3a4247' : '#22282b', 'stroke-width': 7 })), shape('M88 56q6 22 22 20', { stroke: '#22282b', 'stroke-width': 7, fill: 'none' }), box(106, 72, 8, 7, '#c4a24a', 1)],
   gardenradio: () => [box(57, 24, 6, 56, '#8d979b', 1), shape('M38 20q-10 14 0 28l10-4V24z', { fill: '#eef1f1', stroke: '#9aa6ab', 'stroke-width': 1.5 }), box(47, 30, 14, 8, '#59636a', 1), shape('M30 22q-7 12 0 24M22 16q-12 18 0 36', { stroke: '#2f8a57', 'stroke-width': 3, fill: 'none' })],
   gardensolar: () => [shape('M24 58L40 26h52L84 58z', { fill: '#24476e', stroke: '#14304c', 'stroke-width': 2 }), shape('M58 26L46 58M75 26l-9 32M32 42h56', { stroke: '#7fa7cf', 'stroke-width': 1.4, fill: 'none' }), shape('M14 78l46-20 46 20z', { fill: '#6b4a29' })],

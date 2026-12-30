@@ -27,6 +27,9 @@ import { tripChance } from '../engine/power.js';
 import { clockText, dateText, durationText } from '../engine/calendar.js';
 import { driverWindow } from './driver.js';
 import { printerWindow } from './printer.js';
+import { timeSection } from './time.js';
+import { radioSection } from './radio.js';
+import { standbySection, wiresFor } from './wires.js';
 import { carWindow } from './car.js';
 import { ATTIC_UPGRADES } from '../data/attic.js';
 import { atticCapacity, atticConditions, whyNotAtticUpgrade, whyNotClearWasps, whyNotRetrieveAttic, whyNotSearchAttic, whyNotTraceCable, whyNotVisitHoard } from '../engine/attic.js';
@@ -86,7 +89,7 @@ function meter(state, d, ui) {
 // ---- The router ----
 function router(state, d) {
   const n = d.network;
-  const link = n.list[0];
+  const link = n.active ?? n.list[0];
   const users = Object.keys(state.services).map((id) => services.get(id)).filter((x) => x.up).sort((a, b) => b.up - a.up);
   const light = (name, level, word) => h('div', { class: `lamp ${level}` }, h('span', { class: 'bulb', 'aria-hidden': 'true' }, { ok: '●', warn: '▲', bad: '✕', off: '○' }[level]), h('span', {}, name), h('b', {}, word));
   const powered = d.power.on;
@@ -95,16 +98,17 @@ function router(state, d) {
       light('Power', powered ? 'ok' : 'off', powered ? 'On' : 'Off'),
       light('Internet', !powered ? 'off' : n.up ? 'ok' : 'bad', !powered ? 'Off' : n.up ? 'Up' : 'Down'),
       light('Upload', !powered || !n.up ? 'off' : n.congested ? 'warn' : 'ok', !powered || !n.up ? 'Off' : n.congested ? 'Full' : 'Fine')),
-    h('p', { 'data-key': 'say' }, !n.up ? bad('No internet. The light is red, and so are you') : n.congested ? warn('The upload is full, so everything outside the house is slow') : good('Connected')),
+    h('p', { 'data-key': 'say' }, !n.up ? bad('No internet. The light is red, and so are you') : n.congested ? warn('The upload is full, so everything outside the house is slow') : n.onStandby ? warn(`The cable is out. ${link.name} is carrying everything`) : good('Connected')),
     h('h3', { 'data-key': 'h1' }, link.name),
     facts(link.isp, `${link.up} Mbps up`, `${link.down} Mbps down`, n.latency !== null && `${Math.round(n.latency)} ms right now`, link.monthly ? `${money(link.monthly)} a month` : 'Included with the house'),
     bar('Upload', n.demand, n.capacity, `${trimNumber(n.demand)} of ${n.capacity} Mbps`),
     h('h3', { 'data-key': 'h2' }, 'How it gets here'),
     rows([['Wi-Fi signal', n.wifiName]]),
-    h('ul', { class: 'plain', 'data-key': 'routes' }, link.routes.map((r) => {
+    h('ul', { class: 'plain', 'data-key': 'routes' }, [...new Set([...n.list[0].routes, ...link.routes])].map((r) => {
       const until = state.routesOut[r] ?? 0;
       return h('li', { 'data-key': r }, n.cut.has(r) ? bad(`Cut: ${ROUTES[r]}${until > state.hour ? `, back in ${durationText(until - state.hour)}` : ''}`) : good(`Intact: ${ROUTES[r]}`));
     })),
+    standbySection(state, d),
     h('h3', { 'data-key': 'h3' }, 'What is using the upload'),
     users.length ? rows(users.map((x) => [x.name, `${x.up} Mbps`])) : h('p', { class: 'empty', 'data-key': 'none' }, 'Nothing yet.'),
     h('h3', { 'data-key': 'h4' }, 'Change your plan'),
@@ -114,9 +118,10 @@ function router(state, d) {
 
 // ---- A device ----
 /** Its name, and what you do to it when nobody is looking. */
-export function deviceExtras(state, item, ui) {
+export function deviceExtras(state, item, ui, d) {
   const why = whyNotThump(state, item.uid);
-  return h('div', { class: 'extras', 'data-key': `x${item.uid}` },
+  return h('div', { class: 'extras', 'data-key': `x${item.uid}` }, ['ntp', 'gps'].some((tag) => hardware.get(item.id).tags.includes(tag)) ? timeSection(state, d) : null,
+    ['lora', 'sdr', 'aerial'].filter((tag) => hardware.get(item.id).tags.includes(tag)).map((tag) => radioSection(state, d, tag)), wiresFor(state, item, d),
     h('div', { class: 'naming' }, h('label', { class: 'field' }, 'What do you call it?', h('input', { type: 'text', 'data-name': item.uid, maxlength: MAX_NAME, value: item.name ?? '', placeholder: hardware.get(item.id).name, autocomplete: 'off', spellcheck: 'false' })), button('Name it', 'rename', { arg: item.uid }), button('Suggest one', 'suggestName', { arg: item.uid })),
     ui.selected === item.uid && ui.walk ? null : h('div', { class: 'row' }, button('Hit it', 'thump', { arg: item.uid, why }), why ? reason(why) : h('span', { class: 'dim' }, 'Flat-handed, on the left. It works more often than it should.')));
 }
@@ -126,7 +131,7 @@ function device(state, d, ui) {
   const info = d.power.devices.find((x) => x.uid === item.uid);
   return { title: nameOf(item), nodes: [
     h('div', { class: 'device-plate', 'data-key': 'plate' }, h('span', { class: 'tape-label' }, def.tag), h('span', { class: 'num' }, `${trimNumber(info.watts)} W, ${pence((info.watts / 1000) * BALANCE.pricePerKwh * 24)} a day`)),
-    item.name ? h('p', { class: 'dim', 'data-key': 'really' }, `${def.name}, really.`) : null, ...inspector(state, d, item.uid).slice(1), deviceExtras(state, item, ui), def.ups ? upsSection(state, d.power) : null,
+    item.name ? h('p', { class: 'dim', 'data-key': 'really' }, `${def.name}, really.`) : null, ...inspector(state, d, item.uid).slice(1), deviceExtras(state, item, ui, d), def.ups ? upsSection(state, d.power) : null,
     def.genW ? generatorSection(state, d) : null, def.spot === 'roof' ? solarSection(state, d) : null, def.kind === 'power' && def.spot ? flowSection(state, d) : null, def.kind === 'smarthome' ? hubSection(state, d) : null,
   ] };
 }

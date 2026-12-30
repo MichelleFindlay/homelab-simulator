@@ -7,6 +7,8 @@
   target   { service: tag } or { hw: tag }: picks something you own. Use {target} in any text
   start    effects applied the moment it begins
   impact   what is wrong while it is unresolved:
+             gps: true      the time server cannot hear the satellites
+             radio, poe: true   nothing can be heard, or the PoE switches send no power
              garden: true   the target, something in the garden, is not working
              target: true   the target service is down
              down: [ids]    these services are down
@@ -779,6 +781,98 @@ export const INCIDENTS = [
     ignore: { label: 'It says it is not a car', outcomes: [
       { p: 0.5, good: true, effects: { sanity: 1 }, text: 'It has settled in. It is third on the leaderboard for name lookups, behind the telly, and it says good morning.' },
       { p: 0.5, effects: { rep: -5, sanity: -2 }, text: 'It has been telling a server in another country how often you brake. The server has replied "often".' }] } },
+
+  // ---- On the air, and through it ----
+  { id: 'fourg-tree', title: 'The Phone Mast Has Been Upgraded',
+    desc: 'The mast on the hill has been replaced with one disguised as a pine tree. It is a very good disguise. Your {target} cannot find it either.',
+    stages: [2, 5], weight: 5, target: { hw: 'lte' }, impact: { routes: ['phone-mast'] },
+    fix: { label: 'Turn the aerials round until the bars come back', cost: 3, hours: 3, effects: { sanity: 1 }, text: 'Four bars, if nobody touches it. You have drawn round it in pencil.' },
+    bodge: { label: 'Wrap it in tinfoil', effects: { chaos: 4 }, text: 'It has gone up a bar. You do not know why. Nobody knows why. There is now tinfoil.' },
+    ignore: { label: 'It is only the backup', outcomes: [
+      { p: 0.6, good: true, effects: {}, text: 'Somebody at Hello Mobile switched the tree on.' },
+      { p: 0.4, effects: { routeOut: { route: 'phone-mast', hours: 120 }, sanity: -1 }, text: 'A real pine tree has complained. The work has been paused for five days.' }] } },
+  { id: 'dish-nudged', title: 'The Dish Is Looking at Next Door\'s Tree',
+    desc: 'A squirrel has used the {target} as a step. It is now pointed, with great confidence, at a sycamore. The sycamore is not a broadband provider.',
+    stages: [3, 5], weight: 6, target: { hw: 'dish' }, impact: { routes: ['low-orbit'] },
+    fix: { label: 'Up the ladder, with a spirit level', cost: 5, hours: 4, effects: { sanity: 1 }, text: 'It has found the satellites again, and you have found a tennis ball in the gutter.' },
+    bodge: { label: 'Prod it with a broom', effects: { chaos: 4 }, text: 'You prodded it. It turned a full circle, thought about it, and found space.' },
+    ignore: { label: 'Trees fall down eventually', outcomes: [
+      { p: 0.4, good: true, effects: { sanity: 1 }, text: 'It noticed by itself and turned back. It has a motor. You have been up a ladder for nothing, twice before.' },
+      { p: 0.6, effects: { routeOut: { route: 'low-orbit', hours: 72 } }, text: 'It locked on to the sycamore. It has been trying to log in for three days.' }] } },
+  { id: 'radio-hash', title: 'Something Is Shouting Over the Aeroplanes',
+    desc: 'The map has gone blank. Every radio in the garage hears the same thing, which is a loud, flat, electrical buzz. It is coming from inside the house.',
+    stages: [3, 5], weight: 8, target: { hw: 'sdr' }, impact: { radio: true, sanity: -1 },
+    fix: { label: 'Turn off everything, one thing at a time', cost: 4, hours: 4, effects: { sanity: 1, chaos: -1 }, text: 'It was the charger for the electric toothbrush. It is always a charger. The sky is back.' },
+    bodge: { label: 'Clip a lump of metal on every wire you can see', effects: { chaos: 4 }, text: 'Eleven ferrites. The buzz has gone. You will never know which one did it, so they must all stay for ever.' },
+    ignore: { label: 'Listen to the buzz for a bit', outcomes: [
+      { p: 0.45, good: true, effects: {}, text: 'It stopped at bedtime. Somebody brushed their teeth.' },
+      { p: 0.55, effects: { sanity: -3 }, text: 'You have started to hear a tune in it.' }] } },
+  { id: 'heard-that', title: 'You Have Heard Something You Should Not Have',
+    desc: 'Next door\'s baby monitor is on the same channel as their doorbell. The baby is sixteen, and away at college. They are using the monitor to talk about your garage, and there is a petition.',
+    stages: [3, 5], weight: 12, when: { radio: 'house' }, impact: { sanity: -1 },
+    fix: { label: 'Go round, and tell them it can be heard', cost: 3, hours: 2, effects: { rep: 4, approval: 3 }, text: 'A long silence, then a cup of tea. The petition had four signatures. One was the dog. They have torn it up.' },
+    bodge: { label: 'Say nothing, and answer their complaints before they make them', effects: { chaos: 5, approval: 2 }, text: 'You turned the fans down as they discussed the fans. They think you are very considerate, or a witch.' },
+    ignore: { label: 'You heard nothing', outcomes: [
+      { p: 0.45, good: true, effects: { sanity: 1 }, text: 'They got on to the subject of the people at number 9. You are, comparatively, a delight.' },
+      { p: 0.55, effects: { approval: -5, rep: -3 }, text: 'The petition arrived. You were not able to look surprised.' }] } },
+  { id: 'numbers', title: 'A Voice Is Reading Out Numbers',
+    desc: 'At ten past seven every evening, on a channel that should be empty, somebody reads out numbers. Slowly. In pairs. There is applause. You have not slept.',
+    stages: [3, 5], weight: 6, when: { radioWorks: true }, impact: { sanity: -2 },
+    fix: { label: 'Write it all down, and find the pattern', cost: 4, hours: 6, effects: { sanity: 4, rep: 3 }, text: 'Two fat ladies, eighty-eight. It is the bingo at the village hall. You have won a ham.' },
+    bodge: { label: 'Read some numbers back', effects: { chaos: 5 }, text: 'There was a gasp, and then somebody shouted "House". You have caused an incident at an incident.' },
+    ignore: { label: 'Some doors are best left shut', outcomes: [
+      { p: 0.5, good: true, effects: { sanity: 1 }, text: 'It stopped at nine. They went home, whoever they are.' },
+      { p: 0.5, effects: { sanity: -4 }, text: 'It said "legs eleven". You have looked at your legs.' }] } },
+  { id: 'poe-down', title: 'Everything on the Ceiling Has Gone Dark',
+    desc: 'The access points, the cameras and the last of the goodwill all ran from the {target}. It has stopped sending electricity, though it is still sending apologies. Nobody upstairs can load anything.',
+    stages: [3, 5], weight: 10, target: { hw: 'poe' }, when: { poeLoads: 2 }, impact: { poe: true, approval: -2 },
+    fix: { label: 'Fit a new power supply inside it', cost: 14, hours: 5, effects: { approval: 1 }, text: 'One blue ring, then another, then a cheer from the bath.' },
+    bodge: { label: 'Turn it off for ten seconds, and on', effects: { chaos: 6 }, text: 'It is back. You have written "DO NOT TOUCH" on it, and touched it, to stick the label on.' },
+    ignore: { label: 'They have legs', outcomes: [
+      { p: 0.35, good: true, effects: { approval: -2 }, text: 'It cooled down and carried on. A teenager was seen, briefly, in the kitchen.' },
+      { p: 0.65, effects: { approval: -8, sanity: -2 }, text: 'By the second evening they were all standing under the router, like cows at a gate.' }] } },
+  { id: 'fibre-crossed', title: 'Transmit Is Plugged Into Transmit',
+    desc: 'Somebody tidied behind the {target}. Every light is off. Both ends are talking and neither is listening, which you recognise.',
+    stages: [4, 5], weight: 7, target: { hw: 'tengig' }, when: { fibres: 2 }, impact: { sanity: -1 },
+    fix: { label: 'Swap the two fibres over, and clean the ends', cost: 4, hours: 2, effects: { sanity: 1 }, text: 'Swapped. Every light came on at once. It took four seconds, after two hours.' },
+    bodge: { label: 'Swap both ends', effects: { chaos: 4 }, text: 'You swapped both ends, which is the same as swapping neither. Then you swapped one, and told nobody.' },
+    ignore: { label: 'Copper was fine', outcomes: [
+      { p: 0.4, good: true, effects: {}, text: 'You nudged it with your knee, looking for something else. It works.' },
+      { p: 0.6, effects: { sanity: -2, chaos: 3 }, text: 'You looked into the end, to see whether it was on. The box had said not to. It was not on.' }] } },
+
+  // ---- What time it is ----
+  { id: 'clock-skew', title: 'Two Servers Disagree About When It Is',
+    desc: 'According to the logs, {target} crashed four minutes before it was started. One of them is wrong. Both of them are certain. The certificates have begun to take sides.',
+    stages: [3, 5], weight: 9, target: { service: 'any' }, when: { goodTime: false }, impact: { degradeTarget: true, sanity: -1 },
+    fix: { label: 'Step the clocks, and find out who started it', cost: 6, hours: 5, effects: { rep: 1, sanity: 1 }, text: 'They agree. It cost everybody four minutes, and nobody has noticed them missing. A time server of your own would stop it happening again.' },
+    bodge: { label: 'Set them all by the clock on the oven', effects: { chaos: 6 }, text: 'They all agree now. They all agree that it is twelve minutes past last Tuesday, and flashing.' },
+    ignore: { label: 'Time is a social construct', outcomes: [
+      { p: 0.35, good: true, effects: { sanity: 1 }, text: 'They drifted back together on their own. It was rather sweet.' },
+      { p: 0.65, effects: { downTarget: 20, rep: -4 }, text: 'A login that lasts five minutes expired six minutes before it began. {target} would not let anybody in, including {target}.' }] } },
+  { id: 'gps-pigeon', title: 'There Is a Pigeon Sitting on the Time',
+    desc: 'The {target} has been chosen. It is white, it is warm, and it is the highest thing on the drive. The satellites can no longer be heard over the pigeon.',
+    stages: [4, 5], weight: 9, target: { hw: 'gps' }, impact: { gps: true },
+    fix: { label: 'Fit a small, tasteful spike', cost: 5, hours: 3, effects: { sanity: 1 }, text: 'The pigeon has moved to the gutter, where it can still see you. The sky is back.' },
+    bodge: { label: 'Tie a compact disc to it', effects: { chaos: 4 }, text: 'It spins, it flashes, and the pigeon has brought a friend to see it. They are both slightly to one side, which is enough.' },
+    ignore: { label: 'It will get bored', outcomes: [
+      { p: 0.5, good: true, effects: { sanity: 1 }, text: 'It got bored. It has left something on the dome, but nothing that a satellite would mind.' },
+      { p: 0.5, effects: { sanity: -2, dirtTarget: 0.5 }, text: 'It did not get bored. It got a nest, and then, one supposes, a mortgage.' }] } },
+  { id: 'gps-jammer', title: 'A Van Outside Is Jamming the Sky',
+    desc: 'Somebody has parked opposite with a small box plugged into the cigarette lighter, so that their boss cannot see where they are. Now nobody can see where anybody is, including your {target}.',
+    stages: [4, 5], weight: 6, target: { hw: 'gps' }, impact: { gps: true, sanity: -1 },
+    fix: { label: 'Take them a cup of tea, and explain space', cost: 3, hours: 2, effects: { rep: 3 }, text: 'They had no idea it did that. They have unplugged it. Their boss now knows they are having a cup of tea.' },
+    bodge: { label: 'Put a saucepan round the bottom of the antenna', effects: { chaos: 5, approval: -2 }, text: 'It works. It is a proper technique with a proper name. It was also the good saucepan.' },
+    ignore: { label: 'Vans leave', outcomes: [
+      { p: 0.6, good: true, effects: {}, text: 'The van left. Space resumed.' },
+      { p: 0.4, effects: { sanity: -2, rep: -2 }, text: 'The van was there for two days. It belongs to a man called Clive, who is "between routes".' }] } },
+  { id: 'leap-second', title: 'There Is Going to Be an Extra Second',
+    desc: 'The people who look after the Earth have measured it, and it is running late. Tonight has sixty-one seconds in one of its minutes. {target} has never seen a sixty-first second, and is not taking it well.',
+    stages: [4, 5], weight: 3, target: { service: 'any' }, when: { goodTime: true }, impact: { degradeTarget: true },
+    fix: { label: 'Smear it over the whole day, so nobody notices', cost: 4, hours: 6, effects: { rep: 5, sanity: 1 }, text: 'Every second today was very slightly too long. Nobody noticed. It has happened to all of us on a Wednesday.' },
+    bodge: { label: 'Turn everything off for a second', effects: { chaos: 6 }, text: 'It took eleven minutes to turn everything off for a second.' },
+    ignore: { label: 'What could go wrong in a second?', outcomes: [
+      { p: 0.5, good: true, effects: { sanity: 2 }, text: 'Nothing. You stayed up to watch it. It was 23:59:60 for a whole second, and you were there.' },
+      { p: 0.5, effects: { downTarget: 16, rep: -4 }, text: '{target} spent the sixty-first second dividing by it.' }] } },
 
   // ---- New Game+ ----
   { id: 'inheritance', title: 'The Last Person Left a Script Running',

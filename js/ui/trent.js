@@ -13,12 +13,14 @@ import { PROTOCOLS } from '../engine/hub.js';
 import { WINDOWS, windowAt } from '../engine/changes.js';
 import { clockText, dateText, durationText } from '../engine/calendar.js';
 import { hashSeed } from '../engine/rng.js';
+import { BALANCE } from '../data/balance.js';
+import { STANDBY } from '../data/links.js';
 
 const HARD = { compute: 'Computers', storage: 'Storage', network: 'Networking', power: 'Power', cooling: 'Cooling and Tidying', smarthome: 'Smart Home' };
 const KINDS = { ...HARD, drivers: 'Screwdrivers', fit: 'Things to Fit', visit: 'Transportation', learn: 'Learning' };
 const kindOf = (def) => (hardware.has(def.id) ? def.kind : act.arrivesInBox(def) ? 'fit' : def.visit ? 'visit' : 'learn');
 const HINT = { drivers: 'These come through the letterbox. If you have lost one, so does that.', visit: 'They bring their own van, so there is nothing to carry.', learn: 'Paid for in Reputation. Nobody can see you learning, but it shows.', fit: 'Improvements. These arrive in a box, and go in when you say so.' };
-const SPOTS = { outside: 'Stands by the garage door', roof: 'Goes on the garage roof', wall: 'Goes on the garage wall', house: 'Lives on the small shelf over the workbench, or indoors', garden: 'Goes in the garden, by the shed' };
+const SPOTS = { outside: 'Stands by the garage door', roof: 'Goes on the garage roof', mast: 'Goes on a pole outside, by the garage door', dish: 'Goes on a pole outside, up by the roof', nook: 'Goes on the garage wall, by the router', ap: 'Goes on the garage wall, then the kitchen and landing ceilings', cam: 'Watches the drive, then the garden, then the hall', wall: 'Goes on the garage wall', house: 'Lives on the small shelf over the workbench, or indoors', garden: 'Goes in the garden, by the shed' };
 const defOf = (id) => hardware.get(id) ?? upgrades.get(id);
 
 export const itemFacts = (def, state) => {
@@ -26,7 +28,8 @@ export const itemFacts = (def, state) => {
   return [def.cpu && `${def.cpu} processor`, def.ram && `${def.ram} GB memory`, def.gb && `${gigabytes(def.gb)} disk${def.redundant ? ', mirrored' : ''}`,
     def.portsAdded && `Adds ${def.portsAdded} ports`, def.genW && `Makes up to ${def.genW.toLocaleString('en-GB')} W`, def.solarW && `Up to ${def.solarW.toLocaleString('en-GB')} W in full sun`, effectFacts(def.effects),
     def.hub && 'Home Assistant inside, so it works when the lab does not', def.stick && 'Speaks Zigbee or Thread, one of them', def.radio && `Speaks ${def.radio.map((p) => PROTOCOLS[p].name).join(' and ')}`,
-    high > 0 && (low === high ? `Uses ${low} W` : `Uses ${low} to ${high} W`), def.spot ? SPOTS[def.spot] : def.u ? `${def.u}U of rack` : `${def.cells} shelf space`, def.gpu && 'Has a GPU',
+    high > 0 && (low === high ? `Uses ${low} W` : `Uses ${low} to ${high} W`), def.spot ? SPOTS[def.spot] : def.u ? `${def.u}U of rack` : `${def.cells} shelf space`, def.gpu && 'Has a GPU', def.tags?.includes('ntp') && ['Needs the GPS antenna', 'Fixes 10% quicker', 'Slows Chaos'], def.tags?.includes('gps') && 'For the time server', def.tags?.includes('lora') && ['Works with no internet and no mains', 'Four people to talk to', 'Favours, once they know you'], def.tags?.includes('sdr') && ['Listens to one thing at a time', 'Better with the listening antenna'], def.tags?.includes('aerial') && ['For the USB radio stick', 'Five times the range'],
+    ...STANDBY.filter((x) => def.tags?.includes(x.kit)).map((x) => [`Backup internet, ${money(x.monthly)} a month`, 'Takes over by itself', `${x.up} Mbps up`]), def.poe && `${def.poe} W for things with no plug`, def.poeW && `Needs ${def.poeW} W from a PoE switch`, def.tags?.includes('ap') && 'Household +1.5', def.tags?.includes('cam') && 'Break-ins 12% less likely', def.tags?.includes('tengig') && ['Moves take a third of the time', 'Pool and cluster copy three times quicker', `${money(BALANCE.fibre.cost)} for each thing you connect`],
     def.ups && `Stores ${(def.ups.wh / 1000).toFixed(1)} kWh, carries ${def.ups.maxW.toLocaleString('en-GB')} W`, def.ports && 'Uses 1 port', def.noise > 0 && `Noise ${def.noise}`,
     def.max && `Limit ${def.max}`, state.hw.some((x) => x.id === def.id) && `You own ${state.hw.filter((x) => x.id === def.id).length}`].flat().filter(Boolean);
 };

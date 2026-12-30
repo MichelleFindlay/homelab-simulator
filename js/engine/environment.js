@@ -7,6 +7,7 @@ import { feuding } from './feuds.js';
 import { pilePoints } from './pile.js';
 import { catHost } from './cat.js';
 import { carReasons } from './car.js';
+import { meshNode } from './mesh.js';
 
 export function ambientTemp(hour) {
   // Hour 0 is 1 March. Warmest at the end of July.
@@ -40,6 +41,11 @@ export function approvalReasons(state, d) {
   if (isHeater(state, d.temp)) out.push(['The rack is keeping the house warm', 4]);
   if (Math.abs(d.climate.points) >= 0.05) out.push([d.climate.points > 0 ? 'Warm air from the garage' : 'The garage is heating the house, in this weather', d.climate.points]);
   if (Math.abs(d.access.points) >= 0.05) out.push([d.access.points > 0 ? 'Everybody has a key card' : 'Somebody has no key card', d.access.points]);
+  const { poe } = d;
+  if (poe.apsOn && d.network.up) out.push(['Wi-Fi that reaches the bath', poe.apsOn * BALANCE.poe.ap]);
+  if (poe.aps > poe.apsOn) out.push(['No Wi-Fi upstairs', -(poe.aps - poe.apsOn) * BALANCE.poe.apDark]);
+  if (poe.camsOn && d.services.doorcam?.status === 'up') out.push(['Everybody can see who is at the door', BALANCE.poe.seen]);
+  if ((!d.network.up || !d.power.on) && meshNode(state)) out.push(['The village can still hear you', BALANCE.mesh.outage]);
   out.push(...carReasons(state, d.power.car, d.power.grid));
   if (d.mods.approval) out.push(['Gestures of goodwill', d.mods.approval]);
   return out;

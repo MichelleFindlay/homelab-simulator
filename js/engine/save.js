@@ -18,6 +18,10 @@ import { AUTOMATIONS } from '../data/automation.js';
 import { ACHIEVEMENTS } from '../data/achievements.js';
 import { JOBS } from '../data/acts.js';
 import { smartThings } from './smart.js';
+import { CHANNELS, ODD, VILLAGE } from '../data/air.js';
+import { standbyOf } from './standby.js';
+import { takesFibre } from './fibre.js';
+import { WEATHER } from './weather.js';
 import { friendOf } from './friends.js';
 import { cleanName, slugOf } from './names.js';
 import { LEVELS } from './alerts.js';
@@ -122,6 +126,24 @@ export function importSave(text) {
   s.recycling = numbersLike(raw.recycling, s.recycling);
   s.meterRead = numbersLike(raw.meterRead, s.meterRead);
   s.generator = { ...numbersLike(raw.generator, { fuel: 0, ranAt: 0 }), on: raw.generator?.on === true, auto: raw.generator?.auto === true };
+  const hours = (v, max) => (Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : null);
+  s.time = { fix: hours(raw.time?.fix, BALANCE.time.lock) ?? 0, held: hours(raw.time?.held, BALANCE.time.holdSurveyed), survey: hours(raw.time?.survey, BALANCE.time.survey), asked: whole(raw.time?.asked, 1e15) };
+  const { standby, radio, fibre, poe, mesh } = raw;
+  s.standby = { off: [...new Set(list(standby?.off))].filter(standbyOf), used: range(standby?.used, 0, 9999, 0), on: standbyOf(standby?.on) ? standby.on : null, hours: whole(standby?.hours) };
+  s.radio = {
+    tune: s.radio.tune.map((usual, i) => (Object.hasOwn(CHANNELS, list(radio?.tune)[i] ?? '') ? radio.tune[i] : usual)), feed: radio?.feed === true, spotted: whole(radio?.spotted),
+    photos: list(radio?.photos).filter((p) => isObject(p) && Number.isFinite(p.hour) && Object.hasOwn(WEATHER, p.weather)).slice(0, BALANCE.radio.photos).map((p) => ({ hour: p.hour, weather: p.weather })), sky: num(radio?.sky, 0),
+    odd: ODD.map((x) => x.id).filter((id) => list(radio?.odd).includes(id)),
+  };
+  s.fibre = { uids: [...new Set(list(fibre?.uids))].filter((uid) => s.hw.some((h) => h.uid === uid && takesFibre(h))).slice(0, BALANCE.fibre.ports), plugs: whole(fibre?.plugs, 999), wasted: whole(fibre?.wasted, 99999) };
+  s.poe = { off: [...new Set(list(poe?.off))].filter((uid) => s.hw.some((h) => h.uid === uid && hardware.get(h.id).poeW)) };
+  const villager = (id) => VILLAGE.some((x) => x.id === id);
+  s.mesh = {
+    who: Object.fromEntries(VILLAGE.map(({ id }) => { const w = numbersLike(mesh?.who?.[id], s.mesh.who[id]); return [id, { ...w, warm: range(w.warm, 0, BALANCE.mesh.mostWarm, 0), helped: whole(w.helped) }]; })),
+    msgs: list(mesh?.msgs).filter((m) => isObject(m) && Number.isFinite(m.hour) && typeof m.text === 'string' && (m.from === '' || villager(m.from))).slice(-40).map((m) => ({ hour: m.hour, from: m.from, text: m.text.slice(0, 200) })),
+    due: list(mesh?.due).filter((x) => isObject(x) && Number.isFinite(x.at) && villager(x.from) && ['hi', 'help'].includes(x.kind)).slice(0, 8).map((x) => ({ at: x.at, from: x.from, kind: x.kind })),
+    nextAt: num(mesh?.nextAt, 0), dark: mesh?.dark === true,
+  };
   s.nodes = [...new Set(list(raw.nodes))].filter(isHost);
   s.pool = { disks: [...new Set(list(raw.pool?.disks))].filter(isDisk), gather: raw.pool?.gather === true };
   s.drills = { power: numOrNull(raw.drills?.power), node: numOrNull(raw.drills?.node) };

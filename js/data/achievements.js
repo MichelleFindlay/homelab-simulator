@@ -1,3 +1,5 @@
+import { surveyed } from '../engine/time.js';
+
 // Things worth a small, silent fanfare. test(state, d) is asked every game hour until it says yes.
 const seen = (s, id) => Boolean(s.seen[id]);
 const has = (s, id) => s.services[id] && s.services[id].busyWhy !== 'install';
@@ -57,5 +59,12 @@ export const ACHIEVEMENTS = [
   { id: 'untitled', name: 'Mixed Failures on Worktop', desc: 'Turn your scrap into art.', test: (s) => s.printer.art },
   { id: 'voltface', name: 'Vehicle to Everything', desc: 'Run on the car for twelve hours of power cuts.', test: (s) => s.car.carried >= 12 },
   { id: 'darkcar', name: 'Page 41', desc: 'Sit in the dark beside a car that is more than half full.', test: (s, d) => !d.power.grid && d.power.car?.mode === 'dark' && s.car.kwh > 50 },
+  { id: 'spotter', name: 'Anorak', desc: 'Hear five hundred aeroplanes from the garage.', test: (s) => s.radio.spotted >= 500 },
+  { id: 'shy', name: 'You Saw Nothing', desc: 'See three things on the map that should not have been there.', test: (s) => s.radio.odd.length >= 3 },
+  { id: 'spare', name: 'Go On Then, Dig', desc: 'Spend a day on the backup internet, all told.', test: (s) => s.standby.hours >= 24 },
+  { id: 'glass', name: 'Glass Ceiling', desc: 'Put four things on the fibre. It took more than four plugs.', test: (s) => s.fibre.uids.length >= 4 },
+  { id: 'onewire', name: 'All Your Eggs, One Switch', desc: 'Run three access points and three cameras over PoE, all at once.', test: (s, d) => d.poe.apsOn >= 3 && d.poe.camsOn >= 3 },
+  { id: 'village', name: 'It Takes a Village', desc: 'Have a favour from everybody on the mesh.', test: (s) => Object.values(s.mesh.who).every((x) => x.helped > 0) },
+  { id: 'stratum', name: 'Stratum One', desc: 'Lock on to the satellites, and survey the antenna. You now know exactly what time it is, and exactly where.', test: (s, d) => d.time.kind === 'locked' && surveyed(s) },
   { id: 'naughty', name: 'An Awkward Conversation', desc: 'Fiddle with something that is not yours.', test: (s) => s.stats.naughty > 0 },
 ];

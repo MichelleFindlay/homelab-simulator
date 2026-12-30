@@ -4,6 +4,7 @@ import { BALANCE } from '../data/balance.js';
 import { hardware, nameOf, services } from './content.js';
 import { isOut } from './cluster.js';
 import { inGarden } from './garden.js';
+import { rateFor } from './fibre.js';
 import { log } from './state.js';
 import { isVolume, usageByDevice } from './storage.js';
 
@@ -13,6 +14,8 @@ const yes = (text) => ({ ok: true, text });
 export const newPool = () => ({ disks: [], gather: false });
 const byUid = (state, uid) => state.hw.find((h) => h.uid === uid);
 const membersOf = (state) => state.pool.disks.map((uid) => byUid(state, uid)).filter(Boolean);
+/** How many services it can shift in an hour: more, once every disk is on the fibre. */
+export const poolRate = (state) => rateFor(state, membersOf(state).filter((x) => !isOut(state, x)).map((x) => x.uid), P.perHour, BALANCE.fibre.poolPerHour);
 export const inPool = (state, uid) => state.pool.disks.includes(uid);
 /** Backups stay wherever you put them: a backup kept with the thing it is a backup of is only a third copy. */
 const belongs = (id) => id !== 'backup';
@@ -88,7 +91,7 @@ export function gatherPool(state) {
   if (!ok) return no(`The pool needs ${P.minDisks} disks, and most of them working`);
   if (!outside) return no('Everything is in it already');
   state.pool.gather = true;
-  return yes(`Bringing ${outside} ${outside === 1 ? 'service' : 'services'} into the pool, ${P.perHour} an hour. Nothing has to stop.`);
+  return yes(`Bringing ${outside} ${outside === 1 ? 'service' : 'services'} into the pool, ${poolRate(state)} an hour. Nothing has to stop.`);
 }
 
 /** One hour of the pool looking after itself: carry on, bring in, copy, then even out. */
@@ -105,7 +108,7 @@ export function runPool(state) {
   }
   if (saved.length) log(state, 'good', `The storage pool lost a disk and ${saved.length === 1 ? `${services.get(saved[0]).name} did` : `${saved.length} services did`} not notice. It is making new second copies.`, true);
 
-  let left = P.perHour;
+  let left = poolRate(state);
   const usage = usageByDevice(state);
   const up = membersOf(state).filter((x) => !isOut(state, x)).map((item) => ({ uid: item.uid, gb: hardware.get(item.id).gb }));
   const full = (x) => usage.get(x.uid).gb / x.gb;

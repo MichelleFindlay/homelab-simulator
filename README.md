@@ -9,9 +9,11 @@ Home Lab Simulator is a first-person management game that runs in a web browser.
 ## What is in it
 
 - **Five stages**, from The Pi to Resilience, all in one garage you can walk around, with the house, the garden and the attic attached.
-- **88 services** to install, with real limits: memory, disks, watts, heat, noise and upload speed.
+- **89 services** to install, with real limits: memory, disks, watts, heat, noise and upload speed.
 - **Incidents** you can Fix, Bodge or Ignore. Each has a cost, and Ignore sometimes works.
 - **Clusters, storage pools, backups and power** that behave like the real thing. Pull the plug yourself and find out.
+- **A listening post and a village mesh**: a cheap USB radio, a live map of the aeroplanes overhead, pictures from the weather satellites, next door's doorbell, and four people to text when everything else is off.
+- **Networking with consequences**: 4G and satellite backups for when somebody digs up the cable, 10-gigabit fibre with plugs that do not quite fit, and one PoE switch that every camera and access point depends on.
 - **A smart home** with more than a hundred things to make smart, and a household that remembers the light switches.
 - **The Volt Face XL**, a seven-seat electric car that is also the biggest battery in the house, until somebody drives it to the shops.
 - **The Spaghettron 3000**, a 3D printer that shows its odds, and then beats them.

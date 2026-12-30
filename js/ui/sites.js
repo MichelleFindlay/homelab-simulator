@@ -2,6 +2,7 @@
 import { homePage, automationPage, clusterPage, natterPage, securityPage, smartPage } from './pages.js';
 import { incidentsPanel, logPanel, networkPanel, powerPanel, servicesPanel, storagePanel } from './panels.js';
 import { trentPage } from './trent.js';
+import { radioPage } from './radio.js';
 import { terminalPage } from './termpage.js';
 import { auctionPage, gardenPage } from './later.js';
 import { hardware, upgrades } from '../engine/content.js';
@@ -20,6 +21,7 @@ export const SITES = [
   { id: 'security', label: 'Security', page: securityPage, host: 'doorman.garage.lan', path: () => '', when: (s) => s.stage >= 2 },
   { id: 'automation', label: 'Automation', page: automationPage, path: () => 'flows', when: (s) => s.stage >= 2 },
   { id: 'smart', label: 'Smart Home', page: smartPage, host: 'house.garage.lan', path: (ui) => (PLACES[ui.place] ? ui.place : ''), when: (s) => s.stage >= 2 },
+  { id: 'air', label: 'Radio', page: radioPage, host: 'radio.garage.lan', path: () => 'live', when: (s) => s.hw.some((x) => ['sdr', 'loranode'].includes(x.id)) },
   { id: 'garden', label: 'Garden', page: gardenPage, host: 'shed.garage.lan', path: () => '', when: (s) => s.stage >= 3 },
   { id: 'cluster', label: 'Cluster', page: clusterPage, path: () => 'vote', when: (s) => s.stage >= 5 },
   { id: 'power', label: 'Power', page: powerPanel, path: () => 'meter', at: true },

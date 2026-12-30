@@ -84,7 +84,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
   const garage = buildGarage(models);
   const { scene } = garage;
   scene.add(camera);
-  const lab = createLab(scene);
+  const lab = createLab(scene, models);
   const home = buildHouse(models);
   scene.add(home.group);
   const things = createThings(home.group, scene);
@@ -584,7 +584,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     return z < 2.7 ? 'bathroom' : 'utility';
   }
   const inRoom = (t, room) => (t.userData.rooms ? t.userData.rooms.includes(room) : roomOf(t) === room);
-  const indoorTargets = () => [...home.doors, ...home.attic.targets(), ...folk.map((p) => p.hit), ...kit.targets(), ...garden.targets(), ...things.targets('house')];
+  const indoorTargets = () => [...home.doors, ...home.attic.targets(), ...folk.map((p) => p.hit), ...kit.targets(), ...garden.targets(), ...lab.targets().filter((t) => t.userData.room), ...things.targets('house')];
   const roomOf = ({ userData: { kind, uid, room } }) => room ?? (kind === 'thing' ? (uid === 'le-awning' ? 'garden' : smartThings.get(uid).place) : kind === 'person' ? roomAt(SPOTS[uid][0], SPOTS[uid][2], SPOTS[uid][1]) : kind === 'frontdoor' ? 'hall' : 'utility');
   const ray = new T.Raycaster();
   ray.far = REACH;
@@ -593,7 +593,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
   function find() {
     const outside = player.z > DOOR.z;
     const holding = Boolean(carried(game.state));
-    const all = area === 'house' ? [...indoorTargets(), ...(catPlace === 'house' ? [catHit] : [])].filter((t) => !t.userData.hold || holding) : [...fixed, ...things.targets('garage'), ...(catPlace === 'garage' ? [catHit] : []), ...benchKit.targets(), ...lab.targets(), ...[...parcels.values()].filter((p) => p.mesh.visible && p.where[0] !== 'c').map((p) => p.hit)]
+    const all = area === 'house' ? [...indoorTargets(), ...(catPlace === 'house' ? [catHit] : [])].filter((t) => !t.userData.hold || holding) : [...fixed, ...things.targets('garage'), ...(catPlace === 'garage' ? [catHit] : []), ...benchKit.targets(), ...lab.targets().filter((t) => !t.userData.room), ...[...parcels.values()].filter((p) => p.mesh.visible && p.where[0] !== 'c').map((p) => p.hit)]
       .filter((t) => !t.userData.absent && (!t.userData.hold || holding) && (t.userData.both || t.userData.outside === undefined || t.userData.outside === outside)
         && (t.userData.kind !== 'doorbutton' || !t.userData.both || door < 0.5));
     ray.setFromCamera(middle, camera);

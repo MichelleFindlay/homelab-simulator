@@ -4,6 +4,7 @@ import { BALANCE } from '../data/balance.js';
 import { services, hardware } from './content.js';
 import { clamp, log } from './state.js';
 import { standIn } from './pool.js';
+import { onFibre } from './fibre.js';
 import { restoreOutcome } from './storage.js';
 import { hashSeed } from './rng.js';
 import { partBack } from './printer.js';
@@ -14,7 +15,8 @@ const meter = (key) => (state, n) => { state[key] = clamp(state[key] + n); };
 export function recoverData(state, uid) {
   const affected = Object.entries(state.services).filter(([, s]) => s.vol === uid && !standIn(state, s)); // the pool already has the rest
   if (!affected.length) return;
-  const { kind, hours } = restoreOutcome(state, uid, BALANCE);
+  const { kind, hours: slow } = restoreOutcome(state, uid, BALANCE);
+  const hours = onFibre(state, uid) ? Math.ceil(slow * BALANCE.fibre.restore) : slow;
   for (const [id, s] of affected) {
     s.busyUntil = state.hour + hours;
     s.busyWhy = 'rebuild';

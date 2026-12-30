@@ -42,7 +42,7 @@ export function homePage(state, d, ui) {
   return [
     h('div', { class: 'home-main', 'data-key': 'main' },
       h('section', { id: 'rack', 'aria-label': 'Your lab' }, rackView(state, d, ui.selected, ui.view)),
-      picked ? h('section', { id: 'inspector', class: 'card', 'aria-label': 'Selected device', 'data-key': 'inspector' }, inspector(state, d, ui.selected), deviceExtras(state, state.hw.find((x) => x.uid === ui.selected), ui)) : null,
+      picked ? h('section', { id: 'inspector', class: 'card', 'aria-label': 'Selected device', 'data-key': 'inspector' }, inspector(state, d, ui.selected), deviceExtras(state, state.hw.find((x) => x.uid === ui.selected), ui, d)) : null,
       h('section', { id: 'capacity', class: 'card', 'aria-label': 'Capacity', 'data-key': 'capacity' }, capacityCard(state, d)),
       h('section', { class: 'card', 'aria-label': 'Written down', 'data-key': 'debt' }, h('h3', {}, 'How much of this is written down?'),
         bar('Not written down', Math.round(state.debt), 100, debtWord(state.debt), { warnAt: 0.4, badAt: 0.75 }), h('p', { class: 'dim' }, state.debt > 40 ? 'Some incidents will now arrive as "???", with a note from past you. The notes are not kind.' : 'Every change adds a little. Above 40, incidents start arriving without a name.')),

@@ -1,5 +1,5 @@
 // needs: must be deployed and working. uses: relied on once you deploy it, whether you meant to or not.
-// gpu: true if it needs a computer with a GPU.
+// gpu: true if it needs a computer with a GPU. time: true if it needs a clock of our own that can be believed. See engine/time.js.
 // cat: the shelf it sits on in the installer.
 // up: upload Mbps, for services the outside world uses. income: pounds a month. rep: Reputation a day.
 // household: how much the people you live with like it (and mind when it breaks).
@@ -143,6 +143,8 @@ export const SERVICES = [
     cpu: 8, ram: 12, gb: 1200, up: 8, hours: 24, cost: 45, income: 82, rep: 1.02, needs: ['proxy'], tags: ['web', 'data'] },
   { id: 'homework', name: 'School Homework Portal', cat: 'business', stage: 4, desc: 'Ninety children are hoping you go down. You have never been so popular or so resented.',
     cpu: 8, ram: 24, gb: 500, up: 4, hours: 28, cost: 50, income: 105, rep: 1.2, needs: ['auth', 'proxy'], uses: ['mail'], tags: ['web', 'data'] },
+  { id: 'ntppool', name: 'Public Time Server', cat: 'monitoring', stage: 4, desc: 'Tells strangers what time it is, for nothing. Fifty-nine of them a second. None of them has ever said thank you, but all of them are punctual.',
+    time: true, cpu: 1, ram: 2, gb: 4, up: 2, hours: 12, cost: 15, income: 0, rep: 1.3, tags: ['web', 'infra'] },
   { id: 'flood', name: 'Flood Warnings', cat: 'monitoring', stage: 4, desc: 'A sensor in the brook. If it goes quiet, it is either fine or very much not.',
     cpu: 3, ram: 6, gb: 80, up: 1, hours: 20, cost: 35, income: 61, rep: 1.2, needs: ['monitor'], uses: ['dns'], tags: ['web'] },
   { id: 'vet', name: 'The Vet\'s Appointment Book', cat: 'business', stage: 4, desc: 'Double-booked a tortoise and a greyhound. It worked out better than you would think.',

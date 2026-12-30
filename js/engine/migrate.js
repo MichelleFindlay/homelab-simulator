@@ -1,11 +1,15 @@
 // Moving services between machines, several at a time. A plan is { service id: uid of where it should go }.
 // Nothing here changes the state except migrate(). A plan is judged by how things would end up, so two full machines can swap.
 import { hardware, nameOf, services } from './content.js';
+import { BALANCE } from '../data/balance.js';
+import { quick } from './fibre.js';
 import { log } from './state.js';
 import { isOut } from './cluster.js';
 import { isVolume, usageByDevice } from './storage.js';
 
 export const KINDS = { host: { hours: 3 }, vol: { hours: 6 } };
+/** Hours for one service to go from where it is to there. Fibre at both ends makes all the difference. */
+export const hoursFor = (state, kind, id, uid) => (quick(state, state.services[id][kind], uid) ? BALANCE.fibre.hours[kind] : KINDS[kind].hours);
 const no = (text) => ({ ok: false, text });
 const itemOf = (state, uid) => state.hw.find((x) => x.uid === uid);
 const holds = (kind, item) => (kind === 'host' ? Boolean(hardware.get(item.id).cpu) : isVolume(item));
@@ -143,8 +147,9 @@ export function makeRoom(state, plan) {
   for (const [id, uid] of Object.entries(plan)) {
     const svc = state.services[id];
     const live = state.nodes.includes(svc.host) && state.nodes.includes(uid);
+    const hours = hoursFor(state, 'host', id, uid);
     svc.host = uid;
-    if (!live) { svc.busyUntil = state.hour + KINDS.host.hours; svc.busyWhy = 'move'; }
+    if (!live) { svc.busyUntil = state.hour + hours; svc.busyWhy = 'move'; }
   }
 }
 
@@ -155,9 +160,10 @@ export function migrate(state, kind, plan) {
   const moves = Object.entries(plan);
   for (const [id, uid] of moves) {
     const svc = state.services[id];
+    const hours = hoursFor(state, kind, id, uid);
     svc[kind] = uid;
     if (svc.copy === svc.vol) svc.copy = null;
-    svc.busyUntil = state.hour + KINDS[kind].hours;
+    svc.busyUntil = state.hour + hours;
     svc.busyWhy = 'move';
   }
   const places = [...new Set(moves.map(([, uid]) => uid))];

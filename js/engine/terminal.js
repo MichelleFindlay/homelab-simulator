@@ -168,6 +168,14 @@ const COMMANDS = {
     if (a[0] === 'install') return [`E: ${a[1] ? `${a[1]} is` : 'That is'} in Services, on the other tab, with a picture`];
     return ['usage: apt update | apt upgrade'];
   },
+  chronyc: (c, a) => {
+    const { time } = c.d;
+    const off = time.ns < 1e6 ? `${Math.round(time.ns)}ns` : `${Math.round(time.ns / 1e6)}ms`;
+    if (a[0] === 'sources') return ['MS Name/IP address         Stratum  Last sample', '==============================================',
+      ...(time.server ? [`#${time.good ? '*' : '?'} GPS (${time.sats} satellites)${pad(String(time.good ? 0 : '-'), 10)}     +/- ${time.good ? off : '?'}`] : []), ...(c.d.network.up ? [`^${time.good ? '-' : '*'} somebody.else.pool             2     +/- 14ms`] : ['^? somebody.else.pool             -     unreachable'])];
+    if (a[0] === 'tracking') return [`Reference ID    : ${time.good ? '47505300 (GPS)' : c.d.network.up ? 'C0A80101 (the internet)' : '7F7F0101 (a guess)'}`, `Stratum         : ${time.stratum}`, `System time     : within ${off} of the truth`, `Leap status     : ${time.stratum === 16 ? 'Not synchronised' : 'Normal'}`];
+    return a[0] === 'makestep' ? ['200 OK. It was right already, and is now slightly offended'] : ['usage: chronyc sources | chronyc tracking | chronyc makestep'];
+  },
   crontab: (c, a) => (a[0] === '-l' ? [...(c.state.flags['nightly-reboot'] !== undefined || waiting(c.state).some((i) => i.id === 'reboot-loop') ? ['0 4 * * * /sbin/reboot  # temporary!!'] : []), '0 2 * * * /home/you/backup.sh  # tested? ask me later', '*/5 * * * * /usr/bin/true  # do not remove. No idea'] : ['usage: crontab -l | -r']),
   restic: (c, a) => { if (a[0] !== 'restore') return ['usage: restic check | restic restore latest']; const why = act.whyNotActivity(c.state, 'restore'); if (why) return [`Fatal: ${why}`]; const r = act.doActivity(c.state, 'restore'); c.changed = r.ok; return ['restoring <Snapshot latest> to /tmp/please', r.text]; },
   ha: (c, a) => {

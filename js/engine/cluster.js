@@ -1,6 +1,7 @@
 // The cluster: which machines are in it, who has the vote, and what moves where when one of them dies.
 import { BALANCE } from '../data/balance.js';
 import { hardware, services, nameOf } from './content.js';
+import { rateFor } from './fibre.js';
 import { log } from './state.js';
 import { inPool, leavePool, poolHealthy, whyNotPool } from './pool.js';
 import { isVolume, usageByDevice } from './storage.js';
@@ -167,7 +168,7 @@ function failOver(state) {
 
 /** Copies one service at a time to a disk its data is not already on. */
 function replicate(state) {
-  let left = C.copyPerHour;
+  let left = rateFor(state, nodesOf(state).filter((n) => !isOut(state, n)).map((n) => n.uid), C.copyPerHour, BALANCE.fibre.copyPerHour);
   if (!Object.values(state.services).some((s) => !s.copy)) return;
   const usage = usageByDevice(state);
   for (const [id, s] of Object.entries(state.services)) {

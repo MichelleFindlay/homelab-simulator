@@ -25,6 +25,10 @@ import { packLab } from './shelf.js';
 import { accessStatus } from './access.js';
 import { climateStatus } from './climate.js';
 import { partEffects, printerNoise, printerWatts } from './printer.js';
+import { timeStatus } from './time.js';
+import { radioStatus } from './radio.js';
+import { poeStatus } from './poe.js';
+import { meshNode } from './mesh.js';
 import { ispDemand, ispIncome, ispReady } from './isp.js';
 
 const MULTIPLIERS = ['heatMul', 'noiseMul', 'fixTimeMul', 'incomeMul', 'repMul', 'dustMul', 'deliveryMul', 'jobMul', 'carryMul', 'circuitMul', 'solarMul', 'exportMul', 'genNoiseMul'];
@@ -38,7 +42,7 @@ function addMods(mods, effects) {
 
 /** What unresolved incidents are breaking right now. */
 export function activeImpacts(state) {
-  const out = { power: false, all: null, routes: [], down: new Map(), slow: new Map(), degradeDisks: new Set(), gardenOut: new Set(), approval: 0, sanity: 0 };
+  const out = { power: false, all: null, routes: [], down: new Map(), slow: new Map(), gps: false, poe: false, degradeDisks: new Set(), gardenOut: new Set(), approval: 0, sanity: 0 };
   for (const inc of state.active) {
     const def = incidents.get(inc.id);
     const impact = def.impact ?? {};
@@ -50,6 +54,8 @@ export function activeImpacts(state) {
     if (impact.degradeTarget) out.slow.set(inc.target, title);
     if (impact.target) out.down.set(inc.target, title);
     if (impact.degradeDisk) out.degradeDisks.add(inc.target);
+    if (impact.gps) out.gps = true;
+    if (impact.poe) out.poe = true;
     if (impact.garden) out.gardenOut.add(inc.target);
     out.approval += impact.approval ?? 0;
     out.sanity += impact.sanity ?? 0;
@@ -110,12 +116,16 @@ export function derive(state) {
   for (const id of Object.keys(state.services)) demand += services.get(id).up ?? 0;
   const friends = hosted(state);
   for (const f of friends) demand += f.up;
-  demand += streetUp(state);
-  demand += ispDemand(state);
-  const network = networkStatus(state, demand, impacts);
+  if (state.radio.feed) demand += radioStatus(state, { powerOn: power.on, networkUp: true }).up;
+  const network = networkStatus(state, demand + streetUp(state) + ispDemand(state), impacts, demand);
+  const radio = radioStatus(state, { powerOn: power.on, networkUp: network.up });
+  const poe = poeStatus(state, { powerOn: power.on, dead: impacts.poe });
+  // Repairs are quicker when every log agrees about what happened first.
+  const time = timeStatus(state, { powerOn: power.on, networkUp: network.up, blocked: impacts.gps });
+  if (time.good) { mods.fixTimeMul *= BALANCE.time.fixTime; mods.tidy += BALANCE.time.tidy; }
   const garden = gardenStatus(state, impacts.gardenOut);
 
-  const status = serviceStatus(state, { powerOn: power.on, network, impacts, garden, busyByUid, throttled });
+  const status = serviceStatus(state, { powerOn: power.on, network, impacts, garden, busyByUid, throttled, time, poe });
 
   let income = 0;
   let potential = 0;
@@ -132,13 +142,14 @@ export function derive(state) {
 
   // Friends pay, a little, as long as it works.
   if (power.on && network.up) for (const f of friends) { income += f.income; repPerDay += f.rep; mods.approval += f.approval ?? 0; }
-  if (power.on && network.up) income += streetIncome(state);
+  if (power.on && network.up && !network.onStandby) income += streetIncome(state);
+  repPerDay += radio.rep + (meshNode(state) ? BALANCE.mesh.relay : 0);
   for (const f of friends) potential += f.income;
   const ispRevenue = ispReady(state) ? ispIncome(state) : 0;
   potential += ispRevenue;
-  if (power.on && network.up) { income += ispRevenue; repPerDay += state.isp.customers * 0.04; }
+  if (power.on && network.up && !network.onStandby) { income += ispRevenue; repPerDay += state.isp.customers * 0.04; }
   const security = securityStatus(state, status);
-  security.risk *= access.risk;
+  security.risk *= access.risk * BALANCE.poe.camRisk ** poe.camsOn;
   income *= security.income;
 
   income *= mods.incomeMul;
@@ -151,7 +162,7 @@ export function derive(state) {
   const d = {
     stage, mods, dust, impacts, power, pool: poolStatus(state, usage), cluster: clusterStatus(state), temp, throttled, noise, network, hosts,
     storage: storageStatus(state, usage), shelf: packLab(state),
-    services: status, security, access, climate, friends, garden, income, potential, repPerDay, chaosPerDay,
+    services: status, time, radio, poe, security, access, climate, friends, garden, income, potential, repPerDay, chaosPerDay,
     net: income + BALANCE.wagePerMonth - power.monthlyCost - network.monthlyCost + climate.saving,
   };
   d.weather = weatherAt(state);

@@ -13,6 +13,8 @@ export const UNIT = 17; // height of one rack unit
 export const BAY = 208; // width of the rack
 export const CABLES = ['#e0b13e', '#5fa8d8', '#d9705f', '#7dbb86', '#b495d6', '#d5d0c0'];
 
+export const FIBRE = '#35c4c0'; // the colour everybody agreed on
+
 const rect = (x, y, w, height, attrs = {}) => s('rect', { x, y, width: w, height, ...attrs });
 const vents = (x, y, count, gap = 5, length = 14) => Array.from({ length: count }, (_, i) => rect(x + i * gap, y, 2, length, { fill: '#0008', rx: 1 }));
 
@@ -71,7 +73,13 @@ Object.assign(ART, {
   r2u: (w) => bays(w, 2, '#3f474c', Array.from({ length: 12 }, (_, i) => disk(12 + (i % 4) * 27, -30 + Math.floor(i / 4) * 9.4, 25, 7.8, i, i === 10))),
   gpu4u: (w) => bays(w, 4, '#23282b', [[42, 106].map((cx) => [s('circle', { cx, cy: -34, r: 25, fill: '#101315', stroke: '#6f797f' }), s('path', { class: 'spin', d: `M${cx} -34q15 -16 0 -21q-15 5 0 21q15 16 0 21q-15 -5 0 -21`, fill: '#566068' })]), rect(142, -58, 4, 48, { fill: '#8fd0a4' })]),
   switch24: (w) => bays(w, 1, '#31558a', [ports(14, -14, 12), ports(14, -7, 12)]),
+  poe24: (w) => bays(w, 1, '#3d4a63', [ports(14, -14, 12), ports(14, -7, 12), rect(152, -13, 14, 9, { rx: 1, fill: '#0b1017', stroke: '#8d9793', 'stroke-width': 0.5 }), s('path', { d: 'M160 -12.500l-4 5h3l-1.500 4 4-5h-3z', fill: '#f5c04e' })]),
+  poe8: (w) => [22, [rect(3, -18, w - 6, 17, { rx: 2, fill: '#3d4a63', stroke: '#17294a' }), ports(9, -10, 7), s('path', { d: `M${w - 13} -16l-4 6h3l-1.500 5 5-6.500h-3.200z`, fill: '#f5c04e' })]],
+  switch10g: (w) => bays(w, 1, '#20262a', [Array.from({ length: 8 }, (_, i) => [rect(14 + i * 17, -12.5, 13, 8, { fill: '#0b0e10', stroke: '#9aa6ab', 'stroke-width': 0.6 }), rect(16 + i * 17, -10.8, 9, 4.6, { fill: i % 4 === 3 ? '#2b3236' : FIBRE }), rect(14 + i * 17, -15, 4, 1.4, { fill: i % 4 === 3 ? '#59636a' : '#7ddc96' })]),
+    s('text', { x: 172, y: -5.5, fill: '#aeb6ae', style: 'font:700 8px monospace;text-anchor:middle' }, '10G')]),
   patch: (w) => bays(w, 1, '#16191b', [Array.from({ length: 16 }, (_, i) => [rect(14 + i * 10, -11, 7, 6, { fill: CABLES[i % 5] }), rect(15.5 + i * 10, -9.6, 4, 3.4, { fill: '#0b0e10' }), rect(15 + i * 10, -14.5, 5, 1.8, { fill: '#aeb6ae' })])]),
+  timeserver: (w) => bays(w, 1, '#e4e0d2', [rect(13, -14, 58, 11, { rx: 1, fill: '#1c0d08', stroke: '#8d9793', 'stroke-width': 0.6 }), s('text', { x: 42, y: -5.6, class: 'lcd', fill: '#ff9a4d', style: 'fill:#ff9a4d' }, '12:00:00'),
+    [80, 91].map((x) => [s('circle', { cx: x, cy: -8.5, r: 3.2, fill: '#c4a24a', stroke: '#6b5a1f', 'stroke-width': 0.6 }), s('circle', { cx: x, cy: -8.5, r: 1, fill: '#1b1f22' })]), rect(102, -11.5, 9, 6.5, { fill: '#0b1017', stroke: '#8d9793', 'stroke-width': 0.5 }), rect(103.5, -10.3, 6, 4.6, { fill: CABLES[1] })]),
   fantray: (w) => bays(w, 1, '#2a3034', [30, 66, 102, 138].map((x) => [rect(x - 14, -13, 28, 9, { fill: '#0d1012', stroke: '#6f797f', 'stroke-width': 0.6 }), [-7, 7].map((k) => [s('circle', { cx: x + k, cy: -8.5, r: 3.7, fill: '#23292d', stroke: '#59636a', 'stroke-width': 0.6 }), s('path', { d: `M${x + k - 3} -8.5h6M${x + k} -11.5v6`, stroke: '#8a949a', 'stroke-width': 0.9 })])])),
   ups: (w) => bays(w, 2, '#1b1f22', [rect(14, -27, 46, 19, { fill: '#26402f', stroke: '#55705f' }), s('text', { x: 37, y: -14, class: 'lcd' }, 'UPS'), vents(76, -26, 12, 6, 18)]),
 });
