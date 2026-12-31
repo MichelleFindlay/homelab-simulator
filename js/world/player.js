@@ -12,6 +12,7 @@ export function createPlayer(camera, view, { onUnlock, isActive, onStep }) {
   const player = { x: 0.4, y: 0, z: 4.2, yaw: 0.35, pitch: -0.12, speed: 1, sensitivity: 1, locked: false, moving: false, pad: null };
   let stride = 0;
   let expectUnlock = false;
+  let wanted = false; // the mouse was refused: browsers do that straight after Escape, until something else is pressed
   let settling = false; // taking hold of the mouse can report one enormous movement that nobody made
 
   const look = (dx, dy, scale = 0.0022) => {
@@ -20,9 +21,9 @@ export function createPlayer(camera, view, { onUnlock, isActive, onStep }) {
   };
   const lock = async () => {
     if (player.locked || !view.requestPointerLock || matchMedia('(pointer: coarse)').matches) return;
-    try { await view.requestPointerLock(); } catch { /* Refused: dragging still turns the view. */ }
+    try { await view.requestPointerLock(); wanted = false; if (!isActive()) unlock(); } catch { wanted = true; /* Refused: dragging still turns the view. */ }
   };
-  const unlock = () => { held.clear(); if (document.pointerLockElement) { expectUnlock = true; document.exitPointerLock(); } };
+  const unlock = () => { held.clear(); wanted = false; if (document.pointerLockElement) { expectUnlock = true; document.exitPointerLock(); } };
 
   document.addEventListener('pointerlockchange', () => {
     player.locked = document.pointerLockElement === view;
@@ -61,6 +62,7 @@ export function createPlayer(camera, view, { onUnlock, isActive, onStep }) {
   addEventListener('keydown', (e) => {
     if (!KEYS[e.code] || !isActive() || e.ctrlKey || e.metaKey || e.altKey) return;
     held.add(KEYS[e.code]);
+    if (wanted && !e.repeat) lock();
     e.preventDefault();
   });
   addEventListener('keyup', (e) => held.delete(KEYS[e.code]));

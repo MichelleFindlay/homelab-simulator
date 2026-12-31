@@ -16,7 +16,10 @@ export function hostsFor(state, def) {
     .map((h) => ({ item: h, cap: hardware.get(h.id), use: usage.get(h.uid) }))
     .filter((h) => h.use.ram + def.ram <= h.cap.ram);
   const nodes = eligible.filter((h) => state.nodes.includes(h.item.uid));
-  return (nodes.length ? nodes : eligible)
+  const able = nodes.length ? nodes : eligible;
+  // Something that is there to hold disks only runs things when nothing else can.
+  const computers = able.filter((h) => h.cap.kind !== 'storage');
+  return (computers.length ? computers : able)
     .sort((a, b) => (a.use.cpu + def.cpu) / a.cap.cpu - (b.use.cpu + def.cpu) / b.cap.cpu);
 }
 

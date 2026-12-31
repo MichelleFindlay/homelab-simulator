@@ -34,11 +34,17 @@ import { runRadio } from './radio.js';
 import { runMesh } from './mesh.js';
 import { runFinales, runStreet } from './finales.js';
 import { runIsp } from './isp.js';
+import { runStudy } from './study.js';
+import { runRing } from './ring.js';
+import { runNeighbours } from './neighbours.js';
+import { runMilestones } from './milestones.js';
+import { keepRecord } from './record.js';
 import { runAtticRisk } from './attic.js';
 import { ACHIEVEMENTS } from '../data/achievements.js';
 import { failureChance } from './storage.js';
 import { progressParcels } from './parcels.js';
 import { chance } from './rng.js';
+import { temper } from './luck.js';
 import { clamp, log } from './state.js';
 
 const HOURS_PER_MONTH = 720;
@@ -48,6 +54,7 @@ export function tick(state) {
   state.hour++;
   finishInstalls(state);
   runChanges(state);
+  runStudy(state);
   runPool(state);
   runChores(state);
   runCluster(state);
@@ -77,7 +84,11 @@ export function tick(state) {
   runAccess(state);
   runFiddler(state);
   runStreet(state, d);
+  runRing(state);
   runIsp(state, d.network, d.power.on);
+  runNeighbours(state);
+  runMilestones(state, d);
+  keepRecord(state, d);
   medals(state, d);
   progressParcels(state);
   progressIncidents(state, d);
@@ -172,6 +183,7 @@ function wearAndTear(state, d) {
     if (!isDisk && !def.cpu) continue;
     let p = isDisk ? failureChance(f.storageBase, f.storageWear, item.wear, d.temp) : failureChance(f.hostBase, f.hostWear, item.wear, d.temp);
     if (item.status === 'degraded') p = p * 3 + 0.004;
+    p *= temper(state, item.uid) / 1.12; // the same number of failures, shared out unfairly
     if (!chance(state, p) || state.active.some((i) => i.target === item.uid)) continue;
     if (def.redundant && item.status === 'ok') {
       item.status = 'degraded';

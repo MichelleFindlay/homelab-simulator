@@ -19,15 +19,16 @@ const giveUpAfter = (ms, promise) => {
 };
 
 /**
- * names: { save, aside, board }, the keys. disk: { read, write } for this browser. patch: returns window.patch, if there is one.
+ * names: { save, aside, board, backup }, the keys. disk: { read, write } for this browser. patch: returns window.patch, if there is one.
  * mergeBoards(a, b): joins two leaderboards, as text. onChange: called when something here is worth showing.
  */
 export function createSaves({ names, disk, patch = () => null, mergeBoards = (a, b) => a ?? b, onChange = () => {}, every = 4000, retry = 15000, patience = 7000 }) {
-  const keys = [names.save, names.aside, names.board];
+  const keys = [names.save, names.aside, names.board, names.backup].filter(Boolean);
   const kept = new Map(keys.map((key) => [key, null]));
   const dirty = new Set();
   // where: browser | guest | account. clash: { mine, theirs } when two saves both have a claim.
-  const info = { where: 'browser', player: null, trouble: null, clash: null };
+  // sentAt: when Patch last confirmed that it had everything, by this computer's clock.
+  const info = { where: 'browser', player: null, trouble: null, clash: null, sentAt: null };
   let far = null; // patch.saves or patch.localSaves
   let read = false; // whether Patch has told us what it has
   let base = null; // the save on Patch that this one grew from
@@ -55,6 +56,8 @@ export function createSaves({ names, disk, patch = () => null, mergeBoards = (a,
     if (board !== there.get(names.board)) dirty.add(names.board);
     kept.set(names.board, board);
     if (there.get(names.aside) && !(dirty.has(names.aside) && same(b, base))) { kept.set(names.aside, there.get(names.aside)); dirty.delete(names.aside); } else if (kept.get(names.aside)) dirty.add(names.aside);
+    if (names.backup && !dirty.has(names.backup)) { if (there.get(names.backup)) kept.set(names.backup, there.get(names.backup)); else if (kept.get(names.backup)) dirty.add(names.backup); }
+    if (!a && b && dirty.has(names.save) && same(b, base)) return; // deleted, and Patch has not heard yet
     if (!a || same(a, b)) { kept.set(names.save, theirs); dirty.delete(names.save); base = b; return; }
     if (!b || same(b, base)) { dirty.add(names.save); base = b; return; }
     info.clash = { mine, theirs };
@@ -86,7 +89,7 @@ export function createSaves({ names, disk, patch = () => null, mergeBoards = (a,
     const unsent = parse(disk.read(NEVER_SENT));
     if (unsent?.who === who() && unsent.values) {
       base = unsent.base ?? null;
-      for (const key of keys) if (typeof unsent.values[key] === 'string') { kept.set(key, unsent.values[key]); dirty.add(key); }
+      for (const key of keys) if (typeof unsent.values[key] === 'string' || unsent.values[key] === null) { kept.set(key, unsent.values[key]); dirty.add(key); }
     }
     try { await meet(); } catch { info.trouble = 'unread'; for (const key of keys) if (kept.get(key)) dirty.add(key); }
     if (info.trouble) schedule(retry); else if (dirty.size) await flush(); else await tidy();
@@ -112,6 +115,7 @@ export function createSaves({ names, disk, patch = () => null, mergeBoards = (a,
       if (error?.code !== 'save_conflict') throw error;
       // Somebody wrote since we last read: probably you, in another tab or on another device.
       const theirs = asText(await giveUpAfter(patience, far.get(key)));
+      if (!text) { dirty.delete(key); await giveUpAfter(patience, far.set(key, null)); if (key === names.save) base = null; return; } // deleting is deleting
       if (key === names.board) kept.set(key, mergeBoards(kept.get(key), theirs));
       else if (key === names.save && theirs && !same(tagOf(theirs), tagOf(kept.get(key)))) {
         const aside = asText(await giveUpAfter(patience, far.get(names.aside)));
@@ -135,6 +139,7 @@ export function createSaves({ names, disk, patch = () => null, mergeBoards = (a,
         for (const key of keys) if (dirty.has(key) && !info.clash) await send(key);
         info.trouble = null;
         lastSentAt.at = Date.now();
+        if (!dirty.size) info.sentAt = lastSentAt.at;
       } catch (error) {
         info.trouble = ['too_big', 'not_signed_in'].includes(error?.code) ? error.code : 'silent';
         wait = retry;
@@ -150,6 +155,7 @@ export function createSaves({ names, disk, patch = () => null, mergeBoards = (a,
 
   return {
     info, open, flush,
+    waiting: () => dirty.size > 0,
     read: (key) => kept.get(key) || null,
     /** Returns false only when nothing at all is keeping it. */
     write(key, text) {

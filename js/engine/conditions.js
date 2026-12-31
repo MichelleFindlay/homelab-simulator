@@ -24,6 +24,8 @@ export const CONDITIONS = {
   radio: (v, s, d) => d.radio.tuned.includes(v),
   radioWorks: (v, s, d) => d.radio.tuned.length > 0 === v,
   poeLoads: (v, s, d) => d.poe.apsOn + d.poe.camsOn >= v,
+  minRing: (v, s) => s.ring.dug.length >= v,
+  minHomes: (v, s) => s.isp.customers >= v,
   fibres: (v, s) => s.fibre.uids.length >= v,
   minKettle: (v, s) => s.kettle >= v,
   minSmart: (v, s) => Object.keys(s.smart).length >= v,

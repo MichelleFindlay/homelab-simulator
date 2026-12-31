@@ -6,11 +6,13 @@ import { hardware, incidents, nameOf, services, upgrades, stageOf } from './cont
 import { meets } from './conditions.js';
 import { applyEffects } from './effects.js';
 import { clamp, log } from './state.js';
-import { chance, pick, pickWeighted, random } from './rng.js';
+import { chance, pickWeighted, random } from './rng.js';
 import { cableFor } from './drawer.js';
 import { isMystery, owe } from './docs.js';
 import { isBuried } from './alerts.js';
 import { remember } from './temporary.js';
+import { blame } from './record.js';
+import { fondness, grit, temper } from './luck.js';
 
 export const fillText = (text, inc) => text.replaceAll('{target}', inc.targetName ?? 'it').replaceAll('{cable}', cableFor(inc));
 /** What an incident is called, if anybody wrote enough down to know. */
@@ -65,6 +67,7 @@ export function startIncident(state, id, target = null) {
   const seen = state.seen[id] ?? { count: 0, last: 0 };
   state.seen[id] = { count: seen.count + 1, last: state.hour };
   state.stats.incidents++;
+  blame(state, inc);
   if (!inc.buried) log(state, 'warn', inc.unclear ? 'Incident: ???. There is a note. It is from you, and it is no help.' : `Incident: ${def.title}${inc.targetName ? ` (${inc.targetName})` : ''}.`, true);
   return inc;
 }
@@ -95,8 +98,8 @@ export function maybeStartIncident(state, derived) {
   if (state.active.length >= Math.max(BALANCE.incidents.maxActive, modeOf(state).active)) return;
   const options = eligible(state, derived);
   if (!options.length) return;
-  const def = pickWeighted(state, options.map((o) => ({ value: o, weight: (o.weight * (o.id === 'it-was-dns' ? modeOf(state).dns : 1)) / (1 + 2 * (state.seen[o.id]?.count ?? 0)) })));
-  startIncident(state, def.id, def.target ? pick(state, targetsFor(state, def, derived)) : null);
+  const def = pickWeighted(state, options.map((o) => ({ value: o, weight: (o.weight * fondness(state, o.id) * (o.id === 'it-was-dns' ? modeOf(state).dns : 1)) / (1 + 2 * (state.seen[o.id]?.count ?? 0)) })));
+  startIncident(state, def.id, def.target ? pickWeighted(state, targetsFor(state, def, derived).map((t) => ({ value: t, weight: typeof t === 'number' ? temper(state, t) : 1 }))) : null);
 }
 
 /** A part from the Drawer of Cables makes the next fix free. */
@@ -105,8 +108,10 @@ export function badIgnorePenalty(state) {
   const { costScale } = stageOf(state);
   return { money: Math.round(BALANCE.badIgnore.money * costScale), rep: Math.round(BALANCE.badIgnore.rep * costScale) };
 }
+/** Some of them put up a fight. The one you learn on does not. */
+export const stubborn = (state, inc) => (inc.id === PRACTICE ? 1 : grit(state, inc));
 /** Going and looking at the thing halves the time. */
-export const fixHours = (derived, def, inPerson = false, unclear = false, tip = null) => Math.max(1, Math.round(def.fix.hours * derived.mods.fixTimeMul * (inPerson ? 0.5 : 1) * (unclear ? 1.7 : 1) * (tip === 'genius' ? 0.5 : 1)));
+export const fixHours = (derived, def, inPerson = false, unclear = false, tip = null, stubborn = 1) => Math.max(1, Math.round(def.fix.hours * stubborn * derived.mods.fixTimeMul * (inPerson ? 0.5 : 1) * (unclear ? 1.7 : 1) * (tip === 'genius' ? 0.5 : 1)));
 
 const close = (state, inc) => { state.active = state.active.filter((i) => i !== inc); };
 
@@ -127,7 +132,7 @@ export function decide(state, inc, choice, derived, { byDefault = false, inPerso
     owe(state, 1.5);
     state.money -= cost;
     state.ledger.spent += cost;
-    inc.fixUntil = state.hour + fixHours(derived, def, inPerson, inc.unclear, inc.tip);
+    inc.fixUntil = state.hour + fixHours(derived, def, inPerson, inc.unclear, inc.tip, stubborn(state, inc));
     const text = `Fixing "${def.title}": ${def.fix.label.toLowerCase()}.`;
     log(state, 'info', text);
     const used = useDriver(state, { value: valueOf(state, inc.target) });

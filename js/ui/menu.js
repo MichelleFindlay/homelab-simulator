@@ -13,7 +13,7 @@ import { modeOf } from '../data/modes.js';
 import { STATIONS } from '../data/radio.js';
 import { CHOICES, PRESETS, graphicsOf } from '../world/graphics.js';
 import { face } from './gamepad.js';
-import { keeper, personName, portrait } from './dialogs.js';
+import { keeper, personName, portrait, runLine } from './dialogs.js';
 
 const key = (text) => h('kbd', { class: 'cap' }, text);
 /** ctx: { state, atTitle, saves, walk }. state is null when nothing has been started. */
@@ -60,15 +60,34 @@ export function menuDialog(ctx) {
     h('p', { class: 'dim' }, `${characters.get(state.character)?.name ?? 'Nobody in particular'}. ${modeOf(state).name}.${state.heir ? ` Lab number ${state.heir + 1} in the family.` : ''} Seed "${state.seed}".`),
   ]);
 }
-export function savesDialog(ctx) {
-  const { state } = ctx;
+const ago = (ms) => { const n = Math.round(ms / 1000); return n < 20 ? 'just now' : n < 90 ? 'a minute ago' : `${Math.round(n / 60)} minutes ago`; };
+/** runs: { aside, backup, waiting }. The clock is stopped while this is open, so a save is a save. */
+export function savesDialog(ctx, { aside, backup, waiting }) {
+  const { state, saves } = ctx;
+  const slot = (id, name, run, empty, ...buttons) => h('section', { class: `save-slot ${run ? '' : 'empty'}`, 'data-key': id }, run ? portrait(run.character) : icon('save', 34),
+    h('div', {}, h('h3', {}, name), run ? [h('p', {}, runLine(run)), h('p', { class: 'dim' }, `Score ${scoreOf(run).toLocaleString('en-GB')}${run.ending ? '. Finished' : ''}`)] : h('p', { class: 'dim' }, empty), h('div', { class: 'row' }, buttons)));
+  const when = saves.where === 'browser' || saves.trouble ? null : waiting ? 'Sending the last few seconds.' : saves.sentAt ? `Last saved ${ago(Date.now() - saves.sentAt)}.` : null;
   return shell(ctx, 'saves', 'Saves', [
-    keeper(ctx.saves),
-    rows(state ? link('download', 'Save to a file', 'For when you trust yourself more than the cloud', 'exportFile') : null,
-      state ? link('copy', 'Copy the save', 'As text, to paste somewhere you will forget', 'exportCopy') : null,
-      link('upload', 'Load a save file', 'Replaces the current run', 'importAsk')),
-    h('p', { class: 'dim' }, 'A backup you have not restored is a rumour.'),
+    h('div', { 'data-key': 'keeper' }, keeper(saves), h('p', { class: 'dim' }, `It saves by itself every few seconds.${when ? ` ${when}` : ''}`)),
+    h('div', { class: 'save-slots', 'data-key': 'slots' },
+      slot('now', 'The run you are playing', state, 'There is nothing here yet.', state ? [saves.where === 'browser' ? null : button('Save now', 'saveNow', { small: true }), button('Back it up', 'takeBackup', { small: true, kind: 'primary' }), button('Start it again', 'ask', { arg: 'restart', small: true })] : button('New game', 'newGame', { small: true, kind: 'primary' })),
+      slot('backup', 'Your backup', backup, 'A backup you have not taken is a wish. A backup you have not restored is a rumour.', backup ? [button('Restore it', state ? 'ask' : 'restoreRun', { arg: 'restore', small: true }), button('Delete it', 'ask', { arg: 'backup', small: true })] : null),
+      slot('aside', 'The run you put aside', aside, 'When you start a new game, the old one goes here.', aside ? [button(state ? 'Swap to it' : 'Carry on with it', 'swapRun', { small: true }), button('Delete it', 'ask', { arg: 'aside', small: true })] : null)),
+    state || aside || backup ? h('div', { class: 'row danger', 'data-key': 'all' }, button('Delete everything and start fresh', 'ask', { arg: 'wipe', small: true })) : null,
   ]);
+}
+/** The things that cannot be undone. [heading, what happens, the button, what it does] */
+const ASK = {
+  restart: ['Start This Run Again?', 'Back to one small computer on a shelf, as the same person. Everything in this run goes, achievements included. Your backup and the run you put aside are not touched.', 'Yes, start again', 'restartRun'],
+  restore: ['Restore the Backup?', 'The run you are playing is replaced by the backup, and is gone. The backup stays where it is.', 'Restore it', 'restoreRun'],
+  backup: ['Delete the Backup?', 'It will not be there when you need it. That is the usual time to find out.', 'Delete the backup', 'forgetRun'],
+  aside: ['Delete the Run You Put Aside?', 'It has been waiting patiently.', 'Delete that run', 'forgetRun'],
+  wipe: ['Delete Everything?', 'The run you are playing, the backup, the run you put aside, and the list of your own runs, on every device. Scores already on the shared leaderboard stay there. Your settings stay too.', 'Delete all of it', 'wipeRuns'],
+};
+export const asks = (id) => Object.hasOwn(ASK, id);
+export function askDialog(ctx, id) {
+  const [heading, text, yes, action] = ASK[id];
+  return shell(ctx, 'saves', heading, [h('p', { class: 'lead' }, text), h('p', {}, 'This cannot be undone.'), h('div', { class: 'row' }, button('No, go back', 'saves', { kind: 'primary' }), button(yes, action, { arg: id, kind: 'danger' }))], ['saves', 'Saves']);
 }
 export function togetherDialog(ctx, { info, available }) {
   const role = (p) => [p.owner ? 'Owns the lab' : 'Visiting', p.host ? 'their computer keeps the clock' : null].filter(Boolean).join(', ');
@@ -87,15 +106,6 @@ export function togetherDialog(ctx, { info, available }) {
     ctx.state ? rows(link('people', info.busy ? 'Looking for a group...' : 'Quick match', 'Find other players, or open this lab to a group', 'quickMatch')) : null,
     h('div', { class: 'join', 'data-key': 'join' }, h('label', { class: 'field' }, 'Or go round to theirs, with a code', h('input', { id: 'room-code', type: 'text', maxlength: 6, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'AB12CD' })), button('Join', 'joinLab', { kind: 'primary', why: info.busy ? 'One moment' : null })),
   ]);
-}
-export function importDialog(ctx, message) {
-  return shell(ctx, 'saves', 'Load a Save', [
-    h('p', { class: 'lead' }, 'This replaces the current run. Save that to a file first if you will miss it.'),
-    message ? h('p', { class: 'status bad', role: 'alert' }, `✕ ${message}`) : null,
-    h('label', { class: 'field' }, 'Choose a file', h('input', { id: 'import-file', type: 'file', accept: '.json,application/json' })),
-    h('label', { class: 'field' }, 'Or paste it here', h('textarea', { id: 'import-text', rows: 5, spellcheck: 'false' })),
-    h('div', { class: 'row' }, button('Load', 'importRun', { kind: 'primary' })),
-  ], ['saves', 'Saves']);
 }
 export function settingsDialog(ctx, settings) {
   return shell(ctx, 'settings', 'Settings', rows(

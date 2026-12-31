@@ -2,7 +2,7 @@
 // scene: where the lab stands in the garage picture (1400 x 800), and how much of it to show: [x, y, width, height].
 // rackU: height of the rack, for hardware measured in rack units. Everything else goes on the shelves.
 // rows x cells: physical space. circuitW: watts before something trips.
-// heatPerW: degrees gained per watt. goal: what it takes to leave.
+// heatPerW: degrees gained per watt. goal: what it takes to leave. homes: on your own fibre. happy: neighbours. ring: closed, with the main line pulled out to prove it.
 export const STAGES = [
   {
     n: 1, name: 'The Pi', place: 'A shelf over the workbench',
@@ -36,7 +36,7 @@ export const STAGES = [
     intro: 'Twenty-four units of proper rack, bolted to the floor next to the cupboard. It took three people and a door off its hinges. The Shop now sells rack servers, and the electricity meter has started to hum along.',
     rows: 4, cells: 11, rackU: 24, circuitW: 1500, circuitName: 'garage consumer unit',
     heatPerW: 0.024, noiseTolerance: 22, costScale: 4,
-    goal: { money: 9000, rep: 11000, services: 64, upgrades: 56, testedBackup: true },
+    goal: { money: 7000, rep: 11000, services: 64, upgrades: 56, testedBackup: true },
     onEnter: { approval: -5 },
   },
   {
@@ -48,10 +48,19 @@ export const STAGES = [
     goal: { money: 5500, rep: 14000, services: 78, upgrades: 68, testedBackup: true, protectedServices: 50, drills: true },
     onEnter: { approval: -4 },
   },
+  {
+    n: 6, name: 'The Exchange', place: 'The garage, and both sides of the street',
+    scene: { x: 440, y: 280, view: [330, 90, 980, 665] },
+    intro: 'A server can die and the street can go dark, and nobody notices. That leaves one thing you do not control: a single wire, in a single duct, under a pavement that belongs to somebody with a digger. So stop renting the pavement. Buy a green cabinet of your own, dig a ring of fibre round both sides of the street and back again, and then pull out the main line yourself, to see who notices.',
+    rows: 4, cells: 11, rackU: 36, circuitW: 3200, circuitName: 'garage substation, near enough',
+    heatPerW: 0.018, noiseTolerance: 32, costScale: 7,
+    goal: { money: 7000, rep: 17000, services: 86, upgrades: 77, testedBackup: true, homes: 24, happy: 18, ring: true },
+    onEnter: { approval: -3 },
+  },
 ];
 
 // Shown when the last built stage's goal is met.
 export const NEXT_AFTER_LAST = {
-  name: 'Diverse Connectivity',
-  text: 'A server can die and the street can go dark, and nobody notices. There is one thing left that you do not control: a single wire, in a single duct, under a pavement that belongs to somebody with a digger. That is next. You can sign off here with your dignity intact, or carry on running the garage.',
+  name: 'The Next Village',
+  text: 'It started as one small computer on a shelf. Now the street rings with it, in a circle, and somebody could put a spade through any part of that and nobody would look up. A letter has come from the next village along. They have heard about you. They have a hill, and no broadband, and a hall you could use. You can sign off here with your dignity intact, or carry on running the garage while you think about it.',
 };

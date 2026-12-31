@@ -2,7 +2,7 @@
 // cells: shelf space. ports: network ports used. portsAdded: ports provided.
 // u: height in rack units, for things that go in the rack instead of on a shelf.
 // poe: watts it can send down the cable. poeW: what a thing takes from a PoE switch, having no plug of its own.
-// spot: outside | roof | mast | dish | nook | ap | cam | wall | house | garden, for things that are not on a shelf or in the rack. Give exactly one of cells, u and spot.
+// spot: outside | street | roof | mast | dish | nook | ap | cam | wall | house | garden, for things that are not on a shelf or in the rack. Give exactly one of cells, u and spot.
 // hub: has Home Assistant already in it. radio: protocols it speaks. stick: speaks Zigbee or Thread, one of them.
 // solarW: most a panel makes, in full sun. genW: what a generator can carry. store: a battery that soaks up spare sunshine.
 // ups: { wh, maxW } battery size, and the most it can carry. gpu: true if it can run AI services.
@@ -57,7 +57,7 @@ export const HARDWARE = [
   { id: 'r1u', name: '1U Rack Server', tag: 'SRV', kind: 'compute', stage: 4, price: 480, art: 'r1u', u: 1,
     desc: 'Two processors, eight fans and no concept of an indoor voice.',
     ports: 1, cpu: 44, ram: 128, gb: 1000, watts: [70, 230], noise: 5, wearPerDay: 0.0005, tags: ['host', 'ssd', 'rack'] },
-  { id: 'r2u', name: '2U Storage Server', tag: 'STORE', kind: 'compute', stage: 4, price: 880, art: 'r2u', u: 2,
+  { id: 'r2u', name: '2U Storage Server', tag: 'STORE', kind: 'storage', stage: 4, price: 880, art: 'r2u', u: 2,
     desc: 'Twelve disks and enough processor to regret it. Weighs the same as a Labrador, and sheds more.',
     ports: 1, cpu: 24, ram: 64, gb: 36000, redundant: true, watts: [110, 210], noise: 4, wearPerDay: 0.0008, tags: ['host', 'disk', 'nas', 'rack'] },
   { id: 'gpu4u', name: '4U GPU Server', tag: 'GPU', kind: 'compute', stage: 4, price: 1250, art: 'gpu4u', u: 4, gpu: true, max: 2,
@@ -149,6 +149,12 @@ export const HARDWARE = [
   { id: 'wallbattery', name: 'Wall Battery', tag: 'WALL', kind: 'power', stage: 5, price: 1650, art: 'ups', spot: 'wall', max: 3,
     desc: 'Drinks spare sunshine by day and pours it back at teatime. Keeps half back for emergencies, unlike anybody else in the house.',
     store: true, ups: { wh: 9500, maxW: 5000 }, watts: [12, 12], noise: 0, wearPerDay: 0.0003, tags: ['ups', 'store'] },
+  { id: 'streetcab', name: 'Green Street Cabinet', tag: 'CAB', kind: 'network', stage: 6, price: 1900, art: 'ups', spot: 'street', max: 1,
+    desc: 'Like the one on the corner that nobody has ever seen open, only this one is yours, and you have the key. Every fibre in the street starts here, and comes back here.',
+    watts: [70, 70], noise: 0, wearPerDay: 0.0004, tags: ['cabinet'] },
+  { id: 'edge2u', name: 'Border Router', tag: 'EDGE', kind: 'network', stage: 6, price: 1450, art: 'r2u', u: 2, max: 2,
+    desc: 'It knows the way to everywhere, and keeps a list, and the list has a million lines. It used to belong to a small country.',
+    portsAdded: 24, effects: { repMul: 1.04 }, watts: [140, 140], noise: 4, wearPerDay: 0.0005, tags: ['switch', 'edge', 'rack'] },
   // The garden office. It is a shed.
   { id: 'shednode', name: 'Shed Node', tag: 'SHED', kind: 'compute', stage: 3, price: 240, art: 'pi', spot: 'garden', max: 1,
     desc: 'A small computer with a large disk, in the shed, next to the paint. Room for more services, and out of earshot. Needs a cable or a radio to reach the house.',

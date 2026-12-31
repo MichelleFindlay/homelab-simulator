@@ -21,6 +21,10 @@ import { explain, untold } from '../js/engine/receipts.js';
 import { settle, whyNotSettle } from '../js/engine/feuds.js';
 import { collect } from '../js/engine/auctions.js';
 import { fiddle, pet, tempt, whyNotFiddle } from '../js/engine/fiddler.js';
+import { digStretch, nextStretches } from '../js/engine/ring.js';
+import { answerFavour, storySoFar } from '../js/engine/stories.js';
+import { connected, visit, whyNotVisit } from '../js/engine/neighbours.js';
+import { drillStatus } from '../js/engine/drills.js';
 import { SMART } from '../js/data/smart.js';
 import { HOUSEHOLD } from '../js/data/household.js';
 
@@ -67,6 +71,7 @@ function turn(state, style, did) {
 
   if (style === 'careful') household(state, did);
   if (state.stage >= 5) resilience(state, did);
+  if (state.stage >= 6) street(state, did);
 
   const wanted = [...services.values()].filter((s) => s.stage <= state.stage && !state.services[s.id]);
   for (const s of wanted) did(act.deploy(state, s.id));
@@ -88,8 +93,8 @@ function turn(state, style, did) {
   const still = wanted.filter((s) => !state.services[s.id]);
   const why = still.map((s) => act.whyNotDeploy(state, s.id) ?? '');
   const reasons = why.join('|');
-  if (reasons.includes('disk')) firstThatFits(state, state.stage === 5 ? ['shelf4u', 'r2u'] : state.stage === 4 ? ['r2u'] : state.stage === 3 ? ['nas4', 'usbhdd'] : state.stage === 2 ? ['usbhdd'] : ['sd128'], did);
-  if (/computer has/.test(reasons)) firstThatFits(state, state.stage === 5 ? ['node1u', 'r1u'] : state.stage === 4 ? ['r1u'] : state.stage === 3 ? ['tower', 'fanless'] : state.stage === 2 ? ['minipc'] : ['pi'], did);
+  if (reasons.includes('disk')) firstThatFits(state, state.stage >= 5 ? ['shelf4u', 'r2u'] : state.stage === 4 ? ['r2u'] : state.stage === 3 ? ['nas4', 'usbhdd'] : state.stage === 2 ? ['usbhdd'] : ['sd128'], did);
+  if (/computer has/.test(reasons)) firstThatFits(state, state.stage >= 5 ? ['node1u', 'r1u'] : state.stage === 4 ? ['r1u'] : state.stage === 3 ? ['tower', 'fanless'] : state.stage === 2 ? ['minipc'] : ['pi'], did);
   if (reasons.includes('GPU')) firstThatFits(state, ['gpu4u'], did);
   if (state.stage >= 4 && !saving) for (const id of ['patch', 'ups2u', 'fantray']) if (!owned(state, id) && state.money > hardware.get(id).price * 1.5) firstThatFits(state, [id], did);
   // Things needed for a service come before upgrades, unless they cannot be had.
@@ -150,8 +155,21 @@ function resilience(state, did) {
   if (state.generator.fuel > 1) did(act.doActivity(state, 'gentest'));
   if (state.hw.some((x) => hardware.get(x.id).solarW && x.dust > 0.4)) did(act.doActivity(state, 'washpanels'));
   const goal = Object.fromEntries(act.goalProgress(state).items.map((i) => [i.label, i]));
-  if (d.power.ups && state.upgrades.includes('ats') && state.generator.fuel > 25 && !goal['Survived a power cut, in a test'].have) did(act.doActivity(state, 'powerdrill'));
-  if (goal['Can lose a server and carry on'].have >= 50 && c.spare > 0 && !goal['Survived losing a server, in a test'].have) did(act.doActivity(state, 'nodedrill'));
+  if (d.power.ups && state.upgrades.includes('ats') && state.generator.fuel > 25 && goal['Survived a power cut, in a test']?.have === 0) did(act.doActivity(state, 'powerdrill'));
+  if (goal['Can lose a server and carry on']?.have >= 50 && c.spare > 0 && !goal['Survived losing a server, in a test'].have) did(act.doActivity(state, 'nodedrill'));
+}
+
+/** Stage 6: two lines, a cabinet, and round the street one stretch at a time. */
+function street(state, did) {
+  for (const id of ['lease-b', 'lease-a']) if (!state.links.includes(id) && state.money > 1500) did(act.switchLink(state, id));
+  for (const id of ['ipv6', 'ispLicence', 'bgp', 'cabheater', 'mole']) if (state.money > upgrades.get(id).money + 300) did(act.upgrade(state, id));
+  if (!owned(state, 'streetcab')) firstThatFits(state, ['streetcab'], did);
+  const cool = state.neighbours.knock ?? connected(state).find((n) => storySoFar(state, n.id)?.ready) ?? connected(state).filter((n) => n.lit && n.mood < 78).sort((a, b) => b.mood - a.mood)[0];
+  if (cool && state.sanity > 40 && !whyNotVisit(state, cool.id)) did(visit(state, cool.id));
+  if (state.neighbours.offer) did(answerFavour(state, true));
+  const [next] = nextStretches(state);
+  if (next && state.money > 700) did(digStretch(state, next));
+  if (!state.active.length && !drillStatus(state, 'line').passed) did(act.doActivity(state, 'linedrill'));
 }
 
 const owned = (state, id) => state.hw.some((x) => x.id === id) || state.parcels.some((p) => p.id === id);

@@ -107,6 +107,20 @@ export function label(text, { back = '#050706', ink = '#fff' } = {}) {
   })), { ratio: width / 40 });
 }
 
+/** Printed at home, on the good paper. */
+export const certificate = (subject, ink) => texture(canvas(384, 272, (x, w, h) => {
+  x.fillStyle = '#f4eedb'; x.fillRect(0, 0, w, h);
+  x.strokeStyle = ink; x.lineWidth = 8; x.strokeRect(14, 14, w - 28, h - 28); x.lineWidth = 2; x.strokeRect(26, 26, w - 52, h - 52);
+  x.textAlign = 'center'; x.fillStyle = ink;
+  x.font = '700 32px Georgia, serif'; x.fillText('CERTIFICATE', w / 2, 76);
+  x.fillStyle = '#2a2a26'; x.font = 'italic 19px Georgia, serif'; x.fillText('This is to say that somebody knows about', w / 2, 112, w - 70);
+  x.font = '700 30px Georgia, serif'; x.fillText(subject, w / 2, 156, w - 70);
+  x.lineWidth = 2; x.strokeStyle = '#2a2a26'; x.beginPath(); x.moveTo(70, 214); x.lineTo(200, 214);
+  x.moveTo(82, 206); x.bezierCurveTo(100, 176, 112, 222, 128, 198); x.bezierCurveTo(142, 180, 150, 218, 186, 196); x.stroke();
+  x.fillStyle = ink; x.beginPath(); x.arc(292, 204, 27, 0, 7); x.fill();
+  x.fillStyle = '#f4eedb'; x.font = '700 17px Georgia, serif'; x.fillText('ME', 292, 210);
+}));
+
 const cardboard = (x, w, h, base) => {
   x.fillStyle = base;
   x.fillRect(0, 0, w, h);

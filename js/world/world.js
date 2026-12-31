@@ -1,4 +1,5 @@
 // The walk-around garage: what you can see, what you are looking at, and what E does to it.
+import { staying } from '../engine/stories.js';
 import * as T from '../vendor/three.module.min.js';
 import { buildGarage, loadModels, BICYCLE, DOOR, PRINT_BENCH, STORE, cylinder } from './garage.js';
 import { CART, createLab, hitBox, labColliders, parcelMesh, routerMount } from './lab.js';
@@ -565,6 +566,8 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
       storage: look('Look along the storage shelf'),
       recycling: look('Check the recycling bag'),
       photo: look('Admire the photograph'),
+      guest: look(`Look at ${staying(state)?.name.replace(/^(The|A) /, (w) => w.toLowerCase()) ?? 'the empty corner'}`),
+      books: look(uid ? 'Admire your certificates' : 'Look at what you have read'),
       freezer: look('Look in the freezer'),
       bicycle: look('Consider the bicycle'),
       mower: look('Consider the mower'),

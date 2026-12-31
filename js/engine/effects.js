@@ -6,10 +6,14 @@ import { clamp, log } from './state.js';
 import { standIn } from './pool.js';
 import { onFibre } from './fibre.js';
 import { restoreOutcome } from './storage.js';
-import { hashSeed } from './rng.js';
+import { hashSeed, random } from './rng.js';
+import { causedBy } from './record.js';
 import { partBack } from './printer.js';
 import { carEffect } from './car.js';
+import { cutRing, mendRing } from './ring.js';
+import { STOPS } from '../data/ring.js';
 
+const between = (state, hours) => (Array.isArray(hours) ? hours[0] + Math.floor(random(state) * (hours[1] - hours[0] + 1)) : hours);
 const meter = (key) => (state, n) => { state[key] = clamp(state[key] + n); };
 
 export function recoverData(state, uid) {
@@ -68,14 +72,15 @@ export const EFFECTS = {
   clear: (s, flag) => { delete s.flags[flag]; },
   repair: (s, how, inc) => repairHardware(s, inc.target, how),
   downTarget: (s, hours, inc) => { if (s.services[inc.target]) s.services[inc.target].downUntil = s.hour + hours; },
-  powerOut: (s, hours) => { s.powerOutUntil = Math.max(s.powerOutUntil, s.hour + hours); },
-  routeOut: (s, { route, hours }) => { s.routesOut[route] = Math.max(s.routesOut[route] ?? 0, s.hour + hours); },
-  wearTarget: (s, n, inc) => { const h = s.hw.find((x) => x.uid === inc.target); if (h) h.wear += n; },
+  // hours: a number, or [fewest, most].
+  powerOut: (s, hours, inc) => { s.powerOutUntil = Math.max(s.powerOutUntil, s.hour + between(s, hours)); causedBy(s, inc); },
+  routeOut: (s, { route, hours }, inc) => { s.routesOut[route] = Math.max(s.routesOut[route] ?? 0, s.hour + between(s, hours)); causedBy(s, inc); },
+  wearTarget: (s, n, inc) => { const h = s.hw.find((x) => x.uid === inc.target); if (h) h.wear = Math.max(0, h.wear + n); },
   mood: (s, moods) => { for (const [id, n] of Object.entries(moods)) s.people[id] = clamp(s.people[id] + n); },
   cableBought: (s, n, inc) => { s.flags['bought-cable'] = hashSeed(`cable${inc?.uid}`) % 1000; },
   patched: (s) => { s.patch = 100; },
   kettle: (s, n) => { s.kettle = clamp(s.kettle + n); },
-  downMost: (s, hours) => { Object.values(s.services).forEach((x, i) => { if (i % 5) x.downUntil = s.hour + hours; }); },
+  downMost: (s, hours, inc) => { causedBy(s, inc); Object.values(s.services).forEach((x, i) => { if (i % 5) x.downUntil = s.hour + hours; }); },
   door: (s, open) => doorTo(s, open, 'Nobody'),
   card: (s, id) => { s.access.cards[id] = true; },
   uncard: (s, id) => { delete s.access.cards[id]; },
@@ -85,6 +90,10 @@ export const EFFECTS = {
   printer: (s, { cal = 0, wear = 0, scrap = 0 }) => { const p = s.printer; p.cal = clamp(p.cal + cal, 0, 1); p.wear = clamp(p.wear + wear, 0, 1); p.scrap += scrap; },
   car: (s, change) => carEffect(s, change),
   partBack: (s, on, inc) => partBack(s, inc.targetName),
+  // inc.targetName: so that the incident can say where the hole is.
+  ringCut: (s, hours, inc) => { const n = cutRing(s, hours); if (inc && n) inc.targetName = (STOPS[n - 1] ?? STOPS[n - 2]).name; },
+  ringMend: (s) => mendRing(s),
+  homesLeave: (s, n) => { s.isp.customers = Math.max(0, s.isp.customers - n); },
   restoreTest: (s) => restoreTest(s),
   upsRenew: (s) => { for (const h of batteries(s)) repairHardware(s, h.uid, 'fix'); s.upsTestedAt = s.hour; },
   upsFlat: (s) => { for (const h of batteries(s)) h.charge = 0; },

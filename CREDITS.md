@@ -4,6 +4,9 @@ The garage is a real-time 3D scene. The still picture of it (`assets/garage.webp
 
 ## Models
 
+- Hardback Book by Polyfork (https://polyfork.dev/asset/lefthand-item-30f012), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published). Its cover is repainted for this game.
+- Pupil Backpack by Polyfork (https://polyfork.dev/asset/pupil-backpack-d9b5fb), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
+- "Crop pumpkin" by Kenney (Kenney, https://kenney.nl/assets/nature-kit), licensed CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Changed by Patch: re-packed GLB, pivot moved to the bottom centre, credit added to the file, scaled ×2.5 to real-world size (calibrated on the camp bed (0.75 units; about 1.9 m)).
 - City Bicycle by Polyfork (https://polyfork.dev/asset/city-bicycle-5b67d1), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
 - Push Lawn Mower by Polyfork (https://polyfork.dev/asset/push-lawn-mower-3fea08), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).
 - Fridge Freezer by Polyfork (https://polyfork.dev/asset/fridge-freezer-fb9b5a), CC BY 4.0. Licence: https://creativecommons.org/licenses/by/4.0/. Changed by Patch: a compressed preview copy added for the viewer (web and src are as published).

@@ -1,5 +1,7 @@
 // One window for each thing in the garage. They are live: the clock carries on while you look.
 // Each entry returns { title, nodes }. The panels they borrow from are the laptop's.
+import { neighbourOf } from '../engine/neighbours.js';
+import { staying } from '../engine/stories.js';
 import { h, s, button, bar } from './dom.js';
 import { icon } from './icons.js';
 import { money, signed, trimNumber } from './format.js';
@@ -12,7 +14,9 @@ import { cableWanted, whyNotRummage } from '../engine/drawer.js';
 import { PLACES, SMART } from '../data/smart.js';
 import { BALANCE } from '../data/balance.js';
 import { ROUTES } from '../data/links.js';
-import { activities, hardware, nameOf, services } from '../engine/content.js';
+import { activities, hardware, lessonsIn, nameOf, services } from '../engine/content.js';
+import { SUBJECTS } from '../data/learning.js';
+import { studying } from '../engine/study.js';
 import { STATIONS } from '../data/radio.js';
 import { whereIsCat, whyNotShoo } from '../engine/cat.js';
 import { MAX_NAME } from '../engine/names.js';
@@ -247,6 +251,29 @@ const bin = (state) => ({ title: 'The Wheelie Bin', nodes: [
   h('p', { 'data-key': 'say' }, 'Household waste only. There is a power supply at the bottom that says otherwise.'),
   rows([['Collected', 'Wednesday, or the other Wednesday'], ['Belongs to', 'Number 14, according to the paint'], ['Contents', `${Math.min(99, 20 + Math.floor(state.hour / 24) % 14 * 6)}% full`]]),
   h('p', { class: 'dim', 'data-key': 'foot' }, 'Cardboard goes in the bag next to it.')] });
+/** What you know, as furniture. */
+function books(state) {
+  const ids = Object.keys(SUBJECTS);
+  const have = ids.map((id) => [id, lessonsIn(id), lessonsIn(id).filter((x) => state.upgrades.includes(x.id))]);
+  const n = have.reduce((sum, [, , got]) => sum + got.length, 0);
+  const lesson = studying(state);
+  return { title: 'Things You Have Read', nodes: [
+    h('p', { 'data-key': 'n' }, `${n} ${n === 1 ? 'book' : 'books'}. The spines are cracked at the first chapter, and again at the index.`),
+    lesson ? h('p', { 'data-key': 'now' }, status({ glyph: '◌', level: 'info' }, `On the go: ${lesson.def.name}. ${durationText(Math.max(1, lesson.left))} left`)) : null,
+    have.filter(([, , got]) => got.length).map(([id, all, got]) => h('section', { 'data-key': id }, h('h3', {}, SUBJECTS[id].name, got.length === all.length ? ' ✓' : ''), h('p', { class: 'dim' }, got.length === all.length ? 'All of it. The certificate is on the wall. You signed it yourself.' : `${got.length} of ${all.length}`), h('p', {}, got.map((x) => x.name).join(', ')))),
+    h('div', { class: 'row', 'data-key': 'go' }, button('See what else there is to learn', 'openLearning', { kind: 'primary' })),
+  ] };
+}
+/** Something that belongs to somebody else. */
+function guest(state) {
+  const now = staying(state);
+  if (!now) return { title: 'An Empty Corner', nodes: [h('p', { 'data-key': 'gone' }, 'It has gone home. There is a mark on the floor.')] };
+  return { title: now.name, nodes: [
+    h('p', { 'data-key': 'yes' }, now.yes), rows([['Belongs to', neighbourOf.get(now.id).name], ['Goes home in', durationText(Math.max(1, now.left))]]),
+    h('div', { 'data-key': 'does' }, facts(...effectFacts(now.effects))),
+    h('div', { class: 'row', 'data-key': 'go' }, button('See the street', 'openStreet', { arg: now.id })),
+  ] };
+}
 const photo = (state, d, ui) => ({ title: 'Employee of the Month', nodes: [ui.portrait(state.character, state.player), h('p', { class: 'dim', 'data-key': 'foot' }, `Awarded ${dateText(state.hour)}, and every month before that. There is one employee.`)] });
 
 // ---- The radio ----
@@ -381,7 +408,7 @@ function climate(state, d) {
   ] };
 }
 
-const WINDOWS = { driver: driverWindow, spaghettron: printerWindow, car: carWindow, climate, radio, pile, kitdesk, attic, lofthatch: attic, sparebed, boxdesk, airing, phone, fiddler: fiddlerWindow, meter, router, device, bench, storage, recycling, cardboard, notebook, kettle, frontdoor, thing, person, drawer, cat, freezer, bicycle, mower, bin, photo };
+const WINDOWS = { driver: driverWindow, spaghettron: printerWindow, car: carWindow, climate, radio, pile, kitdesk, attic, lofthatch: attic, sparebed, boxdesk, airing, phone, fiddler: fiddlerWindow, meter, router, device, bench, storage, recycling, cardboard, notebook, kettle, frontdoor, thing, person, drawer, cat, freezer, bicycle, mower, bin, photo, books, guest };
 
 export function windowNodes(kind, state, d, ui) {
   const { title, nodes } = WINDOWS[kind](state, d, ui);

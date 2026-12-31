@@ -8,8 +8,11 @@ import { ROUTES } from '../data/links.js';
 import { CATEGORIES } from '../data/services.js';
 import { activities, hardware, incidents, links, nameOf, services } from '../engine/content.js';
 import * as act from '../engine/actions.js';
+import { derive } from '../engine/derive.js';
+import { milestones } from '../engine/milestones.js';
+import { historyOf } from '../engine/record.js';
 import { backupStatus, usageByDevice } from '../engine/storage.js';
-import { fixCost, fixHours, fillText, isBlocked, titleOf, visible } from '../engine/incidents.js';
+import { fixCost, fixHours, fillText, isBlocked, stubborn, titleOf, visible } from '../engine/incidents.js';
 import { whyNotExcuse, whyNotSearch } from '../engine/desperate.js';
 import { exportPrice, tripChance } from '../engine/power.js';
 import { bare, driverNow } from '../engine/driver.js';
@@ -21,6 +24,7 @@ import { burnRate, fuelCost, generatorOf, startOdds, tankSize, whyNotRefuel, why
 import { layoutSwitch, migratePage } from './migrate.js';
 import { skyText } from '../engine/sun.js';
 import { ISP_MAX_HOMES, ISP_MONTHLY_PER_HOME, ISP_UPLOAD_PER_HOME } from '../data/isp.js';
+import { RING } from '../data/ring.js';
 import { ispReady, whyNotAcceptIspCustomer } from '../engine/isp.js';
 
 import { dateText, durationText } from '../engine/calendar.js';
@@ -38,6 +42,14 @@ export function laterNote(map, state, noun) {
 }
 
 // ---- Left column ----
+/** What a milestone pays, in words. */
+const prize = (m) => [m.reward.money && money(m.reward.money), m.reward.rep && `${m.reward.rep} Reputation`, m.reward.sanity && `Sanity +${m.reward.sanity}`, m.reward.approval && `Household +${m.reward.approval}`, ...effectFacts(m.effects).map((x) => `${x}, for good`)].filter(Boolean);
+function milestoneList(state) {
+  const list = milestones(state, derive(state));
+  if (!list.length) return null;
+  return h('div', { class: 'milestones' }, h('h4', {}, 'On the way'), h('ul', { class: 'plain' }, list.map((m) => h('li', { 'data-key': m.id, class: m.done ? 'done' : '' }, h('div', {}, m.done ? status({ glyph: '✓', level: 'ok' }, m.name) : h('b', {}, m.name)),
+    m.done ? null : [h('p', { class: 'dim' }, `${m.line} ${m.items.map((i) => (i.need === 1 ? `${i.label}: ${i.have ? 'yes' : 'not yet'}` : `${i.label}: ${i.have} of ${i.need}`)).join('. ')}.`), facts(...prize(m))]))));
+}
 export function goalCard(state) {
   const { items, met, last } = act.goalProgress(state);
   const next = last ? NEXT_AFTER_LAST : STAGES[state.stage];
@@ -52,9 +64,9 @@ export function goalCard(state) {
         h('span', { class: 'num' }, i.need === 1 ? (done ? 'Yes' : 'Not yet') : `${i.money ? money(i.have) : i.have} of ${i.money ? money(i.need) : i.need}`));
     })),
     last && met ? h('p', {}, NEXT_AFTER_LAST.text) : null,
-    last
-      ? (met ? button('Sign off this run', 'signoff', { kind: 'primary' }) : null)
-      : h('div', { class: 'row' }, button(`Move to ${next.name}`, 'advance', { kind: met ? 'primary' : '', why: met ? null : 'Meet the goals above first' }), h('span', { class: 'dim' }, `Costs ${cost}`)),
+    milestoneList(state),
+    last ? null : h('div', { class: 'row' }, button(`Move to ${next.name}`, 'advance', { kind: met ? 'primary' : '', why: met ? null : 'Meet the goals above first' }), h('span', { class: 'dim' }, `Costs ${cost}`)),
+    act.canSignOff(state) ? h('div', { class: 'row' }, button('Sign off this run', 'signoff', { kind: last ? 'primary' : '' }), last ? null : h('span', { class: 'dim' }, 'Or stop here, a winner. There is no shame in it')) : null,
   ];
 }
 
@@ -112,7 +124,7 @@ export function inspector(state, d, uid) {
       vol ? bar('Storage', vol.used, vol.cap, `${gigabytes(vol.used)} of ${gigabytes(vol.cap)}`) : null,
       bar('Wear', wear, 100, `${wear}%`, { warnAt: 0.6, badAt: 0.95 }),
       bar('Dust', Math.round(item.dust * 100), 100, `${Math.round(item.dust * 100)}%`, { warnAt: 0.5, badAt: 0.9 })),
-    h('p', { class: 'facts' }, h('span', {}, used.length ? `Used by ${used.join(', ')}` : 'Nothing is using it')),
+    h('p', { class: 'facts' }, h('span', {}, used.length ? `Used by ${used.join(', ')}` : 'Nothing is using it'), historyOf(state, uid) ? h('span', {}, `Blamed for ${historyOf(state, uid)} incident${historyOf(state, uid) === 1 ? '' : 's'}`) : null),
     h('div', { class: 'row' }, button('Blow the dust out', 'clean', { arg: uid, why: item.dust > 0.02 ? null : 'It is as clean as it is going to get' })),
     h('div', { class: 'row' },
       button(`Replace like for like, ${money(act.repairPrice(item))}`, 'repair', { arg: uid, why: whyRepair }), reason(whyRepair)),
@@ -209,9 +221,9 @@ export function servicesPanel(state, d, ui) {
 const more = (n, up, down) => `${n > 1 ? up : down} ${percent(n)}`;
 const percent = (n) => `${Math.round(Math.abs(1 - n) * 100)}%`;
 const EFFECT_WORDS = {
-  circuitAdd: (n) => `Adds ${n.toLocaleString('en-GB')} W`, circuitMul: (n) => `The wiring carries ${percent(n)} more`, heatMul: (n) => `${n < 1 ? 'Cuts' : 'Adds'} heat by ${percent(n)}`, noiseMul: (n) => `Cuts noise by ${percent(n)}`,
+  circuitAdd: (n) => `Adds ${n.toLocaleString('en-GB')} W`, circuitMul: (n) => `The wiring carries ${percent(n)} more`, heatMul: (n) => `${n < 1 ? 'Cuts' : 'Adds'} heat by ${percent(n)}`, noiseMul: (n) => `${n < 1 ? 'Cuts' : 'Adds'} noise by ${percent(n)}`,
   fixTimeMul: (n) => `Fixes ${percent(n)} ${n > 1 ? 'slower' : 'quicker'}`, incomeMul: (n) => more(n, 'Income up', 'Income down'), repMul: (n) => `Reputation up ${percent(n)}`, jobMul: (n) => `Repairs pay ${percent(n)} more`,
-  dustMul: (n) => `${percent(n)} less dust`, deliveryMul: (n) => `Deliveries ${percent(n)} sooner`, carryMul: (n) => `Carries boxes ${n < 1 ? 'slowly' : 'faster'}`, tidy: () => 'Slows Chaos', extraW: (n) => `Uses ${n} W`,
+  dustMul: (n) => `${percent(n)} ${n < 1 ? 'less' : 'more'} dust`, deliveryMul: (n) => `Deliveries ${percent(n)} sooner`, carryMul: (n) => `Carries boxes ${n < 1 ? 'slowly' : 'faster'}`, tidy: () => 'Slows Chaos', extraW: (n) => `Uses ${n} W`,
   solarMul: (n) => `${percent(n)} more sunshine`, exportMul: (n) => `Sells electricity for ${percent(n)} more`, genNoiseMul: (n) => `A generator ${percent(n)} quieter`, tankAdd: (n) => `${n} more litres of fuel`, autoStart: () => 'The generator starts itself',
   cooling: (n) => `Adds ${n} cooling unit${n === 1 ? '' : 's'}`, recover: () => 'Recovers heat from the garage', atmos: () => 'Adds smart climate control', rackAdd: (n) => `Adds ${n}U of rack capacity`,
   sanity: (n) => `Sanity ${signed(n)}`, approval: (n) => `Household ${signed(n)}`,
@@ -243,7 +255,7 @@ export function incidentChoices(state, d, inc, inPerson = false) {
     h('button', { type: 'button', class: 'choice-btn', 'data-act': 'decide', 'data-arg': `${inc.uid}:${id}`, 'aria-disabled': why ? 'true' : null },
       h('span', { class: 'tape-label' }, word), h('span', { class: 'choice-text' }, label), h('span', { class: 'dim' }, why ?? hint)));
   return h('div', { class: 'choices' },
-    choice('fix', 'Fix', dark ? 'Work it out from first principles' : def.fix.label, `${inc.tip === 'genius' ? 'Free, thanks to a stranger' : state.drawer.part ? 'Free, with the part from the drawer' : money(cost)}, takes ${durationText(fixHours(d, def, inPerson, dark, inc.tip))}${dark ? ', because nobody wrote it down' : ''}, with ${driverNow(state) ? `the ${bare(driverNow(state))}` : 'a coin'}`, whyFix),
+    choice('fix', 'Fix', dark ? 'Work it out from first principles' : def.fix.label, `${inc.tip === 'genius' ? 'Free, thanks to a stranger' : state.drawer.part ? 'Free, with the part from the drawer' : money(cost)}, takes ${durationText(fixHours(d, def, inPerson, dark, inc.tip, stubborn(state, inc)))}${dark ? ', because nobody wrote it down' : ''}, with ${driverNow(state) ? `the ${bare(driverNow(state))}` : 'a coin'}`, whyFix),
     choice('bodge', 'Bodge', dark ? 'Try something' : def.bodge.label, `Instant, +${def.bodge.effects.chaos} Chaos`),
     choice('ignore', 'Ignore', dark ? 'Pretend you know what it is' : def.ignore.label, dark ? 'There is no telling' : oddsText(def)),
     h('div', { class: 'row meanwhile', 'data-key': 'meanwhile' }, button('Ask a forum', 'search', { arg: inc.uid, small: true, why: whySearch }), button('Give an excuse', 'excuse', { arg: inc.uid, small: true, why: whyExcuse }),
@@ -400,7 +412,7 @@ export function networkPanel(state, d) {
     standbySection(state, d),
     h('h3', {}, 'Your ISP'),
     h('p', { class: 'dim' }, ready ? 'You are licensed to sell internet access to the neighbourhood.' : 'Become a licensed ISP with a leased line, public IPv4 or native IPv6, and the ISP licence from Trent.'),
-    facts(`${state.isp.customers} of ${ISP_MAX_HOMES} homes`, `${money(state.isp.customers * ISP_MONTHLY_PER_HOME)}/mo at full service`, `${state.isp.customers * ISP_UPLOAD_PER_HOME} Mbps customer upload`),
+    facts(`${state.isp.customers} of ${ISP_MAX_HOMES} homes`, `${money(state.isp.customers * ISP_MONTHLY_PER_HOME + d.ring.homes * RING.extra)}/mo at full service`, `${state.isp.customers * ISP_UPLOAD_PER_HOME} Mbps customer upload`),
     state.isp.request ? h('div', { class: 'card' }, h('p', {}, 'A house has asked to join your ISP. Connect them for a monthly fee?'),
       h('div', { class: 'row' }, button('Connect this home', 'acceptIspCustomer', { why: accepting, kind: accepting ? '' : 'primary' }),
         button('Decline', 'declineIspCustomer'))) : null,

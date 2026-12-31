@@ -90,7 +90,36 @@ function player(rooms, id, state) {
   return { game, together };
 }
 
+const withBackup = (patch, disk = new Map()) => {
+  const saves = createSaves({ names: { save: 'save', aside: 'aside', board: 'board', backup: 'backup' }, disk: { read: (k) => disk.get(k) ?? null, write: (k, v) => { disk.set(k, v); return true; } }, patch: () => patch, mergeBoards, every: 1, retry: 20, patience: 50 });
+  return saves.open().then(() => saves);
+};
 export const MORE = {
+  'saves: a backup is kept on Patch, follows the account, and deleting is for good': async () => {
+    const account = fakeStore({ save: JSON.parse(runAt('one', 9)) });
+    const patch = fakePatch({ player: { id: 'p1' }, saves: account });
+    const here = await withBackup(patch);
+    here.write('backup', here.read('save')); here.write('save', runAt('one', 20));
+    await here.flush();
+    assert(!here.waiting() && here.info.sentAt > 0);
+    equal([account.at.get('backup').hour, account.at.get('save').hour], [9, 20]);
+    const there = await withBackup(patch);
+    equal(tagOf(there.read('backup')).hour, 9, 'on another device');
+    for (const key of ['save', 'aside', 'board', 'backup']) there.write(key, '');
+    await there.flush();
+    equal([account.at.has('save'), account.at.has('backup')], [false, false]);
+    const later = await withBackup(patch); equal([later.read('save'), later.read('backup')], [null, null]);
+  },
+  'saves: deleted while Patch was not answering, and still deleted afterwards': async () => {
+    const account = fakeStore({ save: JSON.parse(runAt('one', 9)), backup: JSON.parse(runAt('one', 3)) });
+    const patch = fakePatch({ player: { id: 'p1' }, saves: account });
+    const disk = new Map();
+    const here = await withBackup(patch, disk);
+    account.down = true; here.write('save', ''); here.write('backup', ''); await here.flush();
+    account.down = false;
+    const again = await withBackup(patch, disk); await again.flush();
+    equal([again.read('save'), again.read('backup'), again.info.clash, account.at.has('save'), account.at.has('backup')], [null, null, null, false, false]);
+  },
   // ---- Stage 5 ----
   'cluster: three machines make a vote, two do not': () => {
     const s = lab(5, ['switch24', 'r1u', 'r1u', 'r1u']);
@@ -499,6 +528,28 @@ export const MORE = {
     a.together.leave();
     await until(() => b.together.info.host);
     equal([b.together.info.host, b.game.state.parcels[0].where, a.together.info.on], [true, 'garage', false], 'the clock moves over, and what was held is put down:');
+  },
+  'together: a visitor can go round to see a neighbour, say yes, and line up a lesson': async () => {
+    const rooms = fakeRoom();
+    const s = lab(6, ['tower', 'nas4', 'streetcab']);
+    s.ring.dug = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]; s.isp.customers = 24; s.rep = 5000; s.sanity = 90;
+    s.neighbours.stories = { freya: { told: 1, next: 0 } };
+    const a = player(rooms, 'a', s);
+    const b = player(rooms, 'b', newGame('theirs'));
+    await a.together.open();
+    await b.together.join('ab12cd');
+    await until(() => b.game.state.seed === 'more');
+    const same = () => exportSave(b.game.state) === exportSave(a.game.state);
+    must(b.together.act('visit', ['freya']));
+    await until(() => a.game.state.neighbours.offer === 'freya' && same());
+    must(b.together.act('answerFavour', [true]));
+    await until(() => a.game.state.neighbours.favour?.id === 'freya' && same());
+    for (const id of ['l-vim', 'l-note']) must(b.together.act('upgrade', [id]));
+    await until(() => a.game.state.studyNext.length === 1 && same());
+    must(a.together.act('unqueue', ['l-note']));
+    a.together.pace();
+    await until(() => b.game.state.studyNext.length === 0 && same());
+    equal([a.game.state.study.id, b.game.state.neighbours.favour.id], ['l-vim', 'freya']);
   },
   'together: quick match joins an existing lab without taking its ownership': async () => {
     const rooms = fakeRoom();

@@ -1,6 +1,9 @@
 // The whole game is one plain object, so saving it is JSON.stringify and nothing more.
 import { BALANCE } from '../data/balance.js';
 import { hashSeed } from './rng.js';
+import { newRing } from './ring.js';
+import { newNeighbours } from './neighbours.js';
+import { newRecord } from './record.js';
 import { MODES, USUAL } from '../data/modes.js';
 import { usualDoors } from '../data/doors.js';
 import { toneFor } from '../data/narrator.js';
@@ -57,9 +60,11 @@ export function newGame(seed = 'home-lab-simulator', { character = null, player 
     time: newTime(), // see time.js
     standby: newStandby(), radio: newRadio(), fibre: newFibre(), poe: newPoe(), mesh: newMesh(), // each has a file of its own
     nodes: [], // uids of the computers in the cluster
-    drill: null, drills: { power: null, node: null }, // a test under way, and when each kind was last passed
+    drill: null, drills: { power: null, node: null, line: null }, // a test under way, and when each kind was last passed
     doorOpen: false, gardenDoor: false, doors: usualDoors(), // doors: the ones between the rooms, true for open
-    isp: { customers: 0, request: false, nextRequestAt: 0 },
+    isp: { customers: 0, request: false, nextRequestAt: 0 }, ring: newRing(), study: null, studyNext: [], // study: { id, until }, while something is being learned. studyNext: what to learn after it, already paid for
+    neighbours: newNeighbours(), milestones: {}, milestoneFrom: 1, // milestone id -> hour. milestoneFrom: the stage from which they count, for runs that began before there were any
+    record: newRecord(),
     acted: { n: 0, id: '' }, joys: { day: -1, n: 0 }, // the last smart thing asked to do something, and today's small pleasures
     access: newAccess(), climate: newClimate(), // see access.js and climate.js
     alerts: { level: 'all', rules: false, unread: 0, total: 0, gone: [] }, // see alerts.js

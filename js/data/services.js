@@ -186,6 +186,21 @@ export const SERVICES = [
     gpu: true, cpu: 16, ram: 48, gb: 1200, up: 1, hours: 34, cost: 80, income: 150, rep: 1.2, needs: ['cluster'], tags: ['web', 'data'] },
   { id: 'bells', name: 'Church Bell Scheduler', cat: 'automation', stage: 5, desc: 'Rings them on time. There have been complaints about how much more often that is.',
     cpu: 1, ram: 4, gb: 10, up: 0.2, hours: 18, cost: 40, income: 60, rep: 1.1, needs: ['flows'], tags: ['web'] },
+
+  { id: 'portal', name: 'Customer Portal', cat: 'business', stage: 6, desc: 'Lets the street see their own usage, and Mrs Patel see that it was her all along.',
+    cpu: 4, ram: 12, gb: 60, up: 1, hours: 22, cost: 60, income: 95, rep: 1.2, needs: ['auth', 'proxy'], tags: ['web', 'data'] },
+  { id: 'helpline', name: 'The Helpline', cat: 'communication', stage: 6, desc: 'Press one if it is off. Press two if it is on, but slow. Press three to talk about the bins.',
+    cpu: 3, ram: 10, gb: 40, up: 0.5, hours: 24, cost: 50, income: 60, rep: 1.6, sanity: -2, needs: ['dns'], tags: ['web'] },
+  { id: 'lookingglass', name: 'Looking Glass', cat: 'network', stage: 6, desc: 'Shows anybody in the world the way to your garage. Four people have looked. They were all impressed.',
+    cpu: 2, ram: 8, gb: 20, up: 0.5, hours: 18, cost: 40, income: 25, rep: 1.7, needs: ['proxy'], tags: ['web'] },
+  { id: 'streetcache', name: 'A Cache for the Whole Street', cat: 'host', stage: 6, desc: 'Keeps one copy of whatever everybody is watching, so that it only has to arrive once. You know what everybody is watching. You will take it with you.',
+    cpu: 8, ram: 48, gb: 6000, up: 1, hours: 28, cost: 80, income: 120, rep: 1.2, needs: ['dns'], tags: ['infra', 'data'] },
+  { id: 'villagetv', name: 'Village Television', cat: 'media', stage: 6, desc: 'One channel. The parish council live, and then the duck pond until morning. The ducks have better figures.',
+    cpu: 10, ram: 24, gb: 3000, up: 18, hours: 30, cost: 90, income: 165, rep: 1.5, needs: ['proxy'], tags: ['web', 'data'] },
+  { id: 'peering', name: 'Internet Exchange, Small', cat: 'network', stage: 6, desc: 'Two other networks have plugged into yours, to save going through London. One of them is a cheese farm.',
+    cpu: 6, ram: 32, gb: 80, up: 4, hours: 32, cost: 100, income: 190, rep: 2.0, needs: ['hamgr'], tags: ['infra'] },
+  { id: 'landlines', name: 'The Street\'s Telephones', cat: 'communication', stage: 6, desc: 'They are switching off the old ones. Now nineteen landlines, and one lift alarm, are your problem.',
+    cpu: 3, ram: 12, gb: 30, up: 2, hours: 26, cost: 70, income: 130, rep: 1.7, sanity: -2, household: 2, needs: ['auth', 'hamgr'], tags: ['web'] },
 ];
 
 // How the installer is sorted. The idea of one tidy catalogue of home lab scripts comes from community-scripts.org.

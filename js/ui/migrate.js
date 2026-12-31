@@ -111,7 +111,10 @@ export function migratePage(state, d, ui) {
   return [
     h('div', { class: 'site-head' }, h('div', {}, h('h2', {}, 'Move services'), h('p', { class: 'dim' }, words.intro)), layoutSwitch(ui)),
     lanes.length < 2 ? h('p', { class: 'empty', 'data-key': 'one' }, `You have ${lanes.length ? 'one' : 'no'} ${words.what}. There is nowhere to move anything, which does keep things simple.`) : null,
-    h('div', { class: 'lanes', 'data-key': `lanes-${kind}` }, lanes.map((x) => lane(state, d, ui, kind, plan, names, x))),
+    // A NAS is storage. A computer only happens to have a disk in it. They do not belong in one row.
+    (kind === 'vol' ? [['Storage', lanes.filter((x) => !x.cores || x.def.kind === 'storage' || x.uid === GROUP)], ['Disks inside computers', lanes.filter((x) => x.cores && x.def.kind !== 'storage' && x.uid !== GROUP)]] : [[null, lanes]])
+      .filter(([, list]) => list.length).map(([title, list]) => [title ? h('h3', { 'data-key': `h-${title}` }, title) : null,
+        h('div', { class: 'lanes', 'data-key': `lanes-${kind}-${title}` }, list.map((x) => lane(state, d, ui, kind, plan, names, x)))]),
     h('div', { class: `card plan ${moving.length || ui.picks.length ? '' : 'idle'}`, 'data-key': 'plan', role: 'group', 'aria-label': 'The plan' },
       h('div', {}, h('b', {}, moving.length ? `${many(moving.length)} to move` : 'Nothing planned'),
         h('p', { class: 'dim' }, moving.length ? [`Off for ${offFor(state, kind, plan)} while ${moving.length === 1 ? 'it moves' : 'they move'}.`, waiting.length ? ` ${many(waiting.length)} will wait for ${moving.length === 1 ? 'it' : 'them'}: ${waiting.slice(0, 3).map((id) => services.get(id).name).join(', ')}${waiting.length > 3 ? ` and ${waiting.length - 3} more` : ''}.` : '', seen ? ' The household will notice.' : '']

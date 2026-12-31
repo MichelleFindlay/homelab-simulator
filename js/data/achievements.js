@@ -1,4 +1,5 @@
 import { surveyed } from '../engine/time.js';
+import { mastered } from '../engine/content.js';
 
 // Things worth a small, silent fanfare. test(state, d) is asked every game hour until it says yes.
 const seen = (s, id) => Boolean(s.seen[id]);
@@ -72,4 +73,10 @@ export const ACHIEVEMENTS = [
   { id: 'village', name: 'It Takes a Village', desc: 'Have a favour from everybody on the mesh.', test: (s) => Object.values(s.mesh.who).every((x) => x.helped > 0) },
   { id: 'stratum', name: 'Stratum One', desc: 'Lock on to the satellites, and survey the antenna. You now know exactly what time it is, and exactly where.', test: (s, d) => d.time.kind === 'locked' && surveyed(s) },
   { id: 'naughty', name: 'An Awkward Conversation', desc: 'Fiddle with something that is not yours.', test: (s) => s.stats.naughty > 0 },
+  { id: 'lid', name: 'A Lid of Your Own', desc: 'Lift the pavement for the first time.', test: (s) => s.ring.dug.length > 0 },
+  { id: 'ring', name: 'With This Ring', desc: 'Dig all the way round the street, and arrive where you started.', test: (s, d) => d.ring.closed },
+  { id: 'unnoticed', name: 'Nobody Looked Up', desc: 'Have the ring cut while it is closed, with homes on it, and nobody in the dark.', test: (s, d) => d.ring.closed && d.ring.cuts.length === 1 && d.ring.homes >= 6 && d.ring.dark === 0 },
+  { id: 'line', name: 'We Never Liked That Cable', desc: 'Pass the main line test.', test: (s) => s.drills.line !== null },
+  { id: 'graduate', name: 'Gown Hire Not Included', desc: 'Learn everything there is to know about one subject.', test: (s) => mastered(s).length > 0 },
+  { id: 'polymath', name: 'Insufferable at Parties', desc: 'Learn everything there is to know about four subjects.', test: (s) => mastered(s).length >= 4 },
 ];

@@ -3,7 +3,7 @@ import { BALANCE } from './data/balance.js';
 import { newGame } from './engine/state.js';
 import { tick } from './engine/sim.js';
 import { exportSave, importSave } from './engine/save.js';
-import { KEY as BOARD_KEY, mergeBoards, recordRun } from './board.js';
+import { KEY as BOARD_KEY, createPoster, mergeBoards, readBoard, recordRun } from './board.js';
 import { createSaves } from './saves.js';
 import { DEFAULTS, graphicsOf } from './world/graphics.js';
 import { MOTION } from './world/motion.js';
@@ -18,6 +18,7 @@ import { generatorRunning } from './engine/generator.js';
 
 const SAVE_KEY = 'home-lab-simulator.save';
 const ASIDE_KEY = 'home-lab-simulator.aside';
+const BACKUP_KEY = 'home-lab-simulator.backup';
 const SETTINGS_KEY = 'home-lab-simulator.settings';
 const DRAW_EVERY = 125;
 const SAVE_EVERY = 10000;
@@ -29,9 +30,18 @@ const disk = {
 };
 /** Runs belong to the player, so Patch keeps them. Graphics and the like belong to this computer, so it does. */
 export const saves = createSaves({
-  names: { save: SAVE_KEY, aside: ASIDE_KEY, board: BOARD_KEY }, disk, patch: () => window.patch, mergeBoards, onChange: () => app.savesChanged(),
+  names: { save: SAVE_KEY, aside: ASIDE_KEY, board: BOARD_KEY, backup: BACKUP_KEY }, disk, patch: () => window.patch, mergeBoards, onChange: () => app.savesChanged(),
 });
 const store = saves;
+const poster = createPoster({ onChange: () => app.scorePosted() });
+let lastStage = 0;
+/** The best this player has done, whichever run it was in. */
+function postBest() {
+  const { stage, ending } = game.state;
+  poster.offer(readBoard(store)[0]?.score ?? 0, game.hasRun && (Boolean(ending) || stage !== lastStage));
+  lastStage = stage;
+}
+const readRun = (key) => { try { return importSave(store.read(key)); } catch { return null; } };
 
 function readSettings() {
   const settings = { autoPause: true, shortcuts: true, walk: true, sound: true, humVolume: 0.7, music: true, musicVolume: 0.6, radio: true, station: 'lofi', mode: 'users', lookSpeed: 1, padSpeed: 1, character: '', player: '', guide: NOT_YET, hints: false, told: '', ...MOTION, ...DEFAULTS };
@@ -48,13 +58,42 @@ const word = () => WORDS[Math.floor(Math.random() * WORDS.length)];
 export const game = {
   state: newGame(), hasRun: false, paused: false, speed: 1, settings: readSettings(),
   freshSeed: () => `${word()}-${word()}-${Math.floor(Math.random() * 900 + 100)}`,
-  store, saves,
+  store, saves, posted: poster.info,
   save: () => exportSave(game.state),
   /** The run that was put aside when a new one was started, or null. */
-  aside() { try { return importSave(store.read(ASIDE_KEY)); } catch { return null; } },
+  aside: () => readRun(ASIDE_KEY),
+  /** The copy taken from Saves, or null. */
+  backup: () => readRun(BACKUP_KEY),
+  takeBackup() { if (game.hasRun) store.write(BACKUP_KEY, game.save()); },
+  restore() {
+    const copy = game.backup();
+    if (!copy) return false;
+    game.state = copy;
+    game.paused = true;
+    reset();
+    game.changed();
+    return true;
+  },
+  /** which: aside | backup */
+  forget(which) { store.write(which === 'aside' ? ASIDE_KEY : BACKUP_KEY, ''); },
+  /** The same person, back at the beginning. What they had is gone. */
+  restart() {
+    const { character, player, mode } = game.state;
+    game.hasRun = false; // so that nothing is put aside
+    game.start('', { character, player, mode });
+  },
+  /** Every run there is, and the list of what they scored. */
+  wipe() {
+    game.hasRun = false;
+    game.state = newGame();
+    game.paused = true;
+    reset();
+    for (const key of [SAVE_KEY, ASIDE_KEY, BACKUP_KEY, BOARD_KEY]) store.write(key, '');
+    return saves.flush();
+  },
   /** Does something to the lab, by name. See engine/ops.js. */
   do: (name, ...args) => together.act(name, args),
-  changed() { game.hasRun = true; if (together.visiting()) return; recordRun(store, game.state); if (!store.write(SAVE_KEY, game.save()) && !warned) { warned = true; app.toast('This browser will not store saves. Use Menu, Save to a file.', 'warn'); } },
+  changed() { game.hasRun = true; if (together.visiting()) return; recordRun(store, game.state); postBest(); if (!store.write(SAVE_KEY, game.save()) && !warned) { warned = true; app.toast('This browser will not store saves. Keep this tab open.', 'warn'); } },
   /** Changes places with the run that was put aside. */
   swap() {
     const other = game.aside();
@@ -81,7 +120,6 @@ export const game = {
     game.paused = true;
     reset();
   },
-  load(text) { game.state = importSave(text); game.paused = true; reset(); game.changed(); },
   set(key, value) { game.settings[key] = value; disk.write(SETTINGS_KEY, JSON.stringify(game.settings)); },
 };
 
@@ -139,7 +177,7 @@ function announce() {
   // Compared by what they say, because playing together replaces every object.
   if (latest && (latest.text !== lastLog?.text || latest.hour !== lastLog?.hour)) {
     lastLog = latest;
-    if (/^(Achievement|A feud|Sold to you|An email|Back from|Upgrade fitted|The kettle|Fixed|Ignored by default|Restored|The untested|There was no|Delivered|Somebody has left|Next door)| is mended| was collected| on the phone| had enough/.test(latest.text)) app.toast(latest.text, latest.kind);
+    if (/^(Achievement|Milestone|Learned|A feud|Sold to you|An email|Back from|Upgrade fitted|The kettle|Fixed|Ignored by default|Restored|The untested|There was no|Delivered|Somebody has left|Next door)| is mended| is at the door\.| has gone dark\.|^Gone home| was collected| on the phone| had enough/.test(latest.text)) app.toast(latest.text, latest.kind);
   }
   // Somebody is at the door.
   for (const p of state.parcels) {

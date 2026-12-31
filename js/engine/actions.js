@@ -18,6 +18,9 @@ import { packShelf, racksOf } from './shelf.js';
 import { MAX_PILE, onToPile } from './pile.js';
 import { receipt } from './receipts.js';
 import { makeChange } from './changes.js';
+import { knowsSoon, startStudy, whyNotStudy } from './study.js';
+import { happyHomes } from './neighbours.js';
+import { atTrent } from './record.js';
 import { owe, writeUp } from './docs.js';
 import { cheerAll } from './people.js';
 import { clusterStatus } from './cluster.js';
@@ -26,6 +29,7 @@ import { chance } from './rng.js';
 import { testRun } from './generator.js';
 import { makeRoom, migrate, roomFor } from './migrate.js';
 import { canLoop } from './finales.js';
+import { ringStatus } from './ring.js';
 import { drillStatus, startDrill, whyNotDrill } from './drills.js';
 
 const no = (text) => ({ ok: false, text });
@@ -127,6 +131,7 @@ export function order(state, id) {
   if (why) return no(why);
   const def = hardware.get(id);
   spend(state, def.price);
+  atTrent(state, def.price);
   receipt(state, sendParcel(state, 'hw', id, derive(state).mods.deliveryMul), def.price);
   const text = `Ordered: ${def.name}. It will be left on the drive.`;
   log(state, 'info', text);
@@ -281,13 +286,14 @@ export function whyNotUpgrade(state, id) {
   if (state.upgrades.includes(id)) return 'Already done';
   if (state.parcels.some((p) => p.kind === 'upgrade' && p.id === id)) return 'On its way';
   if (state.changes.some((c) => c.id === id)) return 'Booked in';
-  if (def.after && !state.upgrades.includes(def.after)) return `Needs ${upgrades.get(def.after).name}`;
+  if (def.after && !state.upgrades.includes(def.after) && !knowsSoon(state, def.after)) return `Needs ${upgrades.get(def.after).name}`;
   if (def.requiresLeasedLine && !state.links.some((id) => links.get(id)?.leased)) return 'Needs a leased line';
   if (def.requiresLink && !state.links.includes(def.requiresLink)) return `Needs ${links.get(def.requiresLink).name}`;
   if (def.requiresLinks?.some((link) => !state.links.includes(link))) return `Needs ${def.requiresLinks.filter((link) => !state.links.includes(link)).map((link) => links.get(link).name).join(' and ')}`;
   if (def.requiresAnyUpgrade && !def.requiresAnyUpgrade.some((upgradeId) => state.upgrades.includes(upgradeId))) return `Needs ${def.requiresAnyUpgrade.map((upgradeId) => upgrades.get(upgradeId).name).join(' or ')}`;
   if (def.requiresTag && !state.hw.some((h) => hardware.get(h.id).tags.includes(def.requiresTag))) return `Needs a ${[...hardware.values()].find((h) => h.tags.includes(def.requiresTag)).name}`;
   if (def.requiresService && !state.services[def.requiresService]) return `Needs ${services.get(def.requiresService).name}`;
+  if (def.subject && whyNotStudy(state, id)) return whyNotStudy(state, id);
   if (state.rep < def.rep) return `Needs ${def.rep} Reputation`;
   return short(state, def.money);
 }
@@ -301,13 +307,14 @@ export function upgrade(state, id) {
   const def = upgrades.get(id);
   spend(state, def.money);
   state.rep -= def.rep;
+  if (def.money) atTrent(state, def.money);
   if (arrivesInBox(def)) {
     sendParcel(state, 'upgrade', id, derive(state).mods.deliveryMul);
     const text = `Ordered: ${def.name}. It will be left on the drive.`;
     log(state, 'info', text);
     return yes(text);
   }
-  return yes(makeChange(state, id));
+  return yes(def.subject ? startStudy(state, id) : makeChange(state, id));
 }
 
 export function whyNotLink(state, id) {
@@ -346,6 +353,7 @@ export function whyNotActivity(state, id) {
   if (def.needsTag && !state.hw.some((h) => hardware.get(h.id).tags.includes(def.needsTag))) return `Needs a ${[...hardware.values()].find((h) => h.tags.includes(def.needsTag)).name}`;
   if (def.special === 'powerDrill' && whyNotDrill(state, 'power')) return whyNotDrill(state, 'power');
   if (def.special === 'nodeDrill' && whyNotDrill(state, 'node')) return whyNotDrill(state, 'node');
+  if (def.special === 'lineDrill' && whyNotDrill(state, 'line')) return whyNotDrill(state, 'line');
   if (def.special === 'genTest' && state.generator.fuel < 0.5) return 'There is no fuel in it';
   const ready = (state.activityAt[id] ?? -Infinity) + def.cooldownDays * 24;
   if (state.hour < ready) return `Again in ${Math.ceil((ready - state.hour) / 24)} days`;
@@ -366,6 +374,7 @@ export function doActivity(state, id) {
   else if (def.special === 'genTest') testRun(state);
   else if (def.special === 'powerDrill') startDrill(state, 'power');
   else if (def.special === 'nodeDrill') startDrill(state, 'node');
+  else if (def.special === 'lineDrill') startDrill(state, 'line');
   else if (def.special === 'washPanels') {
     for (const x of state.hw) if (hardware.get(x.id).solarW) x.dust = 0;
     log(state, 'good', 'Panels washed, from a ladder, with a mop on a pole. The neighbours have taken photographs.');
@@ -381,21 +390,36 @@ export function decideIncident(state, uid, choice, inPerson = false) {
   return why ? no(why) : yes(decide(state, inc, choice, derive(state), { inPerson }));
 }
 
-export function goalProgress(state) {
-  const { goal } = stageOf(state);
-  const running = Object.values(derive(state).services).filter((s) => s.status === 'up' || s.status === 'degraded').length;
+/** How far along each part of a goal is. The goal can be a stage's, or a milestone's. */
+export function goalItems(state, goal, d = derive(state)) {
+  const running = Object.values(d.services).filter((s) => s.status === 'up' || s.status === 'degraded').length;
   const items = [
     { label: 'Money', have: Math.max(0, Math.floor(state.money)), need: goal.money, money: true },
     { label: 'Reputation', have: Math.floor(state.rep), need: goal.rep },
     { label: 'Services working', have: running, need: goal.services },
     { label: 'Upgrades fitted', have: state.upgrades.length, need: goal.upgrades },
-  ];
+  ].filter((i) => i.need !== undefined);
+  if (goal.quietDays) items.push({ label: 'Days in a row with nothing down', have: Math.min(goal.quietDays, state.stats.streak), need: goal.quietDays });
   if (goal.testedBackup) items.push({ label: 'Backup restored in a test', have: backupStatus(state, BALANCE).state === 'tested' ? 1 : 0, need: 1 });
   if (goal.protectedServices) items.push({ label: 'Can lose a server and carry on', have: clusterStatus(state).safe.length, need: goal.protectedServices });
   if (goal.drills) {
     items.push({ label: 'Survived a power cut, in a test', have: drillStatus(state, 'power').passed ? 1 : 0, need: 1 });
     items.push({ label: 'Survived losing a server, in a test', have: drillStatus(state, 'node').passed ? 1 : 0, need: 1 });
   }
+  if (goal.homes) {
+    const ring = ringStatus(state);
+    items.push({ label: 'Homes on your own fibre', have: ring.homes, need: goal.homes });
+  }
+  if (goal.happy) items.push({ label: 'Neighbours who would recommend you', have: happyHomes(state).length, need: goal.happy });
+  if (goal.ring) {
+    const ring = ringStatus(state);
+    items.push({ label: 'Closed the ring', have: ring.closed ? 1 : 0, need: 1 });
+    items.push({ label: 'Survived losing the main line, in a test', have: drillStatus(state, 'line').passed ? 1 : 0, need: 1 });
+  }
+  return items;
+}
+export function goalProgress(state) {
+  const items = goalItems(state, stageOf(state).goal);
   return { items, met: items.every((i) => i.have >= i.need), last: state.stage === lastStage };
 }
 
@@ -422,9 +446,10 @@ export function endGame(state, id) {
   log(state, ENDINGS[id].win ? 'good' : 'bad', `The end: ${ENDINGS[id].title}.`, true);
 }
 
+/** From Resilience onwards there is nothing left to prove, so you may stop with your dignity intact. */
+export const canSignOff = (state) => state.stage >= BALANCE.signOffStage && goalProgress(state).met;
 export function signOff(state) {
-  const progress = goalProgress(state);
-  if (!progress.last || !progress.met) return no('Not ready yet');
+  if (!canSignOff(state)) return no('Not ready yet');
   endGame(state, 'signoff');
   return yes('Signed off.');
 }

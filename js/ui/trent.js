@@ -17,10 +17,10 @@ import { BALANCE } from '../data/balance.js';
 import { STANDBY } from '../data/links.js';
 
 const HARD = { compute: 'Computers', storage: 'Storage', network: 'Networking', power: 'Power', cooling: 'Cooling and Tidying', smarthome: 'Smart Home' };
-const KINDS = { ...HARD, drivers: 'Screwdrivers', fit: 'Things to Fit', visit: 'Transportation', learn: 'Learning' };
-const kindOf = (def) => (hardware.has(def.id) ? def.kind : act.arrivesInBox(def) ? 'fit' : def.visit ? 'visit' : 'learn');
-const HINT = { drivers: 'These come through the letterbox. If you have lost one, so does that.', visit: 'They bring their own van, so there is nothing to carry.', learn: 'Paid for in Reputation. Nobody can see you learning, but it shows.', fit: 'Improvements. These arrive in a box, and go in when you say so.' };
-const SPOTS = { outside: 'Stands by the garage door', roof: 'Goes on the garage roof', mast: 'Goes on a pole outside, by the garage door', dish: 'Goes on a pole outside, up by the roof', nook: 'Goes on the garage wall, by the router', ap: 'Goes on the garage wall, then the kitchen and landing ceilings', cam: 'Watches the drive, then the garden, then the hall', wall: 'Goes on the garage wall', house: 'Lives on the small shelf over the workbench, or indoors', garden: 'Goes in the garden, by the shed' };
+export const KINDS = { ...HARD, drivers: 'Screwdrivers', fit: 'Things to Fit', visit: 'Transportation' };
+export const kindOf = (def) => (hardware.has(def.id) ? def.kind : act.arrivesInBox(def) ? 'fit' : 'visit');
+const HINT = { drivers: 'These come through the letterbox. If you have lost one, so does that.', visit: 'They bring their own van, so there is nothing to carry.', fit: 'Improvements. These arrive in a box, and go in when you say so.' };
+const SPOTS = { outside: 'Stands by the garage door', roof: 'Goes on the garage roof', mast: 'Goes on a pole outside, by the garage door', dish: 'Goes on a pole outside, up by the roof', nook: 'Goes on the garage wall, by the router', ap: 'Goes on the garage wall, then the kitchen and landing ceilings', cam: 'Watches the drive, then the garden, then the hall', wall: 'Goes on the garage wall', house: 'Lives on the small shelf over the workbench, or indoors', garden: 'Goes in the garden, by the shed', street: 'Stands at the end of the drive, by the gate' };
 const defOf = (id) => hardware.get(id) ?? upgrades.get(id);
 
 export const itemFacts = (def, state) => {
@@ -33,7 +33,7 @@ export const itemFacts = (def, state) => {
     def.ups && `Stores ${(def.ups.wh / 1000).toFixed(1)} kWh, carries ${def.ups.maxW.toLocaleString('en-GB')} W`, def.ports && 'Uses 1 port', def.noise > 0 && `Noise ${def.noise}`,
     def.max && `Limit ${def.max}`, state.hw.some((x) => x.id === def.id) && `You own ${state.hw.filter((x) => x.id === def.id).length}`].flat().filter(Boolean);
 };
-const upgradeFacts = (def) => [...effectFacts(def.effects), def.after && `Follows ${upgrades.get(def.after).name}`, def.requiresService && `Needs ${services.get(def.requiresService).name}`,
+export const upgradeFacts = (def) => [...effectFacts(def.effects), def.after && `Follows ${upgrades.get(def.after).name}`, def.requiresService && `Needs ${services.get(def.requiresService).name}`,
   def.requiresLeasedLine && 'Needs a leased line',
   def.requiresLink && `Needs ${def.requiresLink === 'lease-a' || def.requiresLink === 'lease-b' ? 'a leased line' : def.requiresLink}`,
   def.requiresLinks?.length && 'Needs both independent leased lines',
@@ -48,12 +48,12 @@ function stars(id) {
   const shown = Math.min(5, score);
   return h('p', { class: 'stars' }, h('span', { class: 'star-row', 'aria-hidden': 'true', style: `--full:${(shown / 5) * 100}%` }, '★★★★★'), h('span', {}, `${shown.toFixed(1)}`, h('span', { class: 'sr' }, ' out of 5 stars')), h('span', { class: 'dim' }, `${(37 + roll(`${id}n`, 4100)).toLocaleString('en-GB')} opinions`));
 }
-const arrives = (def) => ({ visit: 'Comes round straight away', learn: 'Starts straight away' }[kindOf(def)] ?? 'Left on the drive in a day or three');
+const arrives = (def) => ({ visit: 'Comes round straight away' }[kindOf(def)] ?? 'Left on the drive in a day or three');
 
 function buy(def, state) {
   const hard = hardware.has(def.id);
   const why = hard ? act.whyNotOrder(state, def.id) : act.whyNotUpgrade(state, def.id);
-  const label = hard || act.arrivesInBox(def) ? 'Buy now' : def.visit ? 'Book' : 'Learn it';
+  const label = hard || act.arrivesInBox(def) ? 'Buy now' : 'Book';
   return h('div', { class: 'buy' }, button(label, hard ? 'order' : 'upgrade', { arg: def.id, why, kind: 'buy-btn', attrs: { 'aria-label': `${label}: ${def.name}, ${priceOf(def)}` } }), reason(why));
 }
 function product(def, state) {
@@ -70,7 +70,6 @@ function productPage(def, state, all) {
   const pool = [0, 1].map((i) => REVIEW_POOL[(roll(def.id, REVIEW_POOL.length) + i * 7) % REVIEW_POOL.length]);
   const more = all.filter((x) => x !== def && kindOf(x) === kindOf(def)).sort((a, b) => roll(def.id + a.id, 1e6) - roll(def.id + b.id, 1e6)).slice(0, 4);
   return [
-    h('p', { class: 'crumbs', 'data-key': 'crumbs' }, button('Trent', 'trentKind', { arg: '', small: true, kind: 'linky' }), ' › ', button(KINDS[kindOf(def)], 'trentKind', { arg: kindOf(def), small: true, kind: 'linky' }), ` › ${def.name}`),
     h('div', { class: 'product-page', 'data-key': `page-${def.id}` },
       h('div', { class: 'pic-box big' }, picture(def, !hardware.has(def.id))),
       h('div', { class: 'product-about' }, h('h2', {}, def.name), stars(def.id), h('p', {}, def.desc), h('ul', {}, factsOf(def, state).map((f) => h('li', {}, f)))),
@@ -114,7 +113,7 @@ function orders(state, ui) {
 }
 
 export function trentPage(state, d, ui) {
-  const all = [...byStage(hardware, state), ...byStage(upgrades, state)];
+  const all = [...byStage(hardware, state), ...byStage(upgrades, state).filter((x) => !x.subject)]; // learning has a page of its own
   const mine = all.filter((x) => state.upgrades.includes(x.id));
   const sale = all.filter((x) => !state.upgrades.includes(x.id));
   const words = (ui.search.trent ?? '').trim().toLowerCase();

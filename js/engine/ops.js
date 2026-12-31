@@ -36,6 +36,10 @@ import { denyCat, shoo } from './cat.js';
 import { fiddle, pet, tempt } from './fiddler.js';
 import { shareWifi } from './finales.js';
 import { acceptIspCustomer, declineIspCustomer } from './isp.js';
+import { digStretch } from './ring.js';
+import { offAndOn, visit } from './neighbours.js';
+import { answerFavour } from './stories.js';
+import { unqueue } from './study.js';
 import { surveyAntenna } from './time.js';
 import { setStandby } from './standby.js';
 import { setFeed, tuneRadio } from './radio.js';
@@ -60,7 +64,7 @@ export const OPS = {
     const d = derive(state);
     return acceptIspCustomer(state, d.network, d.power.on);
   },
-  declineIspCustomer,
+  declineIspCustomer, digStretch, visit, offAndOn, answerFavour: (state, yes) => answerFavour(state, yes === true), unqueue,
   pickUp, putDown, putOnBench, recycle, recycleAll, store, takeCardboard, talk, setFront, convert, migrate,
   patchAll: (state) => patchAll(state),
   flick: (state, id) => flick(state, id, derive(state)),

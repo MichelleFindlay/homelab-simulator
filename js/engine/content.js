@@ -3,6 +3,7 @@ import { STAGES } from '../data/stages.js';
 import { HARDWARE } from '../data/hardware.js';
 import { CATEGORIES, SERVICES } from '../data/services.js';
 import { UPGRADES } from '../data/upgrades.js';
+import { SUBJECTS } from '../data/learning.js';
 import { LINKS, ROUTES } from '../data/links.js';
 import { INCIDENTS } from '../data/incidents.js';
 import { ACTIVITIES } from '../data/activities.js';
@@ -20,6 +21,11 @@ export const hardware = index(HARDWARE);
 export const services = index(SERVICES);
 export const upgrades = index(UPGRADES);
 export const links = index(LINKS);
+/** Everything there is to learn in a subject, in the order you would learn it. */
+export const lessonsIn = (subject) => UPGRADES.filter((u) => u.subject === subject).sort((a, b) => a.stage - b.stage || a.rep - b.rep);
+const syllabus = Object.keys(SUBJECTS).map((id) => [id, lessonsIn(id).map((u) => u.id)]);
+/** The subjects you know all of. */
+export const mastered = (state) => syllabus.filter(([, ids]) => ids.every((id) => state.upgrades.includes(id))).map(([id]) => id);
 export const incidents = index(INCIDENTS);
 export const activities = index(ACTIVITIES);
 export const jobs = index(JOBS);
@@ -55,6 +61,7 @@ export function validateContent() {
   for (const u of UPGRADES) {
     if (u.after) check(upgrades.get(u.after)?.stage <= u.stage, `upgrade ${u.id}: comes after something later or unknown`);
     check(u.money > 0 || u.rep > 0, `upgrade ${u.id}: is free`);
+    check((u.money === 0 && !u.visit) === (u.subject in SUBJECTS), `upgrade ${u.id}: only things that are learned have a subject`);
   }
   STAGES.forEach((s) => check(UPGRADES.filter((u) => u.stage <= s.n).length >= s.goal.upgrades, `stage ${s.name}: not enough upgrades`));
   for (const x of HARDWARE) check([x.u, x.cells, x.spot].filter(Boolean).length === 1, `hardware ${x.id}: needs one of cells, u and spot`);

@@ -2,7 +2,7 @@
 import { h, button, render } from './dom.js';
 import * as panels from './panels.js';
 import { icon } from './icons.js';
-import { addressOf, openSites, siteOf, trusted } from './sites.js';
+import { addressOf, crumbs, openSites, siteOf, trusted, groupNav, tabOf, tabsFor } from './sites.js';
 import * as dialogs from './dialogs.js';
 import * as menus from './menu.js';
 import { wireTerminal } from './termpage.js';
@@ -15,8 +15,8 @@ import { titleOf } from '../engine/incidents.js';
 import { hudNodes, tasks } from './hud.js';
 import { meterDigits, meterNow, windowNodes } from './windows.js';
 import { music } from '../music.js';
-import { online, postOnline, readBoard, readOnline } from '../board.js';
-import { scoreOf } from '../engine/score.js';
+import { online, readBoard, readOnline } from '../board.js';
+import { cardFile, cardPicture } from './card.js';
 import { CUSTOM, DEFAULTS, graphicsOf } from '../world/graphics.js';
 import { motionNow } from '../world/motion.js';
 import { migrateActions } from './migrate.js';
@@ -38,11 +38,11 @@ import { isLocalDevHost, unlockAllFeatures, unlockToStage } from '../engine/devt
 import { STAGES } from '../data/stages.js';
 
 const $ = (id) => document.getElementById(id);
-const PLACE_KEYS = ['tab', 'kind', 'product', 'category', 'place', 'layout']; // what the browser's Back button remembers
+const PLACE_KEYS = ['tab', 'kind', 'product', 'category', 'subject', 'place', 'layout', 'neighbour']; // what the browser's Back button remembers
 const MUST_ANSWER = ['title', 'clash', 'sentience', 'gameover'];
 
 export function createApp(game, sound) {
-  const ui = { tab: 'home', kind: null, product: null, category: null, place: null, layout: null, plan: {}, picks: [], drag: null, search: {}, past: [], future: [], selected: null, manage: null, dialog: null, dialogAt: 0, view: null, viewStage: null, walk: false, inPerson: false, device: null, devToolsOpen: false,
+  const ui = { tab: 'home', kind: null, product: null, category: null, subject: null, place: null, layout: null, neighbour: null, last: {}, plan: {}, picks: [], drag: null, search: {}, past: [], future: [], selected: null, manage: null, dialog: null, dialogAt: 0, view: null, viewStage: null, walk: false, inPerson: false, device: null, devToolsOpen: false,
     atTitle: false, live: null, window: null, meterLast: null, part: 0, pick: null, portrait: dialogs.portrait, settings: game.settings, mode: null, heir: false, tool: null, game: null, fiddled: null };
   let latest = null; // the last derive(), for the parts drawn every frame
   let world = null;
@@ -145,18 +145,20 @@ export function createApp(game, sound) {
     if (!sites.some((x) => x.id === ui.tab)) ui.tab = 'home';
     const news = { incidents: [visible(state).filter((i) => i.fixUntil === null).length, 'undecided'], auction: [state.auction.won.length, 'to collect'], natter: [state.calls.length, 'on the phone'], trent: [state.parcels.filter((p) => p.where === 'drive').length, 'on the drive'] };
     const site = siteOf(ui.tab);
-    render($('tabs'), sites.map(({ id, label }) => h('button', {
-      type: 'button', role: 'tab', id: `tab-${id}`, 'data-key': id, 'data-act': 'tab', 'data-arg': id, 'aria-controls': 'panel', title: label,
-      'aria-selected': String(ui.tab === id), tabindex: ui.tab === id ? 0 : -1, class: `site-${id}${id === lit && id !== ui.tab ? ' guide-here' : ''}`,
+    if (site.group) ui.last = { ...ui.last, [site.group]: ui.tab };
+    const [now, litTab] = [tabOf(ui.tab), lit && sites.some((x) => x.id === lit) ? tabOf(lit) : lit];
+    render($('tabs'), tabsFor(sites, ui.last).map(({ id, label, to }) => h('button', {
+      type: 'button', role: 'tab', id: `tab-${id}`, 'data-key': id, 'data-act': 'tab', 'data-arg': to, 'aria-controls': 'panel', title: label,
+      'aria-selected': String(now === id), tabindex: now === id ? 0 : -1, class: `site-${id}${id === litTab && id !== now ? ' guide-here' : ''}`,
     }, icon(id, 16), h('span', {}, label), news[id]?.[0] ? h('span', { class: 'badge' }, `${news[id][0]}`, h('span', { class: 'sr' }, ` ${news[id][1]}`)) : null)));
     const safe = trusted(site, state);
     render($('bar'),
       h('button', { type: 'button', class: 'nav-btn', 'data-act': 'back', 'aria-label': 'Back', 'aria-disabled': ui.past.length ? null : 'true', title: ui.past.length ? 'Back' : 'Nowhere to go back to' }, icon('back')),
       h('button', { type: 'button', class: 'nav-btn', 'data-act': 'forward', 'aria-label': 'Forward', 'aria-disabled': ui.future.length ? null : 'true', title: ui.future.length ? 'Forward' : 'Nowhere to go forward to' }, icon('forward')),
       h('p', { class: `address ${safe ? 'safe' : 'unsafe'}` }, h('span', { class: 'trust' }, safe ? icon('lock', 14) : '▲', h('span', {}, safe ? 'Secure' : 'Not secure, you signed it yourself')), h('span', { class: 'num' }, addressOf(site, ui))));
-    $('panel').setAttribute('aria-labelledby', `tab-${ui.tab}`);
+    $('panel').setAttribute('aria-labelledby', `tab-${tabOf(ui.tab)}`);
     $('panel').className = `site site-${ui.tab}`;
-    render($('panel'), h('div', { 'data-key': ui.tab, class: 'page' }, site.page(state, d, ui)));
+    render($('panel'), h('div', { 'data-key': ui.tab, class: 'page' }, groupNav(site, sites, lit), crumbs(site, ui), site.page(state, d, ui)));
   }
   /** Goes somewhere in the browser, remembering where it was. */
   function browse(to) {
@@ -197,7 +199,7 @@ export function createApp(game, sound) {
     const urgent = visible(game.state).find((i) => i.fixUntil === null);
     if (urgent && !tab) ui.tab = 'incidents';
     draw();
-    $(`tab-${ui.tab}`).focus({ preventScroll: true });
+    $(`tab-${tabOf(ui.tab)}`).focus({ preventScroll: true });
   }
   function leaveLaptop() {
     if (!world) return;
@@ -307,6 +309,13 @@ export function createApp(game, sound) {
   }
   /** What every page of the menu needs to know. */
   const about = () => ({ together: game.together, state: game.hasRun ? game.state : null, atTitle: ui.atTitle, saves: game.saves.info, walk: ui.walk });
+  function showSaves() {
+    if (game.hasRun && !game.together.visiting()) game.changed();
+    const runs = { aside: game.aside(), backup: game.backup() };
+    openLive('saves full', () => menus.savesDialog(about(), { ...runs, waiting: game.saves.waiting() }));
+  }
+  /** Straight into a run that has just been swapped for another. */
+  function intoRun(words) { startClock(); freshRun(); leaveTitle(); close(); draw(); toast(words, 'good'); }
   function showTogether() { openLive('together full', () => menus.togetherDialog(about(), game.together)); }
   function leaveTitle() {
     music.at('game');
@@ -324,9 +333,10 @@ export function createApp(game, sound) {
     openLive('character', () => dialogs.characterDialog({ ...fixed, pick: ui.pick, mode: ui.mode, heir: ui.heir }));
     attend();
   }
-  const board = { there: false, list: null, error: null, score: 0 };
+  const board = { there: false, list: null, error: null, posted: game.posted };
+  function scorePosted() { if (ui.dialog === 'board') { draw(); refreshOnline(); } }
   function showBoard() {
-    Object.assign(board, { there: online(), list: null, error: null, score: game.hasRun ? scoreOf(game.state) : 0 });
+    Object.assign(board, { there: online(), list: null, error: null });
     if (game.hasRun) game.changed();
     const list = readBoard(game.store);
     openLive('board full', () => dialogs.boardDialog(about(), { list, current: game.hasRun ? game.state.run : null, online: board }));
@@ -398,13 +408,11 @@ export function createApp(game, sound) {
     open('outcome', dialogs.outcomeDialog({ heading: `${choice === 'bodge' ? 'Bodged' : 'Ignored'}: ${titleOf(inc)}`, text: result.text, changes }));
   }
 
-  function download(name, text, type) {
-    const url = URL.createObjectURL(new Blob([text], { type }));
+  function downloadUrl(name, url) {
     const link = h('a', { href: url, download: name });
     document.body.append(link);
     link.click();
     link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   async function copy(text, done) {
     try {
@@ -418,15 +426,6 @@ export function createApp(game, sound) {
       box.select();
       toast('Your browser would not let me copy. The text is selected at the bottom, copy it yourself.', 'warn');
     }
-  }
-  function load(text) {
-    try { game.load(text); } catch (error) { open('import full', menus.importDialog(about(), error.message)); return; }
-    leaveTitle();
-    ui.selected = ui.manage = ui.viewStage = null;
-    if (world) place = 'garage';
-    close();
-    draw();
-    toast('Save loaded. The clock is paused.', 'good');
   }
 
   const split = (arg) => { const [a, b] = arg.split(':'); return [a, b]; };
@@ -461,6 +460,7 @@ export function createApp(game, sound) {
     recycleAll: () => run(game.do('recycleAll')),
     category: (id) => browse({ category: ui.category === id ? null : id }),
     place: (id) => browse({ place: id }),
+    subject: (id) => browse({ tab: 'learn', subject: id || null }),
     trentKind: (id) => { ui.search.trent = ''; clearSearch('trent'); browse({ kind: id || null, product: null }); },
     product: (id) => { ui.search.trent = ''; clearSearch('trent'); browse({ product: id }); },
     seeProduct: (id) => { ui.search.trent = ''; clearSearch('trent'); browse({ tab: 'trent', product: id }); },
@@ -618,7 +618,6 @@ export function createApp(game, sound) {
       try { await window.patch.signIn({ reason: 'keep_save' }); toast('Not signed in. Your run stays in this browser.', 'info'); } catch { toast('Patch would not open the door. Try again in a minute.', 'warn'); }
     },
     clash: (choice) => { game.choose(choice); freshRun(); draw(); if (ui.atTitle) showTitle(); else close(); toast('Settled. The other one is put aside, on the opening screen.', 'good'); },
-    clashFile: () => { const other = game.aside(); if (other) download('home-lab-put-aside.json', JSON.stringify(other), 'application/json'); },
     title: () => showTitle(),
     home: () => { ui.startTogether = false; showTitle(); },
     resume: () => {
@@ -651,23 +650,32 @@ export function createApp(game, sound) {
     pick: (id) => { ui.pick = id; attend(); draw(); },
     swapRun: () => { if (game.swap()) { freshRun(); leaveTitle(); close(); draw(); toast('Welcome back. The clock is paused.', 'good'); } },
     board: () => showBoard(),
-    postScore: async () => {
-      try {
-        const kept = await postOnline(board.score);
-        toast(kept === null ? 'Not signed in, so nothing was posted.' : `Posted. Your best on Patch is ${kept.toLocaleString('en-GB')}.`, kept === null ? 'warn' : 'good');
-        if (kept !== null) refreshOnline();
-      } catch { toast('Patch would not take the score. Try again in a minute.', 'warn'); }
-    },
     settings: () => open('settings full', menus.settingsDialog(about(), game.settings)),
     controls: () => open('controls full', menus.controlsDialog(about(), game.settings)),
     motion: () => openLive('motion full', () => menus.motionDialog(about(), game.settings, Boolean(world))),
-    saves: () => open('saves full', menus.savesDialog(about())),
+    saves: () => showSaves(),
+    ask: (id) => { if (menus.asks(id)) open('ask full', menus.askDialog(about(), id)); },
+    saveNow: async () => { game.changed(); await game.saves.flush(); if (game.saves.info.trouble) toast(dialogs.troubleText(game.saves.info.trouble), 'warn'); else toast('Saved. Patch has it.', 'good'); if (ui.dialog === 'saves') showSaves(); },
+    takeBackup: () => { game.changed(); game.takeBackup(); showSaves(); toast('Backed up. You have not tested it.', 'good'); },
+    restoreRun: () => { if (!game.restore()) { toast('There is no backup to restore.', 'warn'); return; } intoRun('Restored, from a backup, on purpose. The clock is paused.'); },
+    restartRun: () => { game.restart(); intoRun('One small computer, one shelf. Off you go again.'); },
+    forgetRun: (which) => { game.forget(which); showSaves(); toast('Deleted.', 'good'); },
+    wipeRuns: async () => { await game.wipe(); freshRun(); showTitle(); toast(game.saves.info.trouble ? 'Deleted here. Patch will be told as soon as it answers.' : 'All of it is gone. The garage is very quiet.', 'good'); },
     graphics: () => showGraphics(),
     graphicsReset: () => { for (const [key, value] of Object.entries(DEFAULTS)) game.set(key, value); setGraphic('gfx', 'auto'); },
     reload: async () => { if (game.hasRun) game.changed(); await game.saves.flush(); location.reload(); },
     credits: () => open('credits full', dialogs.creditsDialog(about())),
     close,
     tab: (id) => browse({ tab: id }),
+    siteHome: () => { for (const id of Object.keys(ui.search)) { ui.search[id] = ''; clearSearch(id); } browse({ kind: null, product: null, category: null, subject: null, place: null, layout: null, neighbour: null }); $('panel').scrollTop = 0; },
+    neighbour: (id) => { browse({ tab: 'street', neighbour: ui.neighbour === id ? null : id }); $('neighbour')?.scrollIntoView({ block: 'nearest' }); },
+    visit: (id) => run(game.do('visit', id)),
+    favour: (yes) => run(game.do('answerFavour', yes === 'yes')),
+    openStreet: (id) => { close(); openLaptop('street'); ui.neighbour = id; draw(); $('neighbour')?.scrollIntoView({ block: 'nearest' }); },
+    offAndOn: () => run(game.do('offAndOn')),
+    unqueue: (id) => run(game.do('unqueue', id)),
+    openLearning: () => { close(); openLaptop('learn'); },
+    digStretch: (n) => run(game.do('digStretch', Number(n))),
     select: (uid) => { ui.selected = uid === '' || Number(uid) === ui.selected ? null : Number(uid); if (ui.selected !== null && ui.tab !== 'home') browse({ tab: 'home' }); else draw(); if (ui.selected !== null) $('inspector')?.scrollIntoView({ block: 'nearest' }); },
     manage: (id) => { ui.manage = ui.manage === id ? null : id; draw(); },
     explain: (id) => open('explain', dialogs.explainDialog(id, game.state, derive(game.state))),
@@ -709,15 +717,11 @@ export function createApp(game, sound) {
         else if (game.together.info.trouble) toast(game.together.info.trouble, 'warn');
       });
     },
-    importAsk: () => open('import full', menus.importDialog(about(), '')),
-    importRun: async () => {
-      const file = $('import-file').files[0];
-      load(file ? await file.text() : $('import-text').value);
-    },
-    exportFile: () => { download(`home-lab-${game.state.seed.replace(/[^\w-]+/g, '-')}.json`, game.save(), 'application/json'); toast('Save file made.', 'good'); },
-    exportCopy: () => copy(game.save(), 'Save copied.'),
     copyReport: () => copy(report(), 'Post-mortem copied. Share it responsibly.'),
-    saveReport: () => download('post-mortem.txt', report(), 'text/plain'),
+    saveCard: () => { const { run, seed } = game.state; const url = cardPicture(game.state); if (url) downloadUrl(`home-lab-${(seed || run).replace(/[^\w-]+/g, '-')}.png`, url); else toast('This browser cannot draw the picture.', 'warn'); },
+    shareCard: async () => {
+      try { await navigator.share({ files: [await cardFile(game.state)], title: 'Home Lab Simulator' }); } catch (error) { if (error?.name !== 'AbortError') toast('Your browser would not share it. Save the picture instead.', 'warn'); }
+    },
   };
 
   /** Sound that belongs to this computer, and is heard at once. */
@@ -764,7 +768,7 @@ export function createApp(game, sound) {
     ended = false;
     if (world) { place = 'garage'; world.comeIn(); }
     ui.selected = ui.manage = ui.viewStage = ui.term = null;
-    Object.assign(ui, { tab: 'home', kind: null, product: null, category: null, place: null, layout: null, plan: {}, picks: [], search: {}, past: [], future: [] });
+    Object.assign(ui, { tab: 'home', kind: null, product: null, category: null, subject: null, place: null, layout: null, neighbour: null, plan: {}, picks: [], search: {}, past: [], future: [] });
   }
 
   function activate(node) {
@@ -772,7 +776,7 @@ export function createApp(game, sound) {
     // A dialog that has only just opened should not swallow a click meant for the lab.
     if (dialog.contains(node) && performance.now() - ui.dialogAt < 300) return;
     if (node.getAttribute('aria-disabled') === 'true') { toast(node.title || 'Not possible right now.', 'warn'); return; }
-    if (game.together.visiting() && ['newGame', 'quickStart', 'newMultiplayerGame', 'newRun', 'swapRun', 'importRun', 'importAsk', 'clash'].includes(name)) { toast('You are in somebody else\'s lab. Leave it first, from Together.', 'warn'); return; }
+    if (game.together.visiting() && ['newGame', 'quickStart', 'newMultiplayerGame', 'newRun', 'swapRun', 'takeBackup', 'restoreRun', 'restartRun', 'forgetRun', 'wipeRuns', 'clash'].includes(name)) { toast('You are in somebody else\'s lab. Leave it first, from Together.', 'warn'); return; }
     ACTIONS[name](arg);
   }
 
@@ -806,17 +810,28 @@ export function createApp(game, sound) {
     event.preventDefault();
     if (!MUST_ANSWER.includes(ui.dialog)) close();
   });
+  // A browser can shut a dialog without asking first, when Escape is pressed twice with nothing clicked in between.
+  dialog.addEventListener('close', () => {
+    if (dialog.open || !ui.dialog) return;
+    if (MUST_ANSWER.includes(ui.dialog)) dialog.showModal(); else close();
+  });
   document.addEventListener('keydown', (event) => {
     const { target, key } = event;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (key === 'Escape' && ui.dialog && !event.isComposing) {
+      event.preventDefault();
+      // The press that let go of the mouse, and so opened the menu, is not also the one that shuts it.
+      if (!event.repeat && performance.now() - ui.dialogAt > 200 && !MUST_ANSWER.includes(ui.dialog)) close();
+      return;
+    }
     if (target.getAttribute?.('role') === 'tab') {
-      const open = openSites(game.state, Boolean(world));
-      const at = open.findIndex((x) => x.id === ui.tab);
+      const open = tabsFor(openSites(game.state, Boolean(world)), ui.last);
+      const at = open.findIndex((x) => x.id === tabOf(ui.tab));
       const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: open.length - 1 }[key];
       if (to !== undefined) {
         event.preventDefault();
-        ACTIONS.tab(open[(to + open.length) % open.length].id);
-        $(`tab-${ui.tab}`).focus();
+        ACTIONS.tab(open[(to + open.length) % open.length].to);
+        $(`tab-${tabOf(ui.tab)}`).focus();
         return;
       }
     }
@@ -839,13 +854,15 @@ export function createApp(game, sound) {
       if (key === 'Enter' && !target.closest?.('button, a, summary, [tabindex="0"]')) { event.preventDefault(); ACTIONS.guideNext(); return; }
       if (key.toLowerCase() === 't' && game.settings.shortcuts) { event.preventDefault(); ACTIONS.guideSkip(); return; }
     }
+    // Out of a search box, and off the laptop with it. The terminal has its own way out: see termpage.js.
+    if (world && !ui.dialog && typing && place !== 'garage' && key === 'Escape' && target.id !== 'term-line') { event.preventDefault(); leaveLaptop(); return; }
     if (world && !ui.dialog && !typing) {
       const letter = key.toLowerCase();
       if (place === 'garage') {
         if (letter === 'e' && !event.repeat) { event.preventDefault(); ACTIONS.use(); return; }
         if (letter === 'r' && !event.repeat) { ACTIONS.useMore(); return; }
         if (letter === 'q' && !event.repeat) { ACTIONS.drop(); return; }
-        if (key === 'Escape') { ACTIONS.menu(); return; }
+        if (key === 'Escape') { event.preventDefault(); if (!event.repeat) ACTIONS.menu(); return; }
       } else if ((letter === 'e' && !event.repeat) || key === 'Escape') { event.preventDefault(); leaveLaptop(); return; }
     }
     if (game.settings.shortcuts && !typing && key.toLowerCase() === 'm' && !event.repeat) { const on = !game.settings.sound; game.set('sound', on); setSound('music', on); setSound('radio', on); toast(on ? 'Sound on' : 'Sound off'); for (const box of dialog.querySelectorAll('[data-setting="sound"], [data-setting="music"], [data-setting="radio"]')) box.checked = on; draw(); return; }
@@ -926,7 +943,7 @@ export function createApp(game, sound) {
   }
 
   return {
-    guideTarget, pad, latest: () => latest, animate, openWindow, savesChanged,
+    guideTarget, pad, latest: () => latest, animate, openWindow, savesChanged, scorePosted,
     draw, toast, next, showTitle, incidentStarted, attachWorld, openLaptop, openDevice, openIncident, done, showPrompt,
     walkMenu: () => { if (!ui.dialog && place === 'garage') ACTIONS.menu(); },
     walking: () => world !== null && place === 'garage',

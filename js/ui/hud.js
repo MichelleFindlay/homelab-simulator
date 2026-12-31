@@ -1,7 +1,7 @@
 // What you see while walking about: a few numbers, what needs doing, and what E would do.
 import { h, button } from './dom.js';
 import { money } from './format.js';
-import { clockText, dateText } from '../engine/calendar.js';
+import { clockText, dateText, durationText } from '../engine/calendar.js';
 import { goalProgress } from '../engine/actions.js';
 import { carried, parcelName } from '../engine/parcels.js';
 import { titleOf, visible } from '../engine/incidents.js';
@@ -13,6 +13,10 @@ import { friendOf } from '../engine/friends.js';
 import { incidentPlace } from './places.js';
 import { BALANCE } from '../data/balance.js';
 import { STAGES } from '../data/stages.js';
+import { studying } from '../engine/study.js';
+import { milestones } from '../engine/milestones.js';
+import { neighbourOf } from '../engine/neighbours.js';
+import { staying } from '../engine/stories.js';
 import { deviceNameOf } from './panels.js';
 
 /** The two or three things most worth doing now, most pressing first. */
@@ -21,13 +25,17 @@ export function tasks(state, d) {
   const holding = carried(state);
   if (holding) {
     const spot = holding.kind === 'hw' ? hardware.get(holding.id).spot : null;
-    const where = spot === 'house' ? 'It goes on the small shelf over the workbench, or indoors, over the washing machines' : spot === 'garden' ? 'Take it through the house to the garden. It goes by the shed' : holding.kind === 'cardboard' ? 'Take it out to the recycling bag, by the bin' : holding.kind !== 'job' ? (state.stage >= 4 ? 'Take it to the shelves or the rack' : 'Take it to the shelf') : holding.ready ? 'Take it to the repairs shelf to be paid' : 'Take it to the workbench';
+    const where = spot === 'house' ? 'It goes on the small shelf over the workbench, or indoors, over the washing machines' : spot === 'street' ? 'Take it to the shelf, and it will find its own way to the gate' : spot === 'garden' ? 'Take it through the house to the garden. It goes by the shed' : holding.kind === 'cardboard' ? 'Take it out to the recycling bag, by the bin' : holding.kind !== 'job' ? (state.stage >= 4 ? 'Take it to the shelves or the rack' : 'Take it to the shelf') : holding.ready ? 'Take it to the repairs shelf to be paid' : 'Take it to the workbench';
     out.push(['▪', `Carrying: ${parcelName(holding)}. ${where}.`]);
   }
   for (const inc of visible(state)) {
     const at = incidentPlace(inc);
     out.push(inc.fixUntil !== null ? ['◌', `${titleOf(inc)}: being fixed.`] : ['▲', `${titleOf(inc)}. Go to ${at.words ?? `the ${deviceNameOf(state, at.uid)}`}.`, 'warn']);
   }
+  const { knock } = state.neighbours;
+  if (knock) out.push(['▪', `${neighbourOf.get(knock.id).name} is at the door, about the internet. See Street, on the laptop.`]);
+  const { offer } = state.neighbours;
+  if (offer) out.push(['▪', `${neighbourOf.get(offer).name} has asked you for something. See Street, on the laptop.`]);
   const outside = state.parcels.filter((p) => p.where === 'drive').length;
   if (outside) out.push(['▪', `${outside === 1 ? 'A parcel is' : `${outside} parcels are`} on the drive.${state.doorOpen ? '' : ' Open the garage door.'}`]);
   const inside = state.parcels.filter((p) => p.where === 'garage').length;
@@ -46,9 +54,16 @@ export function tasks(state, d) {
   const goal = goalProgress(state);
   if (goal.met) out.push(['✓', goal.last ? 'You have outgrown this garage. See the laptop.' : `Ready to move to ${STAGES[state.stage].name}. Use the laptop.`]);
   if (!out.length) {
+    const soon = milestones(state, d).find((m) => !m.done);
+    const part = soon?.items.find((i) => i.have < i.need);
+    if (part) out.push(['○', `${soon.name}. ${part.label}: ${part.have} of ${part.need}.`]);
     const next = goal.items.find((i) => i.have < i.need);
-    if (next) out.push(['○', `${next.label}: ${next.money ? money(next.have) : next.have} of ${next.money ? money(next.need) : next.need} for ${goal.last ? 'the finish' : STAGES[state.stage].name}.`]);
+    if (next && !part) out.push(['○', `${next.label}: ${next.money ? money(next.have) : next.have} of ${next.money ? money(next.need) : next.need} for ${goal.last ? 'the finish' : STAGES[state.stage].name}.`]);
   }
+  const guest = staying(state);
+  if (guest) out.push(['◌', `${guest.name}: here for another ${durationText(Math.max(1, guest.left))}.`]);
+  const lesson = studying(state);
+  if (lesson) out.push(['◌', `Learning ${lesson.def.name}: ${durationText(Math.max(1, lesson.left))} left.${state.studyNext.length ? ` ${state.studyNext.length} more lined up.` : ''}`]);
   return out.slice(0, 4);
 }
 

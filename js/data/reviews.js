@@ -42,6 +42,8 @@ export const REVIEWS = {
   ups2u: [4, 'Beep', 'Beep. Beep. Beep.'],
   node1u: [5, 'Node 2', 'I am exactly as good as Node 1.'],
   shelf4u: [4, 'Wendy', 'Ninety terabytes. Filled it. Do not ask me with what.'],
+  streetcab: [5, 'A Man in a Van', 'Better than ours. Ours has a wasp.'],
+  edge2u: [4, 'Small Country, Formerly', 'Knew the way to everywhere. We miss it.'],
   generator: [2, 'The Whole Street', 'We have written to the council.'],
   solar: [4, 'Optimistic Oliver', 'Brilliant from 11 until 2, on the Tuesday.'],
   wallbattery: [5, 'Sunita', 'It is the most reliable member of the family.'],

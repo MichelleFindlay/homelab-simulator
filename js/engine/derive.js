@@ -2,7 +2,9 @@
 // Pure: it never changes the state, so the interface can call it freely.
 import { BALANCE } from '../data/balance.js';
 import { modeOf } from '../data/modes.js';
-import { characters, hardware, services, upgrades, incidents, stageOf } from './content.js';
+import { characters, hardware, mastered, services, upgrades, incidents, stageOf } from './content.js';
+import { SUBJECTS } from '../data/learning.js';
+import { MILESTONES } from '../data/milestones.js';
 import { powerStatus } from './power.js';
 import { generatorRunning } from './generator.js';
 import { driverMul } from './driver.js';
@@ -29,6 +31,8 @@ import { timeStatus } from './time.js';
 import { radioStatus } from './radio.js';
 import { poeStatus } from './poe.js';
 import { meshNode } from './mesh.js';
+import { ringStatus } from './ring.js';
+import { staying } from './stories.js';
 import { ispDemand, ispIncome, ispReady } from './isp.js';
 
 const MULTIPLIERS = ['heatMul', 'noiseMul', 'fixTimeMul', 'incomeMul', 'repMul', 'dustMul', 'deliveryMul', 'jobMul', 'carryMul', 'circuitMul', 'solarMul', 'exportMul', 'genNoiseMul'];
@@ -72,6 +76,9 @@ export function derive(state) {
   addMods(mods, characters.get(state.character)?.effects);
   addMods(mods, modeOf(state).effects);
   for (const id of state.upgrades) addMods(mods, upgrades.get(id).effects);
+  for (const m of MILESTONES) if (state.milestones[m.id] !== undefined) addMods(mods, m.effects);
+  addMods(mods, staying(state)?.effects);
+  for (const id of mastered(state)) addMods(mods, SUBJECTS[id].bonus);
   for (const item of state.hw) if (item.status !== 'failed') addMods(mods, hardware.get(item.id).effects);
 
   mods.fixTimeMul *= driverMul(state);
@@ -162,7 +169,7 @@ export function derive(state) {
   const d = {
     stage, mods, dust, impacts, power, pool: poolStatus(state, usage), cluster: clusterStatus(state), temp, throttled, noise, network, hosts,
     storage: storageStatus(state, usage), shelf: packLab(state),
-    services: status, time, radio, poe, security, access, climate, friends, garden, income, potential, repPerDay, chaosPerDay,
+    services: status, time, radio, poe, ring: ringStatus(state), security, access, climate, friends, garden, income, potential, repPerDay, chaosPerDay,
     net: income + BALANCE.wagePerMonth - power.monthlyCost - network.monthlyCost + climate.saving,
   };
   d.weather = weatherAt(state);

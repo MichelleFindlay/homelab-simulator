@@ -33,6 +33,14 @@ import { PLACES_TO_BE } from '../data/cat.js';
 import { TONES } from '../data/narrator.js';
 import { STREET } from './finales.js';
 import { ISP_MAX_HOMES } from '../data/isp.js';
+import { STUDY_QUEUE } from '../data/learning.js';
+import { TEMPER } from '../data/neighbours.js';
+import { MILESTONES } from '../data/milestones.js';
+import { neighbourOf } from './neighbours.js';
+import { STORY } from '../data/stories.js';
+import { favourOf, storyOf } from './stories.js';
+import { knowsSoon, lessonHours } from './study.js';
+import { STRETCHES } from '../data/ring.js';
 import { ATTIC_ACTIONS_PER_VISIT, ATTIC_CABLE_STEPS, ATTIC_UPGRADES } from '../data/attic.js';
 import { GAME_ID, SAVE_VERSION, newGame } from './state.js';
 
@@ -146,9 +154,9 @@ export function importSave(text) {
   };
   s.nodes = [...new Set(list(raw.nodes))].filter(isHost);
   s.pool = { disks: [...new Set(list(raw.pool?.disks))].filter(isDisk), gather: raw.pool?.gather === true };
-  s.drills = { power: numOrNull(raw.drills?.power), node: numOrNull(raw.drills?.node) };
+  s.drills = { power: numOrNull(raw.drills?.power), node: numOrNull(raw.drills?.node), line: numOrNull(raw.drills?.line) };
   const { drill } = raw;
-  s.drill = isObject(drill) && (drill.kind === 'power' || (drill.kind === 'node' && isHost(drill.uid))) ? { kind: drill.kind, uid: drill.kind === 'node' ? drill.uid : null, from: num(drill.from, s.hour), until: num(drill.until, s.hour), down: list(drill.down).filter((id) => services.has(id)) } : null;
+  s.drill = isObject(drill) && (drill.kind === 'power' || drill.kind === 'line' || (drill.kind === 'node' && isHost(drill.uid))) ? { kind: drill.kind, uid: drill.kind === 'node' ? drill.uid : null, from: num(drill.from, s.hour), until: num(drill.until, s.hour), down: list(drill.down).filter((id) => services.has(id)) } : null;
   s.people = numbersLike(raw.people, s.people);
   for (const id of Object.keys(s.people)) s.people[id] = Math.min(100, Math.max(0, s.people[id]));
   for (const key of ['debt', 'patch', 'kettle']) s[key] = meter(key);
@@ -269,6 +277,44 @@ function later(s, raw, seenUids) {
     customers: whole(raw.isp?.customers, ISP_MAX_HOMES),
     request: raw.isp?.request === true,
     nextRequestAt: Math.max(0, num(raw.isp?.nextRequestAt, 0)),
+  };
+  const stretch = (n) => Number.isInteger(n) && n >= 1 && n <= STRETCHES;
+  // Only a trench with no gaps in it counts, dug from one end or the other.
+  const dug = [];
+  for (const n of list(raw.ring?.dug)) if (stretch(n) && !dug.includes(n) && (n === 1 || n === STRETCHES || dug.includes(n - 1) || dug.includes(n + 1))) dug.push(n);
+  s.ring = {
+    dug,
+    dig: stretch(raw.ring?.dig?.n) && !dug.includes(raw.ring.dig.n) ? { n: raw.ring.dig.n, until: Math.min(s.hour + 48, num(raw.ring.dig.until, s.hour)) } : null,
+    cuts: Object.fromEntries(Object.entries(numberMap(raw.ring?.cuts)).filter(([n]) => dug.includes(Number(n)))),
+  };
+  const lesson = Object.hasOwn(raw.study ?? {}, 'id') ? upgrades.get(raw.study.id) : null;
+  s.study = lesson?.subject && !s.upgrades.includes(lesson.id) ? { id: lesson.id, until: Math.min(s.hour + lessonHours(lesson), num(raw.study.until, s.hour)) } : null;
+  s.studyNext = [];
+  if (s.study) for (const id of list(raw.studyNext)) {
+    const def = upgrades.get(id);
+    if (def?.subject && s.studyNext.length < STUDY_QUEUE && !s.upgrades.includes(id) && !knowsSoon(s, id) && (!def.after || s.upgrades.includes(def.after) || knowsSoon(s, def.after))) s.studyNext.push(id);
+  }
+  const n = raw.neighbours;
+  s.neighbours = {
+    mood: Object.fromEntries(Object.entries(numberMap(n?.mood)).filter(([id]) => neighbourOf.has(id)).map(([id, m]) => [id, range(m, 0, 100, 50)])),
+    dark: list(n?.dark).filter((id) => neighbourOf.has(id)).slice(0, neighbourOf.size),
+    knock: neighbourOf.has(n?.knock?.id) ? { id: n.knock.id, until: Math.min(s.hour + TEMPER.patience, num(n.knock.until, s.hour)) } : null,
+    nextAt: Math.min(s.hour + TEMPER.between * 2, Math.max(0, num(n?.nextAt, 0))), visitAt: Math.min(s.hour + TEMPER.visitEvery, Math.max(0, num(n?.visitAt, 0))),
+    stories: Object.fromEntries(Object.entries(isObject(n?.stories) ? n.stories : {}).filter(([id, v]) => storyOf.has(id) && isObject(v)).map(([id, v]) => [id, { told: whole(v.told, storyOf.get(id).parts.length), next: Math.min(s.hour + STORY.again, Math.max(0, num(v.next, 0))) }])),
+    offer: null, favour: null,
+  };
+  const { neighbours } = s;
+  if (favourOf(n?.favour?.id) && neighbours.stories[n.favour.id]) neighbours.favour = { id: n.favour.id, until: Math.min(s.hour + favourOf(n.favour.id).hours, num(n.favour.until, s.hour)) };
+  if (favourOf(n?.offer) && neighbours.stories[n.offer] && !neighbours.favour) neighbours.offer = n.offer;
+  s.milestones = Object.fromEntries(Object.entries(numberMap(raw.milestones)).filter(([id]) => MILESTONES.some((m) => m.id === id)));
+  // A run from before there were milestones starts collecting them at the stage it is in.
+  s.milestoneFrom = isObject(raw.milestones) ? whole(raw.milestoneFrom, lastStage) || 1 : s.stage;
+  const r = raw.record;
+  const outage = (v) => (isObject(v) ? { hours: whole(v.hours), most: whole(v.most, services.size), why: incidents.has(v.why) ? v.why : null } : null);
+  s.record = {
+    up: whole(r?.up), total: whole(r?.total), out: outage(r?.out), worst: isObject(r?.worst) ? { ...outage(r.worst), at: num(r.worst.at, 0) } : null,
+    blame: list(r?.blame).filter((x) => isObject(x) && typeof x.name === 'string' && x.n >= 1 && (Number.isInteger(x.who) || typeof x.who === 'string')).slice(0, 160).map((x) => ({ who: typeof x.who === 'string' ? x.who.slice(0, 60) : x.who, name: x.name.slice(0, 60), n: whole(x.n, 9999) })),
+    cause: incidents.has(r?.cause) ? r.cause : null, trent: range(r?.trent, 0, 1e9, 0),
   };
   s.declined = Object.fromEntries(Object.entries(numberMap(raw.declined)).filter(([id]) => Object.hasOwn(CHOICES, id)));
   s.heir = whole(raw.heir, 999);

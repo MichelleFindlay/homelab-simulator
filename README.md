@@ -8,17 +8,21 @@ Home Lab Simulator is a first-person management game that runs in a web browser.
 
 ## What is in it
 
-- **Five stages**, from The Pi to Resilience, all in one garage you can walk around, with the house, the garden and the attic attached.
-- **89 services** to install, with real limits: memory, disks, watts, heat, noise and upload speed.
+- **Six stages**, from The Pi to The Exchange, all in one garage you can walk around, with the house, the garden and the attic attached.
+- **96 services** to install, with real limits: memory, disks, watts, heat, noise and upload speed.
 - **Incidents** you can Fix, Bodge or Ignore. Each has a cost, and Ignore sometimes works.
 - **Clusters, storage pools, backups and power** that behave like the real thing. Pull the plug yourself and find out.
 - **A listening post and a village mesh**: a cheap USB radio, a live map of the aeroplanes overhead, pictures from the weather satellites, next door's doorbell, and four people to text when everything else is off.
+- **A street to wire up**: buy a green cabinet, dig a ring of fibre round both sides of the road, and sign up the neighbours. Somebody will put a digger through it. If the ring is closed, nobody notices.
+- **Evening classes**: 50 lessons in seven subjects, from leaving vim to talking to the council. They cost Reputation and take from hours to days. Line up three more behind the one you are on. The books pile up on the bench, and each finished subject puts a certificate on the wall.
+- **Neighbours**: 24 of them, on your own fibre at the last stage, with names, habits and complaints. Twelve of them have a story to tell over a few visits, and some would like you to look after something in the garage.
+- **Your own bad luck**: each seed has its own favourite troubles, and its own machines that were made on a Friday.
 - **Networking with consequences**: 4G and satellite backups for when somebody digs up the cable, 10-gigabit fibre with plugs that do not quite fit, and one PoE switch that every camera and access point depends on.
 - **A smart home** with more than a hundred things to make smart, and a household that remembers the light switches.
 - **The Volt Face XL**, a seven-seat electric car that is also the biggest battery in the house, until somebody drives it to the shops.
 - **The Spaghettron 3000**, a 3D printer that shows its odds, and then beats them.
 - **Four Meters to watch**: Reputation, Sanity, Household Approval and Chaos. Several of the 12 endings are about letting one of them go.
-- **Playing together** and leaderboards, when the game is played on [Patch](https://patch.gg).
+- **Playing together** and leaderboards, when the game is played on [Patch](https://patch.gg). Your best score is posted by itself.
 
 ## Run it
 
@@ -32,7 +36,7 @@ python3 -m http.server 8000
 
 Then open <http://localhost:8000>. You need a browser with WebGL. If 3D is too much for the computer, turn off "Walk around the garage" in Settings and play from the laptop.
 
-Runs are saved in the browser. The menu can also save one to a file.
+On Patch, Patch keeps your runs, a backup and the run you put aside, on any device you sign in on. Elsewhere, this browser keeps them. Saves, in the menu, backs up, restores, starts again and deletes.
 
 ## Controls
 

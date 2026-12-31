@@ -20,4 +20,6 @@ export const ACTIVITIES = [
     hint: 'Twelve hours with no mains, on purpose. Passes if nothing goes down. Sanity −4', log: '' },
   { id: 'nodedrill', name: 'Pull the plug on a server', stage: 5, cost: 0, cooldownDays: 4, needsService: 'hamgr', effects: { sanity: -4 }, special: 'nodeDrill',
     hint: 'Takes away the busiest one in the cluster for twelve hours. Passes if nothing stays down. Sanity −4', log: '' },
+  { id: 'linedrill', name: 'Pull out the main line', stage: 6, cost: 0, cooldownDays: 4, effects: { sanity: -4 }, special: 'lineDrill',
+    hint: 'Twelve hours without the good cable, on purpose. Passes if nothing goes down. Sanity −4', log: '' },
 ];

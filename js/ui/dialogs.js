@@ -16,13 +16,14 @@ import { titleOf } from '../engine/incidents.js';
 import { shell } from './menu.js';
 import { canType } from '../engine/terminal.js';
 import { postMortem } from '../engine/postmortem.js';
+import { canShareCard, cardPicture, cardWords } from './card.js';
 import { effectFacts, facts, incidentAbout, incidentChoices } from './panels.js';
 
 const title = (text) => h('h2', { id: 'dialog-title', tabindex: '-1' }, text);
 
 export const personName = (state) => state.player || characters.get(state.character)?.name || 'Somebody';
 /** One line about a run, for the buttons that carry on with it. */
-const runLine = (state) => `${personName(state)}, ${STAGES[state.stage - 1].name}, ${dateText(state.hour)}, ${money(Math.floor(state.money))}`;
+export const runLine = (state) => `${personName(state)}, ${STAGES[state.stage - 1].name}, ${dateText(state.hour)}, ${money(Math.floor(state.money))}`;
 
 /** A character's picture, or a blank for runs from before there were any. */
 export function portrait(id, label = '') {
@@ -32,7 +33,7 @@ const BLANK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' view
 
 // ---- Who is keeping the run ----
 export const troubleText = (trouble) => ({
-  too_big: 'Patch says this save is too big to keep. Use Menu, Save to a file.',
+  too_big: 'Patch has run out of room for your runs, so nothing new is being saved. Delete the backup or the run put aside, in Saves.',
   not_signed_in: 'Patch has signed you out, so nothing is being saved. Sign in again from the menu.',
 }[trouble] ?? 'Patch is not answering, so your run is only saved on this computer. It will keep trying.');
 /** One line on where the run is, so nobody has to wonder. */
@@ -54,7 +55,7 @@ export function clashDialog({ clash, where }, aside) {
     title('Two Runs, One of You'),
     h('p', {}, `The run on this computer and the one ${where === 'account' ? 'in your Patch account' : 'Patch is keeping'} have gone different ways. Both think they are in charge. Pick the one to carry on with. The other is put aside, not lost.`),
     h('div', { class: 'title-menu' }, card('Carry on with this computer\'s', mine, 'mine'), card(where === 'account' ? 'Carry on with the one in your account' : 'Carry on with the one Patch has', theirs, 'theirs')),
-    aside ? h('div', { class: 'aside-note' }, h('p', {}, `There is only room to put one run aside, and there is one there already (${runLine(aside)}). It will be replaced.`), button('Save that one to a file first', 'clashFile', { small: true })) : null,
+    aside ? h('div', { class: 'aside-note' }, h('p', {}, `There is only room to put one run aside, and there is one there already (${runLine(aside)}). It will be replaced.`)) : null,
   ];
 }
 
@@ -74,7 +75,7 @@ export function titleDialog({ run, aside, message, saves, tune }) {
       aside ? choice(live ? 'Swap to the run you put aside' : 'Bring back the run you put aside', runLine(aside), 'swapRun') : null,
       choice('Play together', 'Invite friends, join a lab, or find a group', 'together'),
       choice('Leaderboard', null, 'board')),
-    h('div', { class: 'row' }, button('Graphics', 'graphics', { small: true }), button('Settings', 'settings', { small: true }), button('Load a save file', 'importAsk', { small: true }), button('Credits', 'credits', { small: true }), button(tune ? '♪ Music on' : '♪ Music off', 'music', { small: true, attrs: { 'aria-pressed': String(tune) } })),
+    h('div', { class: 'row' }, button('Graphics', 'graphics', { small: true }), button('Settings', 'settings', { small: true }), button('Saves', 'saves', { small: true }), button('Credits', 'credits', { small: true }), button(tune ? '♪ Music on' : '♪ Music off', 'music', { small: true, attrs: { 'aria-pressed': String(tune) } })),
     keeper(saves),
   ];
 }
@@ -96,11 +97,14 @@ export function characterDialog({ pick, name, seed, run, aside, mode, heir }) {
     h('fieldset', { class: 'picker', 'data-key': 'mode' }, h('legend', {}, 'How seriously are you taking this?'), MODES.map((m) => h('button', { type: 'button', class: 'pick-card', 'data-key': m.id, 'data-act': 'mode', 'data-arg': m.id, 'aria-pressed': String(m.id === mode) }, h('b', {}, m.name), h('span', {}, m.desc), h('span', { class: 'num' }, `Score ×${m.score}`)))),
     old ? h('button', { type: 'button', class: 'pick-card heir', 'data-key': 'heir', 'data-act': 'heir', 'aria-pressed': String(Boolean(heir)) }, h('b', {}, 'New Game+: take over the last lab'), h('span', {}, `The person before you (${runLine(old)}) left some kit, some very old temporary fixes and no documentation.`)) : null,
     h('details', { 'data-key': 'seed' }, h('summary', {}, 'Seed'), h('label', { class: 'field' }, h('span', { class: 'dim' }, 'The same seed, character and decisions give the same run.'), h('input', { id: 'seed', type: 'text', maxlength: 40, value: seed, autocomplete: 'off', spellcheck: 'false' }))),
-    live ? h('p', { class: 'aside-note', 'data-key': 'aside' }, `Your current run (${runLine(run)}) will be put aside. You can bring it back from the opening screen.${aside ? ` It takes the place of the one already there (${runLine(aside)}), so save that one to a file first if you want it.` : ''}`) : null,
+    live ? h('p', { class: 'aside-note', 'data-key': 'aside' }, `Your current run (${runLine(run)}) will be put aside. You can bring it back from the opening screen.${aside ? ` It takes the place of the one already there (${runLine(aside)}), which will be gone.` : ''}`) : null,
     h('div', { class: 'row', 'data-key': 'go' }, button(live ? 'Start the new game' : 'Start', 'newRun', { kind: 'primary' }), button('Back', 'home')),
   ];
 }
 
+/** Nobody has to press anything: the best score goes up by itself. */
+const postedLine = ({ state, best }) => (state === 'guest' ? h('div', { class: 'row' }, h('span', { class: 'dim' }, 'You are playing as a guest, so your score is not up here.'), button('Sign in to Patch', 'signIn', { kind: 'primary' }))
+  : h('p', { class: state === 'failed' ? 'status warn' : 'dim' }, state === 'posted' ? `Your best is posted by itself. Patch has you at ${best.toLocaleString('en-GB')}.` : state === 'failed' ? '▲ Patch would not take your score just now. It will be tried again by itself.' : 'Your best score is posted by itself, as you play.'));
 export function boardDialog(ctx, { list, current, online }) {
   const reached = (e) => (e.ending ? ENDINGS[e.ending].title : e.run === current ? `${STAGES[e.stage - 1].name}, still going` : STAGES[e.stage - 1].name);
   return shell(ctx, 'board', 'Leaderboard', [
@@ -115,7 +119,7 @@ export function boardDialog(ctx, { list, current, online }) {
       : online.error ? h('p', { class: 'status warn' }, `▲ ${online.error}`)
         : !online.list ? h('p', { class: 'dim' }, 'Asking Patch')
           : online.list.length ? h('table', { class: 'board' }, h('tbody', {}, online.list.map((e) => h('tr', {}, h('td', { class: 'num' }, String(e.rank)), h('td', {}, h('b', {}, e.name)), h('td', { class: 'num' }, e.score.toLocaleString('en-GB')))))) : h('p', { class: 'empty' }, 'Nobody yet.'),
-    online.there && online.score ? h('div', { class: 'row' }, button(`Post my ${online.score.toLocaleString('en-GB')} to Patch`, 'postScore', { kind: 'primary' })) : null,
+    online.there ? postedLine(online.posted) : null,
   ]);
 }
 
@@ -183,13 +187,13 @@ export function explainDialog(id, state, d) {
   return [title(body[0]), body[1], h('p', { class: 'dim' }, body[2]), h('div', { class: 'row' }, button('Close', 'close', { kind: 'primary' }))];
 }
 
-export const GARAGE_MODELS = ['City Bicycle', 'Push Lawn Mower', 'Fridge Freezer', 'Field Workbench', 'Tool Case', 'Tire', 'Cardboard Delivery Box', 'Garden Hoe', 'Laptop', 'Boxy Delivery Van', 'Clipped Boundary Hedge Run', 'Cat', 'Birch Tree', 'Apple Tree', 'Family Crossover SUV', 'Roll-Out Wheelie Bin', 'Round Jetted Suite Tub', 'Backyard Barbecue Grill', 'Backyard Garden Shed', 'Chicken Coop'];
+export const GARAGE_MODELS = ['Hardback Book', 'Pupil Backpack', 'City Bicycle', 'Push Lawn Mower', 'Fridge Freezer', 'Field Workbench', 'Tool Case', 'Tire', 'Cardboard Delivery Box', 'Garden Hoe', 'Laptop', 'Boxy Delivery Van', 'Clipped Boundary Hedge Run', 'Cat', 'Birch Tree', 'Apple Tree', 'Family Crossover SUV', 'Roll-Out Wheelie Bin', 'Round Jetted Suite Tub', 'Backyard Barbecue Grill', 'Backyard Garden Shed', 'Chicken Coop'];
 
 export function creditsDialog(ctx) {
   return shell(ctx, 'settings', 'Credits', [
     h('p', {}, 'The garage, the drive and the garden use these low-poly models by Polyfork, from Patch\'s asset library:'),
     h('ul', {}, GARAGE_MODELS.map((name) => h('li', {}, name))),
-    h('p', { class: 'dim' }, 'Licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Posed and lit, not otherwise changed, except that the SUV has been repainted. Links to each one are in CREDITS.md.'),
+    h('p', { class: 'dim' }, 'Licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0). Posed and lit, not otherwise changed, except that the SUV and the books have been repainted. Links to each one are in CREDITS.md.'),
     h('p', { class: 'dim' }, 'The people are from Kenney\'s Mini Characters and the furniture is from Kenney\'s Furniture Kit, both CC0. The furniture has been repainted.'),
     h('p', {}, 'Music, on the opening screen and on the radio:'),
     h('ul', {}, STATIONS.map((x) => h('li', {}, `${x.track}${/MacLeod/.test(x.track) ? ' (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 (creativecommons.org/licenses/by/4.0)' : ' (OpenGameArt.org), CC0'}`))),
@@ -216,10 +220,12 @@ export function holidayDialog({ title: heading, lines, text }) {
 
 export function gameOverDialog(state) {
   const pm = postMortem(state);
+  const picture = cardPicture(state);
   return [
     h('p', { class: 'eyebrow' }, `Post-mortem, ${pm.severity}`),
     title(pm.title), h('p', { class: 'outcome' }, pm.text),
-    h('div', { class: 'row' }, button('Copy the post-mortem', 'copyReport', { kind: 'primary' }), button('Save it as a file', 'saveReport'), button('New game', 'newGame'), button('Leaderboard', 'board'), button('Opening screen', 'title')),
+    picture ? h('img', { class: 'end-card', src: picture, width: 1200, height: 675, alt: cardWords(state) }) : null,
+    h('div', { class: 'row' }, picture && canShareCard() ? button('Share the picture', 'shareCard', { kind: 'primary' }) : null, picture ? button('Save the picture', 'saveCard', { kind: canShareCard() ? '' : 'primary' }) : null, button('Copy the post-mortem', 'copyReport'), button('New game', 'newGame'), button('Leaderboard', 'board'), button('Opening screen', 'title')),
     h('h3', {}, `Score: ${scoreOf(state).toLocaleString('en-GB')}`),
     h('table', {}, h('tbody', {}, scoreParts(state).map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', { class: 'num' }, v.toLocaleString('en-GB')))))),
     h('h3', {}, 'Root cause'), h('p', { class: 'root-cause' }, pm.rootCause),

@@ -44,8 +44,27 @@ export async function readOnline() {
   const page = await window.patch.leaderboard(STAT, { limit: 25 });
   return page.entries.map(({ rank, player, value }) => ({ rank, name: player.name || player.handle, score: value }));
 }
-/** Asks the player to sign in first if need be. Returns the score Patch kept, or null if they would rather not. */
-export async function postOnline(score) {
-  if (!await window.patch.getPlayer({ signIn: true, reason: 'post_score' })) return null;
-  return window.patch.score(STAT, score);
+const POST_EVERY = 120000; // milliseconds between posts, while a score is only creeping up
+/**
+ * Puts a player's best score on the shared board by itself. Guests have nowhere to put one, so nothing is sent, and nobody is asked to sign in for it.
+ * info.state: off (not on Patch) | guest | posted | failed. info.best: what Patch has kept. onChange: called when either is different.
+ */
+export function createPoster({ patch = () => window.patch, now = () => Date.now(), onChange = () => {} } = {}) {
+  const info = { state: 'off', best: 0 };
+  let [busy, next] = [false, 0];
+  return {
+    info,
+    /** now: true for a moment worth posting at once, such as the end of a run. */
+    async offer(score, urgent = false) {
+      const p = patch();
+      if (busy || !p?.has?.('data') || !(score > info.best) || (!urgent && now() < next)) return;
+      busy = true;
+      next = now() + POST_EVERY;
+      try {
+        if (await p.getPlayer()) { info.best = Math.max(score, Number(await p.score(STAT, score)) || 0); info.state = 'posted'; } else info.state = 'guest';
+      } catch { info.state = 'failed'; }
+      busy = false;
+      onChange(info);
+    },
+  };
 }

@@ -1,12 +1,15 @@
 // The lab itself in three dimensions: furniture for the stage, every device you own, its lights and cables, and boxes.
 // Positions come from the engine's own packing, so a full shelf here is a full shelf there.
+import { staying } from '../engine/stories.js';
 import * as T from '../vendor/three.module.min.js';
 import { box, cylinder, paint } from './garage.js';
 import { colour } from './bake.js';
 import * as tex from './textures.js';
 import { CABLES, CELL, FIBRE, UNIT, BAY, patchLeads } from '../ui/rack.js';
 import { deviceStatus } from '../ui/format.js';
-import { hardware, nameOf, stageOf } from '../engine/content.js';
+import { hardware, mastered, nameOf, stageOf, upgrades } from '../engine/content.js';
+import { SUBJECTS } from '../data/learning.js';
+import { CABINET, STOPS, STRETCHES } from '../data/ring.js';
 import { NOTES, NOTE_COLOURS } from '../data/notes.js';
 import { hashSeed } from '../engine/rng.js';
 import { isHeavy, parcelName } from '../engine/parcels.js';
@@ -43,6 +46,8 @@ export function labColliders(state) {
   if (state.stage > 1) out.push({ x0: -0.98, x1: 0.42, z0: 0, z1: 0.56 });
   if (state.hw.some((x) => hardware.get(x.id).spot === 'outside')) out.push({ x0: -3.45, x1: -2.45, z0: 8.35, z1: 9.35 });
   if (state.hw.some((x) => hardware.get(x.id).spot === 'roof')) out.push({ x0: -3.5, x1: -3.0, z0: 7.0, z1: 7.7 });
+  if (state.hw.some((x) => hardware.get(x.id).spot === 'street')) out.push({ x0: CABINET.x - 0.24, x1: 3.6, z0: CABINET.z - 0.5, z1: CABINET.z + 0.5 });
+  if (staying(state)) out.push({ x0: -3.6, x1: GUEST.x + 0.3, z0: GUEST.z - 0.28, z1: GUEST.z + 0.28 });
   if (state.pile.length > 2) out.push({ x0: 1.3, x1: 2.2, z0: 5.95, z1: 6.7 });
   if (stageOf(state).rackU) out.push({ x0: 0.55, x1: 1.38, z0: 0, z1: 0.62 });
   if (state.upgrades.includes('crashcart')) out.push({ x0: CART.x - 0.22, x1: 3.6, z0: CART.z - 0.27, z1: CART.z + 0.27 });
@@ -101,6 +106,23 @@ export function parcelMesh(parcel) {
   o.userData.size = size;
   return o;
 }
+
+// Where books pile up: on the bench first, and then on the floor beside it, like everything else.
+const THICK = 0.042;
+const BOOKS = [{ x: -2.44, y: 0.868, z: 0.3, most: 6 }, { x: -2.72, y: 0.868, z: 0.58, most: 6 }, { x: -3.38, y: 0, z: 0.28, most: 16 }, { x: -3.38, y: 0, z: 0.6, most: 40 }];
+const GUEST = { x: -3.26, z: 2.36 }; // the corner by the hot drinks, where neighbours leave things
+const SUBJECT_INK = { net: '#3f78b5', shell: '#4c5257', safe: '#b04a3a', ops: '#3f8a63', hands: '#c98a2f', people: '#8a5aa3', self: '#4aa3a0' };
+const bookPaper = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+/** The book from the library, with its cover in the colour of the subject. The pages and the ribbon stay as they were. */
+function bookShape(from, ink) {
+  const book = from.clone();
+  const colours = book.attributes.color;
+  const cover = new T.Color(ink);
+  for (let i = 0; i < colours.count; i++) if (colours.getX(i) < 0.2) colours.setXYZ(i, cover.r, cover.g, cover.b);
+  return book.translate(0, -0.1175, 0); // so that it turns about its middle
+}
+const certificates = new Map();
+const certificateFor = (id) => { if (!certificates.has(id)) certificates.set(id, tex.certificate(SUBJECTS[id].name, SUBJECT_INK[id])); return certificates.get(id); };
 
 export function createLab(scene, models = {}) {
   let group = null;
@@ -207,7 +229,7 @@ export function createLab(scene, models = {}) {
   function sync(state, d) {
     const routerLevel = !d.power.on ? 'off' : !d.network.up ? 'bad' : d.network.congested ? 'warn' : 'ok';
     const levels = state.hw.map((item) => deviceStatus(state, d, item).level);
-    const next = JSON.stringify([state.stage, routerLevel, state.links[0], Math.round(state.chaos / 12), state.temps.length, Math.round(state.debt / 9), Math.round(d.dust * 6), state.pile.map((p) => p.uid), Math.min(24, state.cardboard), state.upgrades.length, state.generator.on, pigeonOn(state), state.fibre.uids, d.poe.loads.map((x) => x.on), state.hw.map((h, i) => [h.uid, h.id, levels[i], Math.round(h.dust * 5), h.name])]);
+    const next = JSON.stringify([state.stage, routerLevel, state.links[0], Math.round(state.chaos / 12), state.temps.length, Math.round(state.debt / 9), Math.round(d.dust * 6), state.pile.map((p) => p.uid), Math.min(24, state.cardboard), state.upgrades.length, state.generator.on, pigeonOn(state), state.fibre.uids, state.ring, state.neighbours.favour?.id, d.ring.dark, d.ring.homes, d.poe.loads.map((x) => x.on), state.hw.map((h, i) => [h.uid, h.id, levels[i], Math.round(h.dust * 5), h.name])]);
     if (next === signature) return false;
     signature = next;
     clear();
@@ -262,6 +284,7 @@ export function createLab(scene, models = {}) {
     row(state, d, device, spots);
 
     spotted(state, levels, d);
+    pavement(state, d);
 
     // Cables: everything to the biggest switch, and that to the router.
     const port = ROUTERS[routerSize(state)];
@@ -273,7 +296,8 @@ export function createLab(scene, models = {}) {
     const glass = near.find((p) => p.def.tags.includes('tengig'));
     // Every bodge adds a little more, and none of it is ever taken out again.
     const mess = state.chaos / 100 + Math.min(1, state.temps.length / 14);
-    const sag = 0.05 + mess * 0.17;
+    // The first shelf is right above the laptop, so nothing hangs far off that one.
+    const sag = stage.n === 1 ? 0.05 + mess * 0.02 : 0.05 + mess * 0.17;
     const end = hub ?? { ...router, w: 0, h: 0 };
     near.forEach((p, i) => {
       const to = p === hub ? { ...router, w: 0, h: 0 } : end;
@@ -307,10 +331,12 @@ export function createLab(scene, models = {}) {
       cylinder(group, 0.04, 0.025, x, 2.985, z, paint.dark);
       cable([[x, 3, z], [x, 2.85, z], [x + 0.012, (2.85 + low) / 2, z], stage.rackU ? [x, low, z + 0.02] : [-1.04, low, 0.2]], GARDEN, 0.013);
     }
-    strays(state, near, mess, end, place, mid, width);
+    strays(state, near, mess, place, mid, width);
     notes(state, near, place, mid, width);
     fluff(d.dust, place, mid, width);
     heap(state);
+    library(state);
+    guest(state);
     if (mount) {
       // Up the left of the rack, where nothing else goes, and over to the ladder.
       const [side, y] = [RACK.x - 0.075, mount.y + 0.1];
@@ -318,7 +344,7 @@ export function createLab(scene, models = {}) {
       led(routerLevel, mount.x + 0.235, mount.y + 0.148, mount.z + 0.14);
       // The aerials are shut in the rack, so a round access point does the wireless from where the router used to be. A proper one takes its place.
       if (!state.hw.some((x) => x.id === 'poeap')) {
-        const [ax, ay] = [-1.42, 2.4];
+        const [ax, ay] = [-1.35, 2.4];
         cylinder(group, 0.115, 0.02, ax, ay, 0.012, paint.white, { rx: Math.PI / 2 });
         cylinder(group, 0.09, 0.022, ax, ay, 0.032, paint.white, { rx: Math.PI / 2, top: 0.11 });
         const ring = new T.Mesh(new T.TorusGeometry(0.034, 0.004, 8, 32), new T.MeshBasicMaterial({ color: { off: '#59636a', bad: LED.bad }[routerLevel] ?? '#5aa9ff', toneMapped: false }));
@@ -436,7 +462,7 @@ export function createLab(scene, models = {}) {
   }
 
   /** Cables that go somewhere, probably. More of them with every temporary fix. */
-  function strays(state, spots, mess, end, place, mid, width) {
+  function strays(state, spots, mess, place, mid, width) {
     const n = Math.min(16, Math.round(mess * 9));
     const ends = spots.filter((p) => !p.def.u);
     for (let i = 0; i < n; i++) {
@@ -444,11 +470,15 @@ export function createLab(scene, models = {}) {
       const from = ends.length ? ends[dice % ends.length] : { x: mid, y: place.rows[0], z: place.front, w: 0.2, h: 0 };
       const x = from.x + (((dice >>> 4) % 100) / 100 - 0.5) * from.w * 0.7;
       const across = mid + (((dice >>> 9) % 100) / 100 - 0.5) * width * 1.1;
-      const low = Math.max(place.front > 0.4 && state.stage > 1 ? 0.03 : 0.95, from.y - 0.2 - ((dice >>> 14) % 100) / 100 * (0.35 + mess * 0.7));
+      const loose = ((dice >>> 14) % 100) / 100;
+      // The shelf it is on. The other end is somewhere along the same one.
+      const shelf = Math.max(...place.rows.filter((y) => y <= from.y), Math.min(...place.rows));
+      // Over the laptop they only loop off the edge of the shelf. Lower down there is nothing to hang in front of.
+      const low = state.stage === 1 ? shelf - 0.04 - loose * 0.07 : Math.max(0.03, from.y - 0.2 - loose * (0.35 + mess * 0.7));
       const out = place.front + 0.05 + ((dice >>> 20) % 60) / 900;
       const colour = CABLES[dice % CABLES.length];
       if (i % 4 === 3) cable([[x, from.y, from.z + 0.012], [x + 0.03, (from.y + low) / 2, out], [x + 0.05, low, out + 0.01]], colour); // plugged in at one end only
-      else cable([[x, from.y, from.z + 0.012], [(x * 2 + across) / 3, low, out], [(x + across * 2) / 3, low + 0.05, out + 0.012], [across, Math.max(low + 0.1, end.y * 0.4 + from.y * 0.6), place.front + 0.01]], colour);
+      else cable([[x, from.y, from.z + 0.012], [(x * 2 + across) / 3, low, out], [(x + across * 2) / 3, low + 0.05, out + 0.012], [across, shelf + 0.008, place.front - 0.02]], colour);
     }
   }
   const noteFaces = new Map();
@@ -487,6 +517,116 @@ export function createLab(scene, models = {}) {
       group.add(o);
     }
   }
+  /** What you have learned: a book for each lesson, and a certificate for everything there is to know about something. */
+  function library(state) {
+    const read = state.upgrades.filter((id) => upgrades.get(id)?.subject);
+    let mesh = null;
+    models.book?.scene.traverse((o) => { if (o.isMesh) mesh = o; });
+    if (read.length && mesh) {
+      const [at, turn, size, up] = [new T.Vector3(), new T.Quaternion(), new T.Vector3(), new T.Vector3(0, 1, 0)];
+      const lie = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2);
+      const bySubject = {};
+      let n = 0;
+      for (const { x, y, z, most } of BOOKS) {
+        const here = read.slice(n, n + most);
+        here.forEach((id, k) => {
+          const odd = hashSeed(id);
+          const s = 0.92 + (odd % 5) * 0.03;
+          turn.setFromAxisAngle(up, ((odd % 41) - 20) * 0.013).multiply(lie);
+          (bySubject[upgrades.get(id).subject] ??= []).push(new T.Matrix4().compose(at.set(x, y + THICK * (k + 0.5), z), turn, size.set(s, s, THICK / 0.058)));
+        });
+        n += here.length;
+        if (here.length) { const hit = hitBox(group, 0.22, here.length * THICK + 0.05, 0.28, x, y + (here.length * THICK) / 2, z); hit.userData.kind = 'books'; targets.push(hit); }
+      }
+      for (const [subject, places] of Object.entries(bySubject)) {
+        const books = new T.InstancedMesh(bookShape(mesh.geometry, SUBJECT_INK[subject]), bookPaper, places.length);
+        places.forEach((m, k) => books.setMatrixAt(k, m));
+        books.castShadow = books.receiveShadow = true;
+        group.add(books);
+      }
+    }
+    mastered(state).forEach((id, i) => {
+      const [x, y] = [-2.95 + (i % 4) * 0.42, 2.3 - Math.floor(i / 4) * 0.33];
+      box(group, 0.39, 0.285, 0.018, x, y, 0.03, paint.wood);
+      const paper = new T.Mesh(new T.PlaneGeometry(0.35, 0.248), new T.MeshStandardMaterial({ map: certificateFor(id), roughness: 0.9 }));
+      paper.position.set(x, y, 0.041);
+      paper.rotation.z = i % 3 === 1 ? 0.012 : 0;
+      group.add(paper);
+      const hit = hitBox(group, 0.42, 0.31, 0.06, x, y, 0.05);
+      Object.assign(hit.userData, { kind: 'books', uid: 'wall' });
+      targets.push(hit);
+    });
+  }
+
+  /** Whatever a neighbour has left here. Everything stands about the middle of the corner, and faces the room. */
+  function guest(state) {
+    const now = staying(state);
+    if (!now) return;
+    const o = new T.Group();
+    o.position.set(GUEST.x, 0, GUEST.z);
+    o.rotation.y = Math.PI / 2;
+    group.add(o);
+    const paintOf = (colour, more) => new T.MeshStandardMaterial({ color: colour, roughness: 0.8, ...more });
+    const crate = (h) => box(o, 0.5, h, 0.46, 0, h / 2, 0, paint.wood);
+    const model = (id, y, k, z = 0) => { const m = models[id]?.scene.clone(); if (!m) return null; m.position.set(0, y, z); m.scale.setScalar(k); m.traverse((c) => { if (c.isMesh) c.castShadow = true; }); o.add(m); return m; };
+    let tall = 0.9;
+    ({
+      computers: () => {
+        for (let i = 0; i < 5; i++) {
+          const [x, y, z] = [((i % 3) - 1) * 0.18, i < 3 ? 0 : 0.42, i < 3 ? 0 : 0.03];
+          box(o, 0.16, 0.41, 0.4, x + (i < 3 ? 0 : 0.09), y + 0.205, z, paint.dark);
+          box(o, 0.1, 0.3, 0.006, x + (i < 3 ? 0 : 0.09), y + 0.21, z + 0.203, new T.MeshBasicMaterial({ color: ['#e0457b', '#3fc7e0', '#7ddc96', '#f2b33d', '#9b6cf0'][i], toneMapped: false }), { cast: false });
+        }
+      },
+      busstop: () => {
+        tall = 2.2;
+        cylinder(o, 0.2, 0.06, 0, 0.03, 0, paintOf('#8f8d86')); cylinder(o, 0.03, 2.1, 0, 1.05, 0, paint.steel);
+        box(o, 0.42, 0.34, 0.03, 0, 2.0, 0.03, paintOf('#c0392b')); box(o, 0.32, 0.12, 0.006, 0, 2.03, 0.05, paint.white, { cast: false }); box(o, 0.3, 0.42, 0.03, 0, 1.35, 0.03, paint.white); box(o, 0.24, 0.3, 0.006, 0, 1.35, 0.048, paintOf('#2a6078'), { cast: false });
+      },
+      tank: () => {
+        crate(0.5);
+        box(o, 0.56, 0.03, 0.36, 0, 0.52, 0, paint.dark); box(o, 0.56, 0.04, 0.36, 0, 0.9, 0, paint.dark);
+        box(o, 0.52, 0.05, 0.32, 0, 0.56, 0, paintOf('#a07c4a'));
+        [['#ff7a1a', -0.15, 0.7], ['#ffd23d', 0.05, 0.78], ['#ff7a1a', 0.17, 0.66], ['#e8e4d6', -0.04, 0.64], ['#ff9a4d', -0.2, 0.8]].forEach(([colour, x, y], i) => { box(o, 0.06, 0.032, 0.014, x, y, 0.05 - i * 0.04, paintOf(colour), { ry: i }); box(o, 0.02, 0.04, 0.008, x - 0.036 * Math.cos(i), y, 0.05 - i * 0.04 + 0.036 * Math.sin(i), paintOf(colour), { ry: i }); });
+        for (const x of [-0.2, 0.14]) box(o, 0.02, 0.2, 0.02, x, 0.68, -0.1, paint.green, { rz: 0.1 });
+        const water = box(o, 0.52, 0.34, 0.32, 0, 0.72, 0, new T.MeshStandardMaterial({ color: '#7cc8e8', transparent: true, opacity: 0.32, roughness: 0.1, depthWrite: false }), { cast: false });
+        water.renderOrder = 2;
+        tall = 0.95;
+      },
+      stands: () => {
+        for (const [x, z, r] of [[-0.17, 0.1, 0.2], [0.17, 0.08, -0.2], [0, -0.13, 0]]) {
+          cylinder(o, 0.012, 1.1, x, 0.55, z, paint.dark); box(o, 0.24, 0.02, 0.02, x, 0.02, z, paint.dark, { ry: r }); box(o, 0.02, 0.02, 0.24, x, 0.02, z, paint.dark, { ry: r });
+          box(o, 0.3, 0.22, 0.012, x, 1.16, z, paint.dark, { rx: -0.4, ry: r }); box(o, 0.24, 0.17, 0.006, x, 1.17, z + 0.012, paint.white, { rx: -0.4, ry: r, cast: false });
+        }
+        tall = 1.3;
+      },
+      boxes: () => { for (const [x, y, z, ry] of [[-0.02, 0, 0, 0.06], [0.03, 0.42, 0.02, -0.12]]) { const b = model('box', y, 0.95, z); if (b) { b.position.x = x; b.rotation.y = ry; } } box(o, 0.2, 0.05, 0.14, -0.05, 0.85, 0.05, paint.red, { ry: 0.4 }); box(o, 0.19, 0.04, 0.13, -0.03, 0.895, 0.05, paint.green, { ry: 0.1 }); tall = 0.95; },
+      gerald: () => {
+        crate(0.42);
+        const fur = paintOf('#d9853b'); const pale = paintOf('#f0c08a');
+        cylinder(o, 0.23, 0.07, 0, 0.455, 0, paintOf('#7a4f8a'));
+        const loaf = new T.Mesh(new T.SphereGeometry(0.16, 14, 10), fur); loaf.scale.set(1.15, 0.72, 0.85); loaf.position.set(0, 0.56, 0); loaf.castShadow = true; o.add(loaf);
+        const head = new T.Mesh(new T.SphereGeometry(0.078, 12, 8), fur); head.position.set(0.14, 0.6, 0.09); o.add(head);
+        for (const k of [-1, 1]) { const ear = new T.Mesh(new T.ConeGeometry(0.026, 0.05, 4), fur); ear.position.set(0.14 + k * 0.042, 0.675, 0.09); o.add(ear); box(o, 0.026, 0.005, 0.004, 0.14 + k * 0.03, 0.605, 0.166, paint.dark, { cast: false }); }
+        box(o, 0.03, 0.02, 0.012, 0.14, 0.582, 0.163, pale, { cast: false });
+        for (let i = 0; i < 6; i++) { const a = 0.4 + i * 0.34; const bit = new T.Mesh(new T.SphereGeometry(0.03, 8, 6), i % 2 ? pale : fur); bit.position.set(-0.19 * Math.cos(a - 0.6), 0.52, 0.17 * Math.sin(a - 0.2)); o.add(bit); }
+        tall = 0.7;
+      },
+      slugs: () => {
+        crate(0.4);
+        box(o, 0.46, 0.2, 0.34, 0, 0.5, 0, paintOf('#cfd8d2', { transparent: true, opacity: 0.55, depthWrite: false }), { cast: false }); box(o, 0.48, 0.03, 0.36, 0, 0.615, 0, paint.green); box(o, 0.42, 0.06, 0.3, 0, 0.44, 0, paintOf('#4a3a26'));
+        [[-0.12, 0.05, 0.4], [0.08, -0.05, 1.7], [0.13, 0.09, 2.6]].forEach(([x, z, ry]) => box(o, 0.09, 0.022, 0.026, x, 0.482, z, paintOf('#6b5a3a'), { ry }));
+        box(o, 0.1, 0.024, 0.028, 0.02, 0.23, 0.236, paintOf('#6b5a3a'), { rz: 0.9 }); // this one has ideas
+        tall = 0.68;
+      },
+      marrow: () => { crate(0.36); model('pumpkin', 0.36, 0.5)?.traverse((c) => { if (c.isMesh) c.material = c.material.name === 'grass' ? paint.green : paintOf('#d8641c'); }); box(o, 0.16, 0.1, 0.004, 0.02, 0.2, 0.234, paint.white, { cast: false }); tall = 0.85; },
+      backpack: () => { crate(0.44); model('backpack', 0.44, 1); tall = 0.95; },
+    })[now.thing]();
+    const hit = hitBox(group, 0.6, tall, 0.6, GUEST.x, tall / 2, GUEST.z);
+    hit.userData.kind = 'guest';
+    targets.push(hit);
+  }
+
   /** The Pile. It is on the right as you come in, and it is not in the way, yet. */
   function heap(state) {
     if (!state.pile.length) return;
@@ -603,6 +743,19 @@ export function createLab(scene, models = {}) {
         const parts = ['gpsantenna', 'discone', 'loranode'].filter((id) => state.hw.some((x) => x.id === id));
         const high = 1.35 / parts.length;
         aim(0.3, high, 0.34, x, 1.645 + high * (parts.indexOf(item.id) + 0.5), z + 0.03);
+      } else if (spot === 'street') {
+        // Just inside the gate, with its doors to the drive and its back to the hedge.
+        const { x, z } = CABINET;
+        const green = colour('#2f6e48');
+        const dead = levels[i] === 'bad';
+        box(group, 0.44, 0.06, 0.96, x, 0.03, z, colour('#a7a49b'));
+        box(group, 0.36, 1.12, 0.86, x, 0.62, z, green); box(group, 0.44, 0.05, 0.94, x, 1.2, z, colour('#24573a'));
+        box(group, 0.006, 1.02, 0.012, x - 0.182, 0.62, z, colour('#1c452e'), { cast: false });
+        for (const k of [-1, 1]) { box(group, 0.02, 0.12, 0.025, x - 0.19, 0.66, z + k * 0.05, paint.steel, { cast: false }); for (let v = 0; v < 5; v++) box(group, 0.008, 0.012, 0.26, x - 0.182, 0.24 + v * 0.03, z + k * 0.22, colour('#1c452e'), { cast: false }); }
+        // A light for every stop on the ring, in the order you would walk past them.
+        box(group, 0.008, 0.12, 0.66, x - 0.183, 0.98, z, colour('#14210b'), { cast: false });
+        d.ring.stops.forEach((stop, k) => led(dead || !stop.reached ? 'off' : stop.lit ? 'ok' : 'bad', x - 0.19, 1.005 - (k > 5 ? 0.05 : 0), z + (k > 5 ? 11 - k : k) * 0.11 - 0.275));
+        aim(0.46, 1.24, 0.98, x, 0.62, z);
       } else if (spot === 'dish') {
         // The other pillar, over the charger, with its back to the solar panels.
         const [x, z] = [-2.88, 7.5];
@@ -646,7 +799,7 @@ export function createLab(scene, models = {}) {
         const lit = d.poe.loads.find((k) => k.item === item)?.on;
         const ring = () => { const o = new T.Mesh(new T.TorusGeometry(0.034, 0.004, 8, 32), new T.MeshBasicMaterial({ color: !lit ? '#59636a' : d.network.up ? '#5aa9ff' : LED.bad, toneMapped: false })); group.add(o); return o; };
         if (!n) {
-          const [x, y] = [-1.42, 2.4];
+          const [x, y] = [-1.35, 2.4];
           cylinder(group, 0.125, 0.02, x, y, 0.012, paint.white, { rx: Math.PI / 2 });
           cylinder(group, 0.095, 0.022, x, y, 0.032, paint.white, { rx: Math.PI / 2, top: 0.118 });
           ring().position.set(x, y, 0.044);
@@ -683,6 +836,38 @@ export function createLab(scene, models = {}) {
         aim(0.22, 1.0, 0.54, 3.48, 1.96, z);
       }
     });
+  }
+
+  /** What the digging has done to the street: a dark strip in the pavement, a lid at every stop, and cones round whatever is open. */
+  function pavement(state, d) {
+    const { dug, dig } = state.ring;
+    if (!dug.length && !dig) return;
+    const patch = colour('#3a3d3f'); const orange = colour('#ff6a13'); const lid = colour('#59636a');
+    const at = (n) => (n === 0 || n > STOPS.length ? [CABINET.x - 0.5, 15.3] : [STOPS[n - 1].x, STOPS[n - 1].z]);
+    const cone = (x, z) => { cylinder(group, 0.15, 0.03, x, 0.025, z, orange); cylinder(group, 0.1, 0.46, x, 0.26, z, orange, { top: 0.025 }); cylinder(group, 0.072, 0.09, x, 0.31, z, paint.white, { top: 0.055 }); };
+    const strip = (n, m) => {
+      const [[ax, az], [bx, bz]] = [at(n - 1), at(n)];
+      box(group, Math.abs(bx - ax) + 0.4, 0.012, Math.abs(bz - az) + 0.4, (ax + bx) / 2, 0.008, (az + bz) / 2, m, { cast: false });
+      if (n === 1 || n === STRETCHES) box(group, 0.3, 0.012, 15.3 - CABINET.z, CABINET.x - 0.5, 0.01, (15.3 + CABINET.z) / 2, m, { cast: false });
+    };
+    for (const n of dug) strip(n, patch);
+    const open = [...d.ring.cuts, ...(dig ? [dig.n] : [])];
+    for (const n of open) {
+      const [[ax, az], [bx, bz]] = [at(n - 1), at(n)];
+      const [mx, mz] = [(ax + bx) / 2, (az + bz) / 2];
+      box(group, 1.5, 0.014, 1.0, mx, 0.02, mz, colour('#4a3520'), { cast: false });
+      for (const [cx, cz] of [[-1.1, -0.75], [1.1, -0.75], [-1.1, 0.75], [1.1, 0.75]]) cone(mx + cx, mz + cz);
+      for (const k of [-0.75, 0.75]) { box(group, 1.9, 0.14, 0.03, mx, 0.86, mz + k, paint.white); for (let i = 0; i < 4; i++) box(group, 0.24, 0.145, 0.034, mx - 0.72 + i * 0.48, 0.86, mz + k, paint.red); for (const e of [-0.85, 0.85]) box(group, 0.05, 0.9, 0.05, mx + e, 0.45, mz + k, orange); }
+    }
+    // A small green post by each lid, with a light on top, so that you can see round the ring from the gate.
+    for (const stop of d.ring.stops) if (stop.reached) {
+      const back = stop.z > 20 ? 0.75 : -0.75;
+      box(group, 0.62, 0.014, 0.46, stop.x, 0.018, stop.z, lid, { cast: false });
+      cylinder(group, 0.075, 0.95, stop.x, 0.475, stop.z + back, colour('#2f6e48'));
+      const lamp = new T.Mesh(new T.SphereGeometry(0.1, 12, 8), new T.MeshBasicMaterial({ color: stop.lit ? LED.ok : LED.bad, toneMapped: false }));
+      lamp.position.set(stop.x, 1.02, stop.z + back);
+      group.add(lamp);
+    }
   }
 
   /** Upgrades you can see. The garage fills up with them. */

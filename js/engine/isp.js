@@ -1,6 +1,9 @@
 import { ISP_MAX_HOMES, ISP_MONTHLY_PER_HOME, ISP_REQUEST_EVERY, ISP_UPLOAD_PER_HOME } from '../data/isp.js';
 import { links } from './content.js';
 import { log } from './state.js';
+import { withheld } from './neighbours.js';
+import { ringIncome, ringStatus, waiting } from './ring.js';
+import { HOMES_PER_STOP, RING } from '../data/ring.js';
 
 const hasAddressing = (state) => state.upgrades.includes('ipv4') || state.upgrades.includes('ipv6');
 const leasedLine = (id) => Boolean(links.get(id)?.leased);
@@ -13,10 +16,12 @@ export function ispReady(state) {
 }
 
 export const ispDemand = (state) => ispReady(state) ? state.isp.customers * ISP_UPLOAD_PER_HOME : 0;
-export const ispIncome = (state) => ispReady(state) ? state.isp.customers * ISP_MONTHLY_PER_HOME : 0;
+/** Anybody cross enough has stopped paying, and is waiting for you to ask why. */
+export const ispIncome = (state) => ispReady(state) ? state.isp.customers * ISP_MONTHLY_PER_HOME + ringIncome(state, ISP_MONTHLY_PER_HOME) - withheld(state) * (ISP_MONTHLY_PER_HOME + RING.extra) : 0;
 
 export function runIsp(state, network, powered) {
   const isp = state.isp;
+  if (ispReady(state) && waiting(state) && powered && network.up && network.demand + ISP_UPLOAD_PER_HOME <= network.capacity) { signUp(state); return; }
   if (!ispReady(state) || isp.request || isp.customers >= ISP_MAX_HOMES) return;
   if (!isp.nextRequestAt) isp.nextRequestAt = state.hour + ISP_REQUEST_EVERY;
   if (state.hour < isp.nextRequestAt) return;
@@ -28,6 +33,21 @@ export function runIsp(state, network, powered) {
   isp.nextRequestAt = state.hour + ISP_REQUEST_EVERY;
   const number = 5 + isp.customers * 2;
   log(state, 'info', `No. ${number} has asked to join your ISP. Connect them for £${ISP_MONTHLY_PER_HOME} a month.`, true);
+}
+
+/** Once there is fibre in the pavement outside, nobody has to be asked. */
+function signUp(state) {
+  if (state.hour % RING.joinEvery) return;
+  const { works, dark, stops } = ringStatus(state);
+  if (!works || dark) return; // nobody joins while the neighbours are complaining
+  const { isp } = state;
+  isp.customers++;
+  isp.request = false;
+  const at = ringStatus(state).stops.find((s, i) => s.homes > stops[i].homes);
+  const half = Math.floor(ISP_MAX_HOMES / 2);
+  const words = isp.customers === ISP_MAX_HOMES ? 'Every home on the street is yours. Adequate Telecom has sent a card. It says "Well done", and there is no name in it.'
+    : isp.customers === half ? `That is half the street. The other half is looking at the first half's windows.` : `Somebody by ${at?.name ?? 'the cabinet'} has signed up, because the trench was right there. ${isp.customers} homes, ${HOMES_PER_STOP} for every stop.`;
+  log(state, 'good', words, isp.customers % half === 0);
 }
 
 export function whyNotAcceptIspCustomer(state, network, powered = true) {

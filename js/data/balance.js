@@ -50,6 +50,7 @@ export const BALANCE = {
     night: 0.09, dear: 0.42, sellDear: 0.24, nightHours: [0, 5], dearHours: [16, 20],
     permitDays: 10, permitLost: 0.35, cloudFails: 0.05, cloudHours: 14, errand: 0.005, cutErrand: 0.04, update: 0.025, updateHours: 4, loopAfter: 3, loopGap: 240,
     flatApproval: 7, lowApproval: 14, emptyApproval: 26, darkApproval: 6 },
+  signOffStage: 5, // from here on, meeting the goals is a place to stop, as well as to move on
   drill: { hours: 12, grace: 3, freshDays: 120 },
   // firstHours: the very first box, which the tutorial waits for. bench: how much of the usual wait there is while the lab is one shelf.
   delivery: { minHours: 18, maxHours: 66, firstHours: 6, bench: 0.5, outsideHours: 144, neighbourHours: 30 },

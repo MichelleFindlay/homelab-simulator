@@ -5,6 +5,7 @@ import { money, trimNumber } from './format.js';
 import { BALANCE } from '../data/balance.js';
 import { hardware, nameOf } from '../engine/content.js';
 import { drawerOdds, fibreSwitch, fibreWorks, hasFibre, takesFibre, whyNotFibre } from '../engine/fibre.js';
+import { cabinetSection } from './street.js';
 import { skyShut, standbyLines } from '../engine/standby.js';
 
 const good = (text) => status({ glyph: '●', level: 'ok' }, text);
@@ -62,4 +63,4 @@ export function fibreRow(state, item) {
 }
 const has = (item, ...tags) => tags.some((tag) => hardware.get(item.id).tags.includes(tag));
 /** Whatever of all that belongs with one device. */
-export const wiresFor = (state, item, d) => [has(item, 'poe', 'poeload') ? poeSection(state, d) : null, has(item, 'tengig') ? fibreSection(state) : fibreRow(state, item), has(item, 'lte', 'dish') ? standbySection(state, d) : null];
+export const wiresFor = (state, item, d) => [has(item, 'poe', 'poeload') ? poeSection(state, d) : null, has(item, 'tengig') ? fibreSection(state) : fibreRow(state, item), has(item, 'lte', 'dish') ? standbySection(state, d) : null, has(item, 'cabinet') ? cabinetSection(state, d) : null];
