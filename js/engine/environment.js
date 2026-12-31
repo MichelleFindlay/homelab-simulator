@@ -5,7 +5,7 @@ import { isHeater, weatherTemp } from './weather.js';
 import { moodPoints } from './people.js';
 import { feuding } from './feuds.js';
 import { pilePoints } from './pile.js';
-import { catHost } from './cat.js';
+import { catHost, inBed } from './cat.js';
 import { carReasons } from './car.js';
 import { meshNode } from './mesh.js';
 
@@ -60,6 +60,7 @@ export function sanityReasons(state, d) {
   if (state.alerts.unread > 120) out.push(['Unread alerts', -Math.min(5, (state.alerts.unread - 120) / 60)]);
   const lap = catHost(state);
   if (lap) out.push([`There is a cat on ${nameOf(lap)}`, 2]);
+  else if (inBed(state)) out.push(['The cat is asleep, and not on anything', 2]);
   const excess = d.noise - stageOf(state).noiseTolerance;
   if (excess > 0) out.push(['Noise', -excess * b.noise]);
   if (d.mods.sanity) out.push(['Comforts and burdens', d.mods.sanity]);

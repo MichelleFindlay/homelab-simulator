@@ -5,7 +5,7 @@ import { tick } from '../js/engine/sim.js';
 import { derive } from '../js/engine/derive.js';
 import * as act from '../js/engine/actions.js';
 import { exportSave, importSave } from '../js/engine/save.js';
-import { fixCost, maybeStartIncident, progressIncidents, startIncident, visible } from '../js/engine/incidents.js';
+import { decide, eligible, fixCost, maybeStartIncident, progressIncidents, startIncident, visible } from '../js/engine/incidents.js';
 import { hardware, incidents, nameOf, services } from '../js/engine/content.js';
 import { OPS, perform } from '../js/engine/ops.js';
 import { rename, slugOf } from '../js/engine/names.js';
@@ -21,7 +21,7 @@ import { YEAR, isLoadBearing, undo } from '../js/engine/temporary.js';
 import { runAssistant, search, thump, trueAccuracy } from '../js/engine/desperate.js';
 import { explain, receipt, runReceipts, untold } from '../js/engine/receipts.js';
 import { estate } from '../js/engine/legacy.js';
-import { catHost, denyCat, runCat, shoo } from '../js/engine/cat.js';
+import { catHost, denyCat, inBed, runCat, shoo } from '../js/engine/cat.js';
 import { fiddle, isSulking, levelOf, pet, runFiddler, tempt, whyNotFiddle } from '../js/engine/fiddler.js';
 import { STREET, canLoop, runFinales, runStreet, shareWifi } from '../js/engine/finales.js';
 import { scoreOf } from '../js/engine/score.js';
@@ -364,6 +364,33 @@ export const LATER = {
     const eaten = (extra) => { const t = lab(3, ['minipc'], 'chew'); t.upgrades.push(...extra); const u = itemOf(t, 'minipc').uid; t.services.blog = { host: u, vol: u, busyUntil: 0, busyWhy: null, downUntil: 0, copy: null }; for (t.hour = 1000; t.hour < 60000; t.hour++) runCat(t, { power: { on: true, devices: [] }, hosts: [] }); return t.stats.chewed; };
     const [bare, bitter] = [eaten([]), eaten(['catsleeves'])];
     assert(bare > 20 && bitter < bare / 2, `${bare} and ${bitter}`);
+  },
+  'cat: with a warm bed of its own it uses it, and leaves the computers alone': () => {
+    const beds = { box: (s) => s.upgrades.push('catbox'), incident: (s) => { startIncident(s, 'cat'); decide(s, s.active[0], 'fix', derive(s)); s.hour += 4; progressIncidents(s, derive(s)); } };
+    for (const [name, give] of Object.entries(beds)) {
+      const s = lab(3, ['tower'], `bed-${name}`);
+      s.money = 500; s.hour = 100; s.cat.on = itemOf(s, 'tower').uid; s.cat.until = 1e9;
+      give(s);
+      runCat(s, derive(s));
+      assert(inBed(s), `${name}: straight in`);
+      assert(derive(s).sanityReasons.some(([w]) => /asleep/.test(w)));
+      let asleep = 0;
+      const d = derive(s);
+      for (let i = 0; i < 3000; i++) { s.hour++; runCat(s, d); equal(s.cat.on, null); asleep += inBed(s); }
+      assert(asleep > 1900, `${name}: in bed ${asleep} hours of 3000`);
+      assert(!eligible(s, derive(s)).some((x) => ['cat', 'cat-keyboard', 'ladder'].includes(x.id)));
+      equal(again(s).cat, s.cat);
+      equal(inBed(again(s)), inBed(s));
+    }
+  },
+  'cat: a bed bought before beds were kept is in the garage when you load': () => {
+    const s = lab(3, ['tower'], 'old-bed');
+    s.hour = 100; s.cat.on = itemOf(s, 'tower').uid; s.cat.until = 1e9;
+    assert(!('cat-bed' in again(s).flags));
+    s.timeline.push({ hour: 90, kind: 'good', text: 'Fixed. The cat has a heated bed now. The cat is asleep in the box it came in.' });
+    const t = again(s);
+    runCat(t, derive(t));
+    assert(inBed(t));
   },
   'fiddler: a good scan ends what it finds, and explains the rest': () => {
     const s = lab(3);

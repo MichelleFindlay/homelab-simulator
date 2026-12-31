@@ -44,7 +44,7 @@ export const UPGRADES = [
   { id: 'catsleeves', name: 'Bitter Cable Sleeves', stage: 2, money: 32, rep: 0,
     desc: 'Tastes of regret. The cat has stopped eating the cables, mostly. You know what they taste of because you checked.', effects: { tidy: 0.02 } },
   { id: 'catbox', name: 'A Warm Box', stage: 2, money: 28, rep: 0,
-    desc: 'A box with a heated pad in it, so that the cat need not sleep on the servers. The cat will be the judge of that.', effects: { extraW: 6, sanity: 1 } },
+    desc: 'A box with a heated pad in it, so that the cat need not sleep on the servers. The cat has judged it, and is asleep in it.', effects: { extraW: 6, sanity: 1 }, blocks: ['cat', 'cat-keyboard', 'ladder'] },
   { id: 'autocert', name: 'Automatic Certificates', stage: 2, money: 0, rep: 30, subject: 'safe',
     desc: 'They renew themselves. You will still wake at 3am wondering.', blocks: ['expired-cert'] },
   { id: 'lead', name: 'Surge-Protected Lead', stage: 2, money: 28, rep: 0,

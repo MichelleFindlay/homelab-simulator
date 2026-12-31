@@ -7,6 +7,7 @@ import { colour } from './bake.js';
 import * as tex from './textures.js';
 import { CABLES, CELL, FIBRE, UNIT, BAY, patchLeads } from '../ui/rack.js';
 import { deviceStatus } from '../ui/format.js';
+import { hasBed } from '../engine/cat.js';
 import { hardware, mastered, nameOf, stageOf, upgrades } from '../engine/content.js';
 import { SUBJECTS } from '../data/learning.js';
 import { CABINET, STOPS, STRETCHES } from '../data/ring.js';
@@ -110,6 +111,8 @@ export function parcelMesh(parcel) {
 // Where books pile up: on the bench first, between the laptop and where repairs are put down, and then on the floor beside it.
 const THICK = 0.042;
 const BOOKS = [{ x: -2.337, y: 0.868, z: 0.3, most: 6 }, { x: -3.38, y: 0, z: 0.28, most: 16 }, { x: -3.38, y: 0, z: 0.6, most: 40 }];
+/** Under the table with the hot drinks on, where it is warm and nobody treads. */
+export const CAT_BED = { x: -3.31, z: 3.2 };
 const GUEST = { x: -3.26, z: 2.36 }; // the corner by the hot drinks, where neighbours leave things
 const SUBJECT_INK = { net: '#3f78b5', shell: '#4c5257', safe: '#b04a3a', ops: '#3f8a63', hands: '#c98a2f', people: '#8a5aa3', self: '#4aa3a0' };
 const bookPaper = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
@@ -229,7 +232,7 @@ export function createLab(scene, models = {}) {
   function sync(state, d) {
     const routerLevel = !d.power.on ? 'off' : !d.network.up ? 'bad' : d.network.congested ? 'warn' : 'ok';
     const levels = state.hw.map((item) => deviceStatus(state, d, item).level);
-    const next = JSON.stringify([state.stage, routerLevel, state.links[0], Math.round(state.chaos / 12), state.temps.length, Math.round(state.debt / 9), Math.round(d.dust * 6), state.pile.map((p) => p.uid), Math.min(24, state.cardboard), state.upgrades.length, state.generator.on, pigeonOn(state), state.fibre.uids, state.ring, state.neighbours.favour?.id, d.ring.dark, d.ring.homes, d.poe.loads.map((x) => x.on), state.hw.map((h, i) => [h.uid, h.id, levels[i], Math.round(h.dust * 5), h.name])]);
+    const next = JSON.stringify([state.stage, routerLevel, state.links[0], Math.round(state.chaos / 12), state.temps.length, Math.round(state.debt / 9), Math.round(d.dust * 6), state.pile.map((p) => p.uid), Math.min(24, state.cardboard), state.upgrades.length, hasBed(state), state.generator.on, pigeonOn(state), state.fibre.uids, state.ring, state.neighbours.favour?.id, d.ring.dark, d.ring.homes, d.poe.loads.map((x) => x.on), state.hw.map((h, i) => [h.uid, h.id, levels[i], Math.round(h.dust * 5), h.name])]);
     if (next === signature) return false;
     signature = next;
     clear();
@@ -875,7 +878,7 @@ export function createLab(scene, models = {}) {
     const has = (id) => state.upgrades.includes(id);
     const add = {
       wireless: () => { cylinder(group, 0.004, 0.55, -3.42, 1.22, 3.62, paint.steel, { rx: 0.5 }); cylinder(group, 0.004, 0.55, -3.42, 1.22, 3.3, paint.steel, { rx: -0.5 }); },
-      catbox: () => { const card = new T.MeshStandardMaterial({ color: '#b98a56', roughness: 0.95 }); box(group, 0.5, 0.02, 0.62, -3.25, 0.012, 2.36, card); for (const k of [-1, 1]) { box(group, 0.02, 0.24, 0.62, -3.25 + k * 0.25, 0.12, 2.36, card); box(group, 0.5, 0.24, 0.02, -3.25, 0.12, 2.36 + k * 0.31, card); } box(group, 0.44, 0.03, 0.56, -3.25, 0.04, 2.36, paint.red); },
+      catbox: () => { const card = new T.MeshStandardMaterial({ color: '#b98a56', roughness: 0.95 }); box(group, 0.5, 0.02, 0.62, CAT_BED.x, 0.012, CAT_BED.z, card); for (const k of [-1, 1]) { box(group, 0.02, 0.24, 0.62, CAT_BED.x + k * 0.25, 0.12, CAT_BED.z, card); box(group, 0.5, 0.24, 0.02, CAT_BED.x, 0.12, CAT_BED.z + k * 0.31, card); } box(group, 0.44, 0.03, 0.56, CAT_BED.x, 0.04, CAT_BED.z, paint.red); },
       mat: () => box(group, 1.3, 0.015, 0.6, -1.9, 0.012, 1.15, paint.dark),
       labels: () => box(group, 0.09, 0.05, 0.14, -1.2, 0.885, 0.6, paint.cloth),
       biscuits: () => cylinder(group, 0.08, 0.13, -3.36, 0.89, 2.86, paint.cloth),
@@ -934,7 +937,7 @@ export function createLab(scene, models = {}) {
         }
       },
     };
-    for (const id of Object.keys(add)) if (has(id)) add[id]();
+    for (const id of Object.keys(add)) if (id === 'catbox' ? hasBed(state) : has(id)) add[id]();
   }
 
   function animate(time, moving) {

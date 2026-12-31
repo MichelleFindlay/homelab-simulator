@@ -2,7 +2,7 @@
 import { staying } from '../engine/stories.js';
 import * as T from '../vendor/three.module.min.js';
 import { buildGarage, loadModels, BICYCLE, DOOR, PRINT_BENCH, STORE, cylinder } from './garage.js';
-import { CART, createLab, hitBox, labColliders, parcelMesh, routerMount } from './lab.js';
+import { CART, CAT_BED, createLab, hitBox, labColliders, parcelMesh, routerMount } from './lab.js';
 import { routerSize } from '../engine/shelf.js';
 import { ATTIC, atticRoof, buildHouse, footing, HATCH, HOME_X, levelOf, roomUpstairs, SPOTS } from './house.js';
 import { createGardenKit } from './gardenkit.js';
@@ -309,7 +309,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
   const NARROW = [[-1.2, 2.6], [0.1, 1.0], [-2.2, 5.6], [-0.5, 5.7], [-0.5, 3.4]];
   const HAUNTS = [[1.2, 3.6], [0.2, 1.0], [-1.2, 2.6], [2.2, 4.8], [-2.2, 5.6], [0.4, 5.8]];
   // Where it goes when it is not on patrol: which building, x, y, z, and which way it faces.
-  const BEDS = { sofa: ['house', 3.62, 0.42, 7.35, -1.9], conservatory: ['house', 6.4, 0.005, 11.2, 2.6], bed: ['house', 9.28, 0.86, 3.2, 0.2], box: ['garage', 3.2, 0.72, 5.86, -2], heatbox: ['garage', -3.25, 0.06, 2.36, 1.7] };
+  const BEDS = { sofa: ['house', 3.62, 0.42, 7.35, -1.9], conservatory: ['house', 6.4, 0.005, 11.2, 2.6], bed: ['house', 9.28, 0.86, 3.2, 0.2], box: ['garage', 3.2, 0.72, 5.86, -2], heatbox: ['garage', CAT_BED.x, 0.06, CAT_BED.z, 1.7] };
   let catGoal = null;
   let catRest = 6;
   let catAt = null; // the place it was last put

@@ -1,7 +1,7 @@
 // The cat. Heat-seeking, cable-hostile, and immune to access control.
 export const PLACES_TO_BE = {
   sofa: 'on the sofa, in the exact middle', patrol: 'on patrol in the garage, checking your work', box: 'in a cardboard box, which it owns', conservatory: 'in the conservatory, being a puddle',
-  bed: 'on the clean washing', heatbox: 'in the Warm Box, for once', // {name} for a computer comes from the engine
+  bed: 'on the clean washing', heatbox: 'in its Warm Box, asleep, exactly as intended', // {name} for a computer comes from the engine
 };
 export const CHEWS = ['The cat has eaten the end off a cable. It looked at you throughout.', 'A cable has been killed in the night, and left where you would find it.', 'The cat has bitten through something, and is now slightly more awake.', 'There are tooth marks in the network. They are evenly spaced, and proud.'];
 export const RULES = [

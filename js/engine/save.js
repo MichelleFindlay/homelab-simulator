@@ -189,6 +189,8 @@ export function importSave(text) {
     .slice(-max).map((e) => ({ hour: num(e.hour, 0), kind: ['info', 'good', 'warn', 'bad'].includes(e.kind) ? e.kind : 'info', text: e.text.slice(0, 500), ...(e.tone > 0 && e.tone < TONES.length && Number.isInteger(e.tone) ? { tone: e.tone } : {}) }));
   s.log = entries(raw.log, 250);
   s.timeline = entries(raw.timeline, 80);
+  // Before 1.5.3 the heated bed was paid for, and never seen again. Anybody with the receipt gets their bed.
+  if ([...s.log, ...s.timeline].some((x) => x.text.includes('The cat has a heated bed now'))) s.flags['cat-bed'] ??= s.hour;
   s.pendingChoice = Object.hasOwn(CHOICES, raw.pendingChoice) ? raw.pendingChoice : null;
   s.ending = isObject(raw.ending) && Object.hasOwn(ENDINGS, raw.ending.id) ? { id: raw.ending.id, hour: num(raw.ending.hour, s.hour) } : null;
   return s;

@@ -12,8 +12,12 @@ export function whereIsCat(state) {
   const item = catHost(state);
   return item ? `on ${nameOf(item)}, over the vent` : PLACES_TO_BE[state.cat.spot] ?? PLACES_TO_BE.sofa;
 }
+/** Whether it has somewhere warm of its own: the Warm Box, or the bed from the incident. With one, it leaves the computers alone. */
+export const hasBed = (state) => state.upgrades.includes('catbox') || 'cat-bed' in state.flags;
 /** How likely it is to want a computer to lie on: more so in winter. */
-export const heatPull = (state) => (state.upgrades.includes('catbox') ? 0.12 : 0.5) - 0.15 * season(state.hour);
+export const heatPull = (state) => (hasBed(state) ? 0 : 0.5 - 0.15 * season(state.hour));
+/** Asleep in its own bed. */
+export const inBed = (state) => state.cat.on === null && state.cat.spot === 'heatbox' && hasBed(state);
 
 function settle(state, d) {
   const { cat } = state;
@@ -24,13 +28,15 @@ function settle(state, d) {
     return;
   }
   cat.on = null;
+  if (hasBed(state) && d.power.on && chance(state, 0.75)) { cat.spot = 'heatbox'; return; }
   const box = state.cardboard > 0 || state.parcels.some((p) => p.where === 'garage');
-  cat.spot = pick(state, ['sofa', 'patrol', 'patrol', 'conservatory', 'bed', ...(box ? ['box', 'box'] : []), ...(state.upgrades.includes('catbox') ? ['heatbox', 'heatbox', 'heatbox', 'heatbox'] : [])]);
+  cat.spot = pick(state, ['sofa', 'patrol', 'patrol', 'conservatory', 'bed', ...(box ? ['box', 'box'] : [])]);
 }
-export const chewChance = (state) => (state.upgrades.includes('catsleeves') ? 0.004 : 0.02) * (catHost(state) ? 1.8 : 1);
+export const chewChance = (state) => (state.upgrades.includes('catsleeves') ? 0.004 : 0.02) * (catHost(state) ? 1.8 : hasBed(state) ? 0.4 : 1);
 export function runCat(state, d) {
   const { cat } = state;
   if (cat.on !== null && !catHost(state)) cat.until = state.hour;
+  if (hasBed(state) && cat.on !== null) Object.assign(cat, { on: null, spot: 'heatbox', until: state.hour + 12 }); // it gets down, and goes to try the new one
   if (state.hour >= cat.until) settle(state, d);
   const item = catHost(state);
   if (item) item.dust = Math.min(1, item.dust + 0.0015);

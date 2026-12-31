@@ -83,8 +83,8 @@ export const INCIDENTS = [
 
   { id: 'cat', title: 'The Cat Has Found the Warm Thing',
     desc: 'The cat is asleep on the hardware. Temperatures are up. So is morale, briefly.',
-    stages: [1, 2], weight: 7, when: { minDay: 6 }, impact: { sanity: 1, approval: -1 },
-    fix: { label: 'Buy the cat a heated bed', cost: 16, hours: 3, effects: { approval: 6, sanity: 3 }, text: 'The cat has a heated bed now. The cat is asleep in the box it came in.' },
+    stages: [1, 2], weight: 7, when: { notFlag: 'cat-bed', minDay: 6 }, impact: { sanity: 1, approval: -1 },
+    fix: { label: 'Buy the cat a heated bed', cost: 16, hours: 3, effects: { approval: 6, sanity: 3, set: 'cat-bed' }, text: 'The cat has a heated bed now. It got in before you had let go of it, and it has not been on a computer since.' },
     bodge: { label: 'Build a cat-shaped gap in the airflow', effects: { chaos: 5, sanity: 2, set: 'cat-hair' }, text: 'Architecturally, the cat is now a component.' },
     ignore: { label: 'You are not going to move the cat', outcomes: [
       { p: 0.55, good: true, effects: { sanity: 4, approval: 2 }, text: 'The cat left when it was ready. This is correct cat procedure.' },
@@ -756,7 +756,7 @@ export const INCIDENTS = [
       { p: 0.65, effects: { approval: -7, sanity: -2 }, text: 'Somebody asked how you turn it off, very quietly, with their eyes shut.' }] } },
   { id: 'ladder', title: 'Something Is Asleep on the Cable Ladder',
     desc: 'It is warm up there, it is out of reach, and it has a view of everything you do. It has pulled out {target} to make room for its back legs.',
-    stages: [4, 6], weight: 12, when: { minDay: 40, upgrade: 'row1' }, target: { service: 'any' }, impact: { target: true },
+    stages: [4, 6], weight: 12, when: { notFlag: 'cat-bed', minDay: 40, upgrade: 'row1' }, target: { service: 'any' }, impact: { target: true },
     fix: { label: 'Fetch the steps, and some ham', cost: 7, hours: 5, effects: { rep: 1, sanity: 1 }, text: 'It came down for the ham. You plugged everything back in, by colour, from memory, which was wrong once.' },
     bodge: { label: 'Run a new cable round it', effects: { chaos: 5 }, text: 'The new cable goes round the cat. The cat has moved. The cable still goes round where the cat was.' },
     ignore: { label: 'Do not wake it', outcomes: [
@@ -772,7 +772,7 @@ export const INCIDENTS = [
       { p: 0.5, effects: { approval: -4, sanity: -2 }, text: 'It did it again at breakfast. Pat ate a tea light.' }] } },
   { id: 'cat-keyboard', title: 'The Cat Has Pushed to Production',
     desc: 'The cat slept on the laptop. In that time it wrote ";;;;;;;;;;ppppp", saved it, committed it and deployed it to {target}. The commit message is better than yours.',
-    stages: [1, 6], weight: 7, target: { service: 'any' }, when: { minDay: 18 }, impact: { target: true },
+    stages: [1, 6], weight: 7, target: { service: 'any' }, when: { notFlag: 'cat-bed', minDay: 18 }, impact: { target: true },
     fix: { label: 'Revert it, and shut the laptop', cost: 8, hours: 7, effects: { rep: 1 }, text: 'Reverted. The cat watched you do it, and has raised an objection.' },
     bodge: { label: 'Comment out the line it did not like', effects: { chaos: 5 }, text: 'It works. The cat may have been right about that line.' },
     ignore: { label: 'Trust the cat', outcomes: [
