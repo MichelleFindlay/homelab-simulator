@@ -1,4 +1,4 @@
-// Repairs left on the drive by neighbours. Carry one to the workbench, wait, then put it back outside to be paid.
+// Repairs left on the drive by neighbours. Carry one to the workbench, wait, then take it to the repairs shelf to be paid.
 // fee and rep are multiplied by the stage's cost scale. hours: time on the bench.
 export const JOBS = [
   { id: 'pell', name: 'Mrs Pell\'s Laptop', fee: 14, rep: 3, hours: 14, note: '"It says it wants to update. I have told it no."', done: 'It had been trying to update since the spring. You let it.' },

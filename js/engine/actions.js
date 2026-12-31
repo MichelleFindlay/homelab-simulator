@@ -137,7 +137,7 @@ export function order(state, id) {
 export function whyNotFit(state) {
   const p = carried(state);
   if (!p) return 'You are not carrying anything';
-  if (p.kind === 'job') return p.ready ? 'It is mended. Take it out to the drive' : 'That goes on the workbench';
+  if (p.kind === 'job') return p.ready ? 'It is mended. Take it to the repairs shelf to get paid' : 'That goes on the workbench';
   if (p.kind === 'cardboard') return 'Cardboard goes out in the recycling bag';
   if (p.kind === 'upgrade') return null;
   const def = hardware.get(p.id);
@@ -168,7 +168,7 @@ export function bringIn(state, uid) {
   const held = carried(state);
   if (held && held !== p) return no('Your hands are full');
   if (!held) { const up = pickUp(state, uid); if (!up.ok) return up; }
-  const result = p.kind !== 'job' ? fit(state) : p.ready ? putDown(state) : putOnBench(state);
+  const result = p.kind !== 'job' ? fit(state) : p.ready ? putDown(state, { repairShelf: true }) : putOnBench(state);
   if (!result.ok) putDown(state);
   return result;
 }

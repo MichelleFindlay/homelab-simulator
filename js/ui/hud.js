@@ -21,7 +21,7 @@ export function tasks(state, d) {
   const holding = carried(state);
   if (holding) {
     const spot = holding.kind === 'hw' ? hardware.get(holding.id).spot : null;
-    const where = spot === 'house' ? 'It goes on the small shelf over the workbench, or indoors, over the washing machines' : spot === 'garden' ? 'Take it through the house to the garden. It goes by the shed' : holding.kind === 'cardboard' ? 'Take it out to the recycling bag, by the bin' : holding.kind !== 'job' ? (state.stage >= 4 ? 'Take it to the shelves or the rack' : 'Take it to the shelf') : holding.ready ? 'Put it down on the drive to be paid' : 'Take it to the workbench';
+    const where = spot === 'house' ? 'It goes on the small shelf over the workbench, or indoors, over the washing machines' : spot === 'garden' ? 'Take it through the house to the garden. It goes by the shed' : holding.kind === 'cardboard' ? 'Take it out to the recycling bag, by the bin' : holding.kind !== 'job' ? (state.stage >= 4 ? 'Take it to the shelves or the rack' : 'Take it to the shelf') : holding.ready ? 'Take it to the repairs shelf to be paid' : 'Take it to the workbench';
     out.push(['▪', `Carrying: ${parcelName(holding)}. ${where}.`]);
   }
   for (const inc of visible(state)) {
@@ -33,7 +33,7 @@ export function tasks(state, d) {
   const inside = state.parcels.filter((p) => p.where === 'garage').length;
   if (inside) out.push(['▪', `${inside === 1 ? 'A parcel is' : `${inside} parcels are`} on the garage floor.`]);
   if (state.cardboard > BALANCE.cardboard.ignoreUpTo && holding?.kind !== 'cardboard') out.push(['▪', `${state.cardboard} flattened boxes. The household would like them in the recycling bag.`]);
-  if (state.parcels.some((p) => p.where === 'bench' && p.ready)) out.push(['✓', 'A repair on the bench is ready to go out.']);
+  if (state.parcels.some((p) => p.where === 'bench' && p.ready)) out.push(['✓', 'A repair on the bench is mended. Take it to the repairs shelf to be paid.']);
   if (!Object.keys(state.services).length) out.push(['▪', 'Install something to run. The laptop is on the workbench.']);
   if (d.dust > 0.45) out.push(['▪', 'The lab is getting dusty, which makes it hot.']);
   if (state.calls.length) out.push(['▪', `${friendOf(state.calls[0].friend).name} is on the phone${state.calls.length > 1 ? `, and ${state.calls.length - 1} more` : ''}. Answer on Natter, on the laptop.`]);
@@ -63,8 +63,9 @@ export function hudNodes(state, d, game) {
       small('Household', Math.round(state.approval), state.approval < 30), small('Chaos', Math.round(state.chaos), state.chaos > 70)),
     h('ul', { class: 'hud-tasks', 'data-key': 'tasks', 'aria-label': 'To do' }, tasks(state, d).map(([glyph, text, level]) => h('li', { class: level ?? '' }, h('span', { 'aria-hidden': 'true' }, glyph), h('span', {}, text)))),
     h('div', { class: 'hud-right', 'data-key': 'right' },
-      button(game.paused ? '▶ Paused' : `Ⅱ ${game.speed}x`, 'pause', { small: true, attrs: { 'aria-label': game.paused ? 'Paused. Resume' : `Running at ${game.speed} times speed. Pause` } }),
-      button('Phone (P)', 'phone', { small: true, attrs: { title: 'P', 'aria-label': 'Phone' } }),
+      button(game.paused ? '▶ Paused' : game.touch ? 'Ⅱ Pause' : `Ⅱ ${game.speed}x`, 'pause', { small: true, attrs: { 'aria-label': game.paused ? 'Paused. Resume' : `Running at ${game.speed} times speed. Pause` } }),
+      game.touch ? button(`Speed ${game.speed}x`, 'faster', { small: true, attrs: { 'aria-label': `Speed ${game.speed} times. Change it` } }) : null,
+      button(game.touch ? 'Phone' : 'Phone (P)', 'phone', { small: true, attrs: { title: 'P', 'aria-label': 'Phone' } }),
       button('Menu', 'menu', { small: true }),
       hasFiddler(state) ? button('Fiddler (F)', 'openFiddler', { small: true, attrs: { title: 'F', 'aria-label': 'Fiddler' } }) : null,
       carried(state) ? button('Put down', 'drop', { small: true }) : null),

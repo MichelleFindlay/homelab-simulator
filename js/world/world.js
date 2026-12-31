@@ -231,8 +231,9 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
   /** Just inside the garage, by the door to the house: the one place no rack is ever put. */
   function comeIn() {
     go('garage');
-    const [x, z, yaw] = ENTER.garage;
-    Object.assign(player, { x, y: 0, z, yaw, pitch: -0.08 });
+    const [x, z] = ENTER.garage;
+    const [lx, lz] = [-2.0, 0.5]; // the laptop, which is what you came for
+    Object.assign(player, { x, y: 0, z, yaw: Math.atan2(x - lx, z - lz), pitch: -0.12 });
   }
   comeIn(); // however the game was started
   function go(to) {
@@ -734,7 +735,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     }
     // And an arrow over whatever the tutorial is talking about.
     const wanted = app.guideTarget();
-    const goal = !wanted || area !== 'garage' ? null : (wanted === 'parcel' ? [...parcels.values()].filter((e) => e.mesh.visible && !e.where.startsWith('carried') && !e.where.startsWith('bench')).map((e) => e.hit) : wanted === 'lab' ? lab.targets() : fixed).find((t) => wanted === 'parcel' || t.userData.kind === wanted || (wanted === 'lab' && t.userData.kind === 'device'));
+    const goal = !wanted || area !== 'garage' ? null : (wanted === 'parcel' ? [...parcels.values()].filter((e) => e.mesh.visible && !e.where.startsWith('carried') && !e.where.startsWith('bench') && game.state.parcels.find((p) => p.uid === e.hit.userData.uid)?.kind === 'hw').map((e) => e.hit) : wanted === 'lab' ? lab.targets() : fixed).find((t) => wanted === 'parcel' || t.userData.kind === wanted || (wanted === 'lab' && t.userData.kind === 'device'));
     arrow.visible = Boolean(goal);
     if (goal) goal.getWorldPosition(arrow.position).add(new T.Vector3(0, 0.34, 0));
     markers.forEach((m, i) => { m.visible = Boolean(spots[i]); if (spots[i]) m.position.copy(spots[i]).add(new T.Vector3(0, 0.24, 0.1)); });

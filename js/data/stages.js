@@ -10,7 +10,7 @@ export const STAGES = [
     intro: 'One small computer, one memory card and a phone charger, on a shelf in the garage. The car has been moved outside, to make room for something the size of a biscuit.',
     rows: 1, cells: 9, circuitW: 9, circuitName: 'phone charger',
     heatPerW: 0.5, noiseTolerance: 4, costScale: 1,
-    goal: { money: 130, rep: 60, services: 8, upgrades: 6 },
+    goal: { money: 60, rep: 30, services: 8, upgrades: 4 },
   },
   {
     n: 2, name: 'The Shelf', place: 'Shelving, where the car used to be',
@@ -18,7 +18,7 @@ export const STAGES = [
     intro: 'You have bought a shelf. Shelves have a way of becoming infrastructure.',
     rows: 2, cells: 11, circuitW: 160, circuitName: 'four-way extension lead',
     heatPerW: 0.045, noiseTolerance: 6, costScale: 1.3,
-    goal: { money: 900, rep: 520, services: 24, upgrades: 18 },
+    goal: { money: 500, rep: 300, services: 18, upgrades: 12 },
     onEnter: { approval: -3 },
   },
   {

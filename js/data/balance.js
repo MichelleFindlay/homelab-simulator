@@ -51,8 +51,9 @@ export const BALANCE = {
     permitDays: 10, permitLost: 0.35, cloudFails: 0.05, cloudHours: 14, errand: 0.005, cutErrand: 0.04, update: 0.025, updateHours: 4, loopAfter: 3, loopGap: 240,
     flatApproval: 7, lowApproval: 14, emptyApproval: 26, darkApproval: 6 },
   drill: { hours: 12, grace: 3, freshDays: 120 },
-  delivery: { minHours: 18, maxHours: 66, outsideHours: 144, neighbourHours: 30 },
-  jobs: { firstAfterDays: 9, minDays: 7, spreadDays: 9, maxWaiting: 2, patienceDays: 14 },
+  // firstHours: the very first box, which the tutorial waits for. bench: how much of the usual wait there is while the lab is one shelf.
+  delivery: { minHours: 18, maxHours: 66, firstHours: 6, bench: 0.5, outsideHours: 144, neighbourHours: 30 },
+  jobs: { firstAfterDays: 4, minDays: 7, spreadDays: 9, maxWaiting: 2, patienceDays: 14 },
   storage: { spaces: 6 }, // a heavy box takes two
   cardboard: { hands: 6, bag: 12, collectDays: 14, ignoreUpTo: 5, approval: 0.6, worst: 8 },
   dust: { perDay: 1 / 55, heat: 0.3, wear: 0.8, doorOpen: 1.6 },

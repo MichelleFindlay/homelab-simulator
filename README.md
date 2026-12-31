@@ -45,7 +45,7 @@ Runs are saved in the browser. The menu can also save one to a file.
 | P | Phone |
 | F | Fiddler Nil, once you own one |
 | Space | Pause |
-| T | Skip the tutorial |
+| T | Skip the tutorial, or the tips that follow it |
 | 1, 2, 3 | Speed |
 | M | Sound on or off |
 | Esc | Menu |
@@ -53,6 +53,8 @@ Runs are saved in the browser. The menu can also save one to a file.
 If walking about makes you queasy, turn on Motion sickness mode in Settings, Motion. It stops the view bobbing and drifting, calms hurrying and turning, and darkens the edges while you move. Each of those can also be set on its own.
 
 Xbox and PlayStation controllers are supported through the browser, but have not yet been tested on real hardware.
+
+On a phone or tablet, the left thumb walks, the right thumb looks, and everything else is a button on the screen.
 
 ## Tests
 
@@ -74,6 +76,8 @@ npm run playthrough   # a bot plays the game from start to finish
 | `js/vendor` | three.js |
 | `assets` | Models, textures, sounds and music |
 | `tests` | The tests, and the bot |
+
+On Patch, `js/telemetry.js` reports how far people get: which tutorial step, which stage, which ending, and how long it took. It never sends names, seeds or anything typed, and away from Patch it does nothing.
 
 Everything a player can do goes through `js/engine/ops.js`, by name. One tick of `js/engine/sim.js` is one hour in the game. On `localhost` the game also shows a development panel for jumping to later stages. It does not appear anywhere else.
 

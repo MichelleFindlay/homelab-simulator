@@ -5,6 +5,11 @@ const seen = (s, id) => Boolean(s.seen[id]);
 const has = (s, id) => s.services[id] && s.services[id].busyWhy !== 'install';
 export const ACHIEVEMENTS = [
   { id: 'hello', name: 'Hello, World', desc: 'Run a service. Any service.', test: (s) => Object.keys(s.services).length > 0 },
+  { id: 'unboxed', name: 'New Computer Smell', desc: 'Fit something that came in a box.', test: (s) => s.cardboard + s.recycling.total > 0 },
+  { id: 'qualified', name: 'You Feel Qualified', desc: 'Mend something properly.', test: (s) => s.stats.fix > 0 },
+  { id: 'dots', name: 'Four Green Dots', desc: 'Have four services working at once.', test: (s, d) => Object.values(d.services).filter((x) => x.status === 'up').length >= 4 },
+  { id: 'paid', name: 'Going Professional', desc: 'Be paid for a repair.', test: (s) => s.stats.jobs > 0 },
+  { id: 'better', name: 'Slightly Better Than It Was', desc: 'Fit an upgrade.', test: (s) => s.upgrades.length > 0 },
   { id: 'dns', name: 'It Was DNS', desc: 'It is not DNS. There is no way it is DNS.', test: (s) => seen(s, 'it-was-dns') },
   { id: 'restore', name: 'Tested the Backup (Once)', desc: 'Restore a backup to see whether it comes back.', test: (s) => s.backup.testedAt !== null },
   { id: 'shelf', name: 'Shelves Are Infrastructure', desc: 'Move to The Shelf.', test: (s) => s.stage >= 2 },

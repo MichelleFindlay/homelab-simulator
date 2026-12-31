@@ -62,13 +62,15 @@ export function clashDialog({ clash, where }, aside) {
 export function titleDialog({ run, aside, message, saves, tune }) {
   const choice = (label, line, action, kind = '') => h('button', { type: 'button', class: `title-choice ${kind}`, 'data-act': action }, h('b', {}, label), line ? h('span', {}, line) : null);
   const live = run && !run.ending;
+  const fresh = !run && !aside; // never played, so nothing to choose between yet
   return [
     h('h2', { id: 'dialog-title', tabindex: '-1', class: 'title-sign' }, h('span', { class: 'tape-label' }, 'Home Lab'), ' ', h('span', { class: 'tape-label' }, 'Simulator')),
     h('p', {}, 'One small computer, one garage and a household with questions.'),
     message ? h('p', { class: 'status bad', role: 'alert' }, `✕ ${message}`) : null,
     h('div', { class: 'title-menu' },
       live ? choice('Continue', runLine(run), 'resume', 'primary') : null,
-      choice('New game', live ? 'Your current run is put aside, not lost' : 'Choose who you are', 'newGame', live ? '' : 'primary'),
+      fresh ? choice('Start playing', 'Straight into the garage', 'quickStart', 'primary') : null,
+      choice('New game', live ? 'Your current run is put aside, not lost' : 'Choose who you are, and how hard it is', 'newGame', live || fresh ? '' : 'primary'),
       aside ? choice(live ? 'Swap to the run you put aside' : 'Bring back the run you put aside', runLine(aside), 'swapRun') : null,
       choice('Play together', 'Invite friends, join a lab, or find a group', 'together'),
       choice('Leaderboard', null, 'board')),
@@ -129,6 +131,19 @@ export function introDialog(stageNumber, walk = false, heir = null, guided = fal
       h('li', {}, 'Watch Capacity. Memory and disk are hard limits.'),
       h('li', {}, 'When you meet the goals, move to The Shelf.')) : null,
     h('div', { class: 'row' }, button(stageNumber === 1 ? 'Begin' : 'Carry on', 'close', { kind: 'primary' }))];
+}
+
+/** For somebody coming back: the garage was paused, so this is all there is to know. todo: from tasks() in hud.js. */
+export function recapDialog(state, todo) {
+  const n = Object.keys(state.services).length;
+  const lately = state.log.filter((e) => e.kind !== 'info').slice(-3).reverse();
+  return [
+    h('p', { class: 'eyebrow' }, dateText(state.hour)), title('Where Were You?'),
+    h('p', {}, `${STAGES[state.stage - 1].name}, with ${n} ${n === 1 ? 'service' : 'services'} and ${money(Math.floor(state.money))}. Nothing has happened since. The garage waited.`),
+    h('h3', {}, 'What needs doing'), h('ul', { class: 'plain' }, todo.map(([glyph, text]) => h('li', {}, h('span', { 'aria-hidden': 'true' }, `${glyph} `), text))),
+    lately.length ? [h('h3', {}, 'Before you left'), h('ul', { class: 'plain' }, lately.map((e) => h('li', { class: 'dim' }, e.text)))] : null,
+    h('div', { class: 'row' }, button('Carry on', 'close', { kind: 'primary' })),
+  ];
 }
 
 /** hint: something the tutorial wants said here. */

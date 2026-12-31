@@ -430,11 +430,24 @@ export const TESTS = {
     assert(!pickUp(s, s.parcels[0].uid).ok, 'not here yet');
     let hours = 0;
     while (s.parcels[0].where === 'transit') { tick(s); hours++; }
-    assert(hours >= BALANCE.delivery.minHours && hours <= BALANCE.delivery.maxHours, `took ${hours}`);
+    assert(hours <= BALANCE.delivery.firstHours, `the first box took ${hours}`);
     equal(s.parcels[0].where, 'drive');
     must(pickUp(s, s.parcels[0].uid));
     must(act.fit(s));
     equal([s.hw.length, s.parcels.length], [3, 0]);
+  },
+  'parcels: only the first box comes the same day, and the wait is shorter while the lab is one shelf': () => {
+    const { minHours, maxHours, firstHours, bench } = BALANCE.delivery;
+    const wait = (s) => { must(act.order(s, 'sd32')); return s.parcels.at(-1).at - s.hour; };
+    for (let i = 0; i < 40; i++) {
+      const s = Object.assign(quiet(newGame(`van${i}`)), { money: 500 });
+      assert(wait(s) <= firstHours);
+      const second = wait(s);
+      assert(second >= Math.floor(minHours * bench) && second <= Math.ceil(maxHours * bench), `took ${second}`);
+      s.stage = 2;
+      const later = wait(s);
+      assert(later >= minHours && later <= maxHours, `took ${later}`);
+    }
   },
   'parcels: you can carry one thing, and put it down again': () => {
     const s = quiet(newGame('hands'));
@@ -499,13 +512,24 @@ export const TESTS = {
     assert(!pickUp(s, job.uid).ok);
     run(s, jobs.get(job.id).hours);
     const { money } = s;
-    must(act.bringIn(s, job.uid));
-    equal([s.money, job.where], [money, 'garage'], 'bringing a finished repair inside does not pay it');
     must(pickUp(s, job.uid));
     must(putDown(s, { outside: true }));
     equal(s.money, money, 'the driveway is no longer the payout point');
     must(pickUp(s, job.uid));
     must(putDown(s, { repairShelf: true }));
+    equal([s.money - money, s.parcels.length, s.stats.jobs], [jobFee(s, jobs.get(job.id)), 0, 1]);
+  },
+  'repairs: playing from the laptop only, they can be mended and paid for': () => {
+    const s = quiet(newGame('mend'));
+    s.nextJobAt = 1;
+    tick(s);
+    s.nextJobAt = Infinity;
+    const [job] = s.parcels;
+    must(act.bringIn(s, job.uid));
+    equal(job.where, 'bench');
+    run(s, jobs.get(job.id).hours);
+    const { money } = s;
+    must(act.bringIn(s, job.uid));
     equal([s.money - money, s.parcels.length, s.stats.jobs], [jobFee(s, jobs.get(job.id)), 0, 1]);
   },
   'dust: builds up, heats the lab, faster with the door open, and blows out': () => {
@@ -828,9 +852,9 @@ export const TESTS = {
     for (const bad of ['{', '5', '[null,{"run":3}]']) { box[Object.keys(box)[0]] = bad; equal(readBoard(shop), []); }
   },
 
-  'pacing: a sensible player leaves the workbench in the first half hour at 1x': () => {
+  'pacing: a sensible player leaves the workbench in the first quarter of an hour at 1x': () => {
     for (let i = 0; i < 4; i++) {
-      const { state } = autoplay(`pace${i}`, 1800 * BALANCE.hoursPerSecond);
+      const { state } = autoplay(`pace${i}`, 900 * BALANCE.hoursPerSecond);
       assert(state.stage >= 2, `seed pace${i} is still on the bench`);
     }
   },

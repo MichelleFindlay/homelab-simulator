@@ -31,10 +31,14 @@ export const pendingHardware = (state) => state.parcels.filter((p) => p.kind ===
 export const isHeavy = (p) => p.kind === 'hw' && ((parcelDef(p).u ?? 0) >= 1 || (parcelDef(p).cells ?? 0) >= 4);
 export const jobFee = (state, def) => Math.round(def.fee * stageOf(state).costScale * derive(state).mods.jobMul);
 
-/** Paid for: now somebody has to drive it here. */
+/** The first thing a new lab ever orders. A new lab has the computer and its memory card. */
+const isFirstBox = (state, kind) => kind === 'hw' && state.stage === 1 && state.hw.length <= 2 && !pendingHardware(state).length;
+/** Paid for: now somebody has to drive it here. Early on they hurry, because there is not much else to do. */
 export function sendParcel(state, kind, id, speed = 1) {
-  const { minHours, maxHours } = BALANCE.delivery;
-  const parcel = { uid: state.nextUid++, kind, id, where: 'transit', at: state.hour + Math.max(4, Math.round((minHours + random(state) * (maxHours - minHours)) * speed)), x: 0, z: 0, ready: false };
+  const { minHours, maxHours, firstHours, bench } = BALANCE.delivery;
+  const usual = (minHours + random(state) * (maxHours - minHours)) * speed * (state.stage === 1 ? bench : 1);
+  const hours = isFirstBox(state, kind) ? Math.min(firstHours, usual) : usual;
+  const parcel = { uid: state.nextUid++, kind, id, where: 'transit', at: state.hour + Math.max(4, Math.round(hours)), x: 0, z: 0, ready: false };
   state.parcels.push(parcel);
   return parcel;
 }
@@ -47,7 +51,7 @@ export function progressParcels(state) {
   for (const p of [...state.parcels]) {
     if (p.where === 'bench' && !p.ready && state.hour >= p.at) {
       p.ready = true;
-      log(state, 'good', `${parcelName(p)} is mended. ${parcelDef(p).done} Put it back on the drive to be paid.`);
+      log(state, 'good', `${parcelName(p)} is mended. ${parcelDef(p).done} Take it to the repairs shelf to be paid.`);
     } else if (p.where === 'transit' && state.hour >= p.at) {
       p.where = 'drive';
       p.at = state.hour + BALANCE.delivery.outsideHours;

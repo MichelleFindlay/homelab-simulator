@@ -12,6 +12,7 @@ export function createPlayer(camera, view, { onUnlock, isActive, onStep }) {
   const player = { x: 0.4, y: 0, z: 4.2, yaw: 0.35, pitch: -0.12, speed: 1, sensitivity: 1, locked: false, moving: false, pad: null };
   let stride = 0;
   let expectUnlock = false;
+  let settling = false; // taking hold of the mouse can report one enormous movement that nobody made
 
   const look = (dx, dy, scale = 0.0022) => {
     player.yaw -= dx * scale * player.sensitivity;
@@ -25,10 +26,15 @@ export function createPlayer(camera, view, { onUnlock, isActive, onStep }) {
 
   document.addEventListener('pointerlockchange', () => {
     player.locked = document.pointerLockElement === view;
+    settling = player.locked;
     if (!player.locked) { held.clear(); if (!expectUnlock && isActive()) onUnlock(); }
     expectUnlock = false;
   });
-  document.addEventListener('mousemove', (e) => { if (player.locked && isActive()) look(e.movementX, e.movementY); });
+  document.addEventListener('mousemove', (e) => {
+    if (!player.locked) return;
+    if (settling) { settling = false; return; }
+    if (isActive()) look(e.movementX, e.movementY);
+  });
   view.addEventListener('pointerdown', (e) => {
     if (!isActive()) return;
     if (e.pointerType === 'mouse') lock();

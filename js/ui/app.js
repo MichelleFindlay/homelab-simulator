@@ -12,7 +12,7 @@ import { characters } from '../engine/content.js';
 import { clockText, dateText } from '../engine/calendar.js';
 import { WEATHER } from '../engine/weather.js';
 import { titleOf } from '../engine/incidents.js';
-import { hudNodes } from './hud.js';
+import { hudNodes, tasks } from './hud.js';
 import { meterDigits, meterNow, windowNodes } from './windows.js';
 import { music } from '../music.js';
 import { online, postOnline, readBoard, readOnline } from '../board.js';
@@ -30,7 +30,8 @@ import { excuse } from '../excuses.js';
 import { createGamepad, face } from './gamepad.js';
 import { press, says, startGame, step } from './games.js';
 import { segueCard } from './driver.js';
-import { FINISHED, MEND_HINT, STEPS, guideAt, guideCard } from './guide.js';
+import { FINISHED, MEND_HINT, STEPS, guideAt, guideCard, hintCard, hintNow } from './guide.js';
+import { startClock, track } from '../telemetry.js';
 import { hear } from '../noises.js';
 import { drawFiddler } from './fiddler.js';
 import { isLocalDevHost, unlockAllFeatures, unlockToStage } from '../engine/devtools.js';
@@ -73,19 +74,20 @@ export function createApp(game, sound) {
   }
 
   // ---- The tutorial ----
-  const trod = { x: null, z: null, far: 0 }; // how far you have walked since it began
-  const touch = matchMedia('(pointer: coarse)').matches;
-  const guideCtx = () => ({ walk: Boolean(world), at: place, moved: trod.far, pad: Boolean(game.usingPad), touch });
+  const touch = game.touch = matchMedia('(pointer: coarse)').matches;
+  const guideCtx = () => ({ walk: Boolean(world), at: place, pad: Boolean(game.usingPad), touch });
   /** The step on the screen now, or null. Somebody else's lab has somebody else to explain it. */
   function guideStep() {
     const from = game.settings.guide;
     if (from < 0 || from >= STEPS.length || ui.atTitle || !game.hasRun || game.state.ending || game.together.visiting()) return null;
     const n = guideAt(from, game.state, guideCtx());
-    if (n !== from) game.set('guide', n);
+    if (n !== from) { game.set('guide', n); if (n < STEPS.length) track('tutorial_step', { step: STEPS[n].id }); }
     return n === FINISHED ? null : n;
   }
   let asked = false; // whether something is about to go wrong on purpose
-  function startGuide() { Object.assign(trod, { x: null, z: null, far: 0 }); game.set('guide', 0); }
+  function startGuide() { game.set('hints', false); game.set('told', ''); game.set('guide', 0); track('tutorial_step', { step: STEPS[0].id }); }
+  /** Something the tutorial left for later, if now is later. */
+  const hint = () => (!game.settings.hints || game.settings.guide !== FINISHED || ui.atTitle || !game.hasRun || game.state.ending || game.together.visiting() ? null : hintNow(game.state, game.settings.told));
   /** What the marker goes over in the garage, or null. */
   const guideTarget = () => { const n = guideStep(); return n === null || place !== 'garage' ? null : STEPS[n].words(game.state, guideCtx())[1] ?? null; };
   function drawGuide() {
@@ -93,8 +95,10 @@ export function createApp(game, sound) {
     const shown = n !== null && !ui.dialog;
     // Asked for once the drawing is over, because it changes the lab.
     if (shown && !asked && STEPS[n].begin?.(game.state)) { asked = true; setTimeout(() => { asked = false; if (guideStep() === n && STEPS[n].begin(game.state)) { game.do('practise'); game.changed(); draw(); } }, 1500); }
-    $('guide').hidden = !shown;
+    const tip = n === null && !ui.dialog ? hint() : null;
+    $('guide').hidden = !shown && !tip;
     if (shown) render($('guide'), guideCard(n, game.state, guideCtx()));
+    else if (tip) render($('guide'), hintCard(tip, game.state, guideCtx()));
     return n;
   }
 
@@ -122,7 +126,7 @@ export function createApp(game, sound) {
     if (ui.window === 'device' && !state.hw.some((x) => x.uid === ui.device)) { close(); return; }
     const guided = drawGuide();
     const lit = guided === null ? null : STEPS[guided].words(state, guideCtx())[2];
-    const aside = guided === null && !ui.dialog && !ui.atTitle && !state.ending ? segueCard(state) : null;
+    const aside = guided === null && $('guide').hidden && !ui.dialog && !ui.atTitle && !state.ending ? segueCard(state) : null;
     $('segue').hidden = !aside;
     if (aside) render($('segue'), aside);
     if (ui.live && $('live')) render($('live'), ui.live(state, d));
@@ -270,13 +274,17 @@ export function createApp(game, sound) {
     if (world && place === 'garage') { draw(); world.lock(); }
     next();
   }
+  let ended = false; // whether this ending has been counted
   /** Shows whatever the game is waiting on, if anything. */
   function next() {
     const { state } = game;
     if (ui.window && (state.ending || state.pendingChoice)) { close(); return; }
     if (ui.dialog) return;
     if (game.saves.info.clash) open('clash', dialogs.clashDialog(game.saves.info, game.aside()));
-    else if (state.ending) open('gameover', dialogs.gameOverDialog(state));
+    else if (state.ending) {
+      if (!ended) { ended = true; track('run_ended', { ending: state.ending.id, stage: state.stage, day: Math.floor(state.hour / 24) }); }
+      open('gameover', dialogs.gameOverDialog(state));
+    }
     else if (state.pendingChoice) open('sentience', dialogs.choiceDialog(state));
   }
   function showTitle(message) {
@@ -511,8 +519,24 @@ export function createApp(game, sound) {
     carSet: (arg) => { const [key, value] = arg.split(':'); run(game.do('setCar', key, value === 'none' ? null : key === 'first' ? value : Number(value))); },
     carKeep: (id) => run(game.do('setCircuit', id, !game.state.car.keep.includes(id))),
     carRule: (id) => run(game.do('setCarRule', id, !game.state.car.rules.includes(id))),
-    guideNext: () => { const n = guideStep(); if (n === null || STEPS[n].done) return; game.set('guide', n + 1 < STEPS.length ? n + 1 : FINISHED); draw(); },
-    guideSkip: () => { if (guideStep() === null) return; game.set('guide', FINISHED); draw(); toast('Tutorial put away. It is under Settings, Controls, if you want it back.'); },
+    guideNext: () => {
+      const n = guideStep();
+      const tip = n === null ? hint() : null;
+      if (tip) { game.set('told', `${game.settings.told} ${tip.id}`.trim()); draw(); return; }
+      if (n === null || STEPS[n].done) return;
+      const last = n + 1 >= STEPS.length;
+      game.set('guide', last ? FINISHED : n + 1);
+      if (last) { game.set('hints', true); track('tutorial_ended', { finished: true, step: STEPS[n].id }); }
+      draw();
+    },
+    guideSkip: () => {
+      const n = guideStep();
+      if (n === null) { if (hint()) { game.set('hints', false); draw(); } return; }
+      track('tutorial_ended', { finished: false, step: STEPS[n].id });
+      game.set('guide', FINISHED);
+      draw();
+      toast('Tutorial put away. It is under Settings, Controls, if you want it back.');
+    },
     guideAgain: () => {
       startGuide();
       if (!game.hasRun || ui.atTitle) { toast('The tutorial will start when you do.', 'good'); return; }
@@ -578,6 +602,7 @@ export function createApp(game, sound) {
     music: () => { game.set('music', !game.settings.music); music.set('music', game.settings.music); showTitle(); },
     medals: () => open('medals full', menus.medalsDialog(about())),
     pause: () => { game.paused = !game.paused; game.together.pace(); draw(); },
+    faster: () => ACTIONS.speed(BALANCE.speeds[(BALANCE.speeds.indexOf(game.speed) + 1) % BALANCE.speeds.length]),
     speed: (n) => { game.speed = Number(n); game.paused = false; game.together.pace(); draw(); },
     together: () => showTogether(),
     openLab: async () => { await game.together.open(); if (game.together.info.on) game.changed(); },
@@ -596,8 +621,32 @@ export function createApp(game, sound) {
     clashFile: () => { const other = game.aside(); if (other) download('home-lab-put-aside.json', JSON.stringify(other), 'application/json'); },
     title: () => showTitle(),
     home: () => { ui.startTogether = false; showTitle(); },
-    resume: () => { leaveTitle(); close(); draw(); },
+    resume: () => {
+      leaveTitle();
+      const { state } = game;
+      ended = Boolean(state.ending); // counted when it happened
+      if (reminded || state.ending || state.hour < 24) { close(); draw(); return; }
+      startClock();
+      track('run_resumed', { stage: state.stage, day: Math.floor(state.hour / 24) });
+      reminded = true;
+      draw();
+      open('recap', dialogs.recapDialog(state, tasks(state, derive(state))));
+    },
     newGame: () => { ui.startTogether = false; showCharacters(); },
+    // One click from the opening screen to the garage. The tutorial says what the introduction would have.
+    quickStart: () => {
+      ui.startTogether = false;
+      const character = characters.has(game.settings.character) ? game.settings.character : [...characters.keys()][0];
+      game.set('character', character);
+      startClock();
+      track('run_started', { quick: true, character, mode: game.settings.mode });
+      game.start('', { character, player: game.settings.player, mode: game.settings.mode });
+      freshRun();
+      leaveTitle();
+      if (game.settings.guide !== FINISHED) startGuide();
+      close();
+      draw();
+    },
     newMultiplayerGame: () => { ui.startTogether = true; showCharacters(); },
     pick: (id) => { ui.pick = id; attend(); draw(); },
     swapRun: () => { if (game.swap()) { freshRun(); leaveTitle(); close(); draw(); toast('Welcome back. The clock is paused.', 'good'); } },
@@ -636,7 +685,7 @@ export function createApp(game, sound) {
     declineIspCustomer: () => run(game.do('declineIspCustomer')),
     activity: (id) => run(game.do('doActivity', id)),
     decide: (arg) => { const [uid, choice] = split(arg); decide(Number(uid), choice); },
-    advance: () => { if (run(game.do('advanceStage'))) open('intro', dialogs.introDialog(game.state.stage)); },
+    advance: () => { if (run(game.do('advanceStage'))) { track('stage_reached', { stage: game.state.stage, day: Math.floor(game.state.hour / 24) }); open('intro', dialogs.introDialog(game.state.stage)); } },
     signoff: () => { if (run(game.do('signOff'))) next(); },
     ending: (id) => { game.do('chooseEnding', id); game.changed(); draw(); close(); },
     newRun: () => {
@@ -647,6 +696,8 @@ export function createApp(game, sound) {
       game.set('player', player);
       game.set('mode', ui.mode);
       const from = ui.heir ? dialogs.ancestor(game.hasRun ? game.state : null, game.aside()) : null;
+      startClock();
+      track('run_started', { quick: false, character: ui.pick, mode: ui.mode });
       game.start($('seed').value.trim(), { character: ui.pick, player, mode: ui.mode, from });
       freshRun();
       leaveTitle();
@@ -707,7 +758,10 @@ export function createApp(game, sound) {
 
   function clearSearch(id) { const box = document.querySelector(`[data-search="${id}"]`); if (box) box.value = ''; }
 
+  let reminded = false; // whether they have been told where they left off. Once a visit is enough
   function freshRun() {
+    reminded = true;
+    ended = false;
     if (world) { place = 'garage'; world.comeIn(); }
     ui.selected = ui.manage = ui.viewStage = ui.term = null;
     Object.assign(ui, { tab: 'home', kind: null, product: null, category: null, place: null, layout: null, plan: {}, picks: [], search: {}, past: [], future: [] });
@@ -718,7 +772,7 @@ export function createApp(game, sound) {
     // A dialog that has only just opened should not swallow a click meant for the lab.
     if (dialog.contains(node) && performance.now() - ui.dialogAt < 300) return;
     if (node.getAttribute('aria-disabled') === 'true') { toast(node.title || 'Not possible right now.', 'warn'); return; }
-    if (game.together.visiting() && ['newGame', 'newMultiplayerGame', 'newRun', 'swapRun', 'importRun', 'importAsk', 'clash'].includes(name)) { toast('You are in somebody else\'s lab. Leave it first, from Together.', 'warn'); return; }
+    if (game.together.visiting() && ['newGame', 'quickStart', 'newMultiplayerGame', 'newRun', 'swapRun', 'importRun', 'importAsk', 'clash'].includes(name)) { toast('You are in somebody else\'s lab. Leave it first, from Together.', 'warn'); return; }
     ACTIONS[name](arg);
   }
 
@@ -827,7 +881,7 @@ export function createApp(game, sound) {
   }
   const PAD_ACTS = {
     use: () => ACTIONS.use(), more: () => ACTIONS.useMore(), drop: () => ACTIONS.drop(), menu: () => ACTIONS.menu(),
-    fiddler: () => { const n = guideStep(); if (n !== null && !STEPS[n].done) ACTIONS.guideNext(); else if (hasFiddler(game.state)) openWindow('fiddler'); },
+    fiddler: () => { const n = guideStep(); if (n !== null ? !STEPS[n].done : hint()) ACTIONS.guideNext(); else if (hasFiddler(game.state)) openWindow('fiddler'); },
     pause: () => { if (!ui.atTitle && !ui.dialog) { ACTIONS.pause(); toast(game.paused ? 'Paused' : 'Off we go'); } },
     slower: () => later(-1), faster: () => later(1), previous: () => turnPage(-1), next: () => turnPage(1), back: goBack,
     start: () => { if (!dialog.open) ACTIONS.menu(); else if (!MUST_ANSWER.includes(ui.dialog)) close(); },
@@ -862,11 +916,6 @@ export function createApp(game, sound) {
     const dt = Math.min(0.1, (now - mark.last) / 1000);
     mark.last = now;
     ui.part = part;
-    if (world && place === 'garage' && !ui.dialog && game.settings.guide === 0) {
-      const { x, z } = world.player;
-      if (trod.x !== null) trod.far += Math.min(0.5, Math.hypot(x - trod.x, z - trod.z)); // a leap is not a walk
-      Object.assign(trod, { x, z });
-    }
     if (ui.window === 'fiddler') { runFiddler(now, dt); return; }
     if (ui.window !== 'meter' || !latest) return;
     const { load, on } = latest.power;
