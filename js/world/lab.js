@@ -107,9 +107,9 @@ export function parcelMesh(parcel) {
   return o;
 }
 
-// Where books pile up: on the bench first, and then on the floor beside it, like everything else.
+// Where books pile up: on the bench first, between the laptop and where repairs are put down, and then on the floor beside it.
 const THICK = 0.042;
-const BOOKS = [{ x: -2.44, y: 0.868, z: 0.3, most: 6 }, { x: -2.72, y: 0.868, z: 0.58, most: 6 }, { x: -3.38, y: 0, z: 0.28, most: 16 }, { x: -3.38, y: 0, z: 0.6, most: 40 }];
+const BOOKS = [{ x: -2.337, y: 0.868, z: 0.3, most: 6 }, { x: -3.38, y: 0, z: 0.28, most: 16 }, { x: -3.38, y: 0, z: 0.6, most: 40 }];
 const GUEST = { x: -3.26, z: 2.36 }; // the corner by the hot drinks, where neighbours leave things
 const SUBJECT_INK = { net: '#3f78b5', shell: '#4c5257', safe: '#b04a3a', ops: '#3f8a63', hands: '#c98a2f', people: '#8a5aa3', self: '#4aa3a0' };
 const bookPaper = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
