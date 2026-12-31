@@ -1,4 +1,5 @@
 // Everything that appears in the dialog. The clock stops while one is open.
+import { icon } from './icons.js';
 import { h, button } from './dom.js';
 import { money, signed, signedMoney } from './format.js';
 import { BALANCE } from '../data/balance.js';
@@ -76,6 +77,7 @@ export function titleDialog({ run, aside, message, saves, tune }) {
       choice('Play together', 'Invite friends, join a lab, or find a group', 'together'),
       choice('Leaderboard', null, 'board')),
     h('div', { class: 'row' }, button('Graphics', 'graphics', { small: true }), button('Settings', 'settings', { small: true }), button('Saves', 'saves', { small: true }), button('Credits', 'credits', { small: true }), button(tune ? '♪ Music on' : '♪ Music off', 'music', { small: true, attrs: { 'aria-pressed': String(tune) } })),
+    h('button', { type: 'button', class: 'pad-chip', 'data-act': 'controls' }, icon('pad', 26), h('span', { class: 'pad-idle' }, h('b', {}, 'Works with a controller'), h('span', {}, 'Console or PC, by cable or Bluetooth')), h('span', { class: 'pad-live' }, h('b', {}, 'Controller connected'), h('span', {}, 'See what the buttons do'))),
     keeper(saves),
   ];
 }

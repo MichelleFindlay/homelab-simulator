@@ -292,6 +292,10 @@ select { font: inherit; color: var(--ink); background: #0c110e; border: 1px soli
 .using-pad :focus { outline: 3px solid var(--info); outline-offset: 2px; } .using-pad .flip:focus, .using-pad label:focus-within { outline: 3px solid var(--info); outline-offset: 2px; }
 .face { display: inline-grid; place-items: center; padding: .1em .2em; vertical-align: middle; } .face svg { display: block; }
 
+/* On the opening screen, so that nobody has to wonder. */
+.pad-chip { font: inherit; display: inline-flex; align-items: center; gap: .7rem; margin: .6rem 0 0; padding: .35rem .5rem .35rem 0; min-height: 2.75rem; text-align: left; line-height: 1.3; color: var(--ink); background: none; border: 0; border-radius: 6px; cursor: pointer; } .pad-chip .icon { flex: none; color: var(--accent, #7ddc96); }
+.pad-chip span > span { display: block; font-size: .85rem; color: var(--dim); } .pad-chip:hover b { text-decoration: underline; } .pad-live, .using-pad .pad-idle { display: none; } .using-pad .pad-live { display: block; }
+
 /* The air controller */
 .dialog-window.win-climate { background: #26332f; border-color: #c9d0cd; } .air-face { display: flex; align-items: baseline; gap: .4rem 1.4rem; flex-wrap: wrap; background: #8fd0a4; color: #10201a; border-radius: 6px; padding: .7rem 1rem; font: 600 1rem var(--mono); } .air-face b { font-size: 2.2rem; line-height: 1.1; } .air-target { font-size: 1.5rem; min-width: 3.2rem; text-align: center; }
 
