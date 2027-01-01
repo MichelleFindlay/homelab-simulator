@@ -65,6 +65,7 @@ export const SMART_GROUPS = [
   { id: 'sensors', name: 'Motion and Water', bonus: { sanity: 2 }, items: list(`
     pir-hall | Hall Motion Sensor | hall | 18 | Clear. Last seen: you, holding a sandwich.
     pir-stairs | Stairs Motion Sensor | hall | 18 | Clear. It counts the cat as a person. So does the cat.
+    sec-autodoor | Automatic Garage Door | garage | 45 | Opens when you walk up to it, and shuts behind you. You have started saying thank you to it.
     pir-landing | Landing Motion Sensor | landing | 18 | Clear. Kit has learned to walk past it very slowly.
     leak-toilet | Toilet Leak Sensor | bathroom | 20 | Dry. You have put a computer behind a toilet, and it is happy there.
     leak-upbath | Upstairs Bath Leak Sensor | upbath | 20 | Dry. The kitchen ceiling thanks you.
@@ -147,6 +148,9 @@ export const SMART_GROUPS = [
 export const SMART = SMART_GROUPS.flatMap((g) => g.items.map((x) => ({ ...x, group: g.id })));
 export const PLACES = { hall: 'the hall', living: 'the living room', kitchen: 'the kitchen', utility: 'the utility room', bedroom: 'the bedroom', bathroom: 'the bathroom', landing: 'the landing', upbath: 'the upstairs bathroom', conservatory: 'the conservatory', garden: 'the back garden', drive: 'the drive', garage: 'the garage' };
 
+/** Things that are no use without another. */
+export const NEEDS = { 'sec-autodoor': 'sec-garage' };
+
 // Which protocol each thing speaks. Anything not listed is on the Wi-Fi.
 const ids = (text) => text.trim().split(/\s+/);
 export const SPEAKS = {
@@ -154,6 +158,6 @@ export const SPEAKS = {
     pir-hall pir-stairs pir-landing leak-toilet leak-upbath leak-uptoilet flush-down flush-up
     heat-fan bath-extractor gl-path gl-steps gs-shed wat-soil aq-flood aq-temp aq-butt wx-temp go-bin gr-compost pet-feeder`),
   thread: ids('light-porch safe-smoke safe-heat safe-co win-blinds win-opener bed-sunrise bed-blanket odd-presence pet-flap gr-vents gr-heater gl-festoon wild-coop'),
-  zwave: ids('light-switch light-dimmer heat-thermostat heat-floor energy-circuits sec-lock sec-garage sec-gate safe-valve win-skylight bath-towel gl-security gs-beam gs-drive wat-valves wat-hose go-sockets go-oil le-awning'),
+  zwave: ids('light-switch light-dimmer heat-thermostat heat-floor energy-circuits sec-lock sec-garage sec-autodoor sec-gate safe-valve win-skylight bath-towel gl-security gs-beam gs-drive wat-valves wat-hose go-sockets go-oil le-awning'),
   audio: ids('fun-multiroom le-speakers'),
 };

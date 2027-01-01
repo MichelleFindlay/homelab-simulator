@@ -42,6 +42,7 @@ sec-camera | ! Take a picture | One photograph of the hall, with nobody in it, s
 sec-alarm | arm | Armed. You have thirty seconds to leave a house you live in. | Disarmed, on the second go. | ping
 sec-window | ! Check it | Open. It has been open since the paint dried. | ping
 sec-garage | open | The garage door rolls up. Daylight falls on what you have done. | The garage door rolls down. The street loses interest. | ping
+sec-autodoor | power | The garage door is watching for you. Walk up to it. | The garage door has stopped watching. It is a button again. | ping
 sec-gate | open | The side gate swings open. A crisp packet comes in. | The side gate clicks shut. | ping
 safe-smoke | ! Test it | BEEP BEEP BEEP. It works. Everybody is up now. | ping
 safe-heat | ! Test it | BEEP. It works. Pat has moved the bacon out of its sight. | ping

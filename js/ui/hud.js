@@ -73,6 +73,9 @@ const LEARNED = 20; // minutes of walking about, by which time you know which ke
 /** Whether to show the line that says what the keys do. */
 export const showKeys = ({ keyHints, walked }) => keyHints === 'on' || (keyHints === 'auto' && walked < LEARNED);
 
+/** What to press to start the clock again, for whatever they are playing with. */
+export const howToResume = ({ usingPad, touch }) => (usingPad ? 'Press Select to start it.' : touch ? 'Tap Resume to start it.' : 'Press Space to start it.');
+
 export function hudNodes(state, d, game) {
   return [
     h('div', { class: 'hud-stats', 'data-key': 'stats' },
@@ -80,9 +83,9 @@ export function hudNodes(state, d, game) {
       small('Money', money(Math.floor(state.money)), state.money < 0),
       small('Reputation', Math.floor(state.rep)), small('Sanity', Math.round(state.sanity), state.sanity < 30),
       small('Household', Math.round(state.approval), state.approval < 30), small('Chaos', Math.round(state.chaos), state.chaos > 70)),
-    h('ul', { class: 'hud-tasks', 'data-key': 'tasks', 'aria-label': 'To do' }, tasks(state, d).map(([glyph, text, level]) => h('li', { class: level ?? '' }, h('span', { 'aria-hidden': 'true' }, glyph), h('span', {}, text)))),
+    h('ul', { class: 'hud-tasks', 'data-key': 'tasks', 'aria-label': 'To do' }, game.paused ? h('li', { class: 'paused' }, h('span', { 'aria-hidden': 'true' }, 'Ⅱ'), h('span', {}, `The clock is paused. ${howToResume(game)}`)) : null, tasks(state, d).map(([glyph, text, level]) => h('li', { class: level ?? '' }, h('span', { 'aria-hidden': 'true' }, glyph), h('span', {}, text)))),
     h('div', { class: 'hud-right', 'data-key': 'right' },
-      button(game.paused ? '▶ Paused' : game.touch ? 'Ⅱ Pause' : `Ⅱ ${game.speed}x`, 'pause', { small: true, attrs: { 'aria-label': game.paused ? 'Paused. Resume' : `Running at ${game.speed} times speed. Pause` } }),
+      button(game.paused ? '▶ Resume' : game.touch ? 'Ⅱ Pause' : `Ⅱ ${game.speed}x`, 'pause', { small: true, attrs: { 'aria-label': game.paused ? 'Paused. Resume' : `Running at ${game.speed} times speed. Pause` } }),
       game.touch ? button(`Speed ${game.speed}x`, 'faster', { small: true, attrs: { 'aria-label': `Speed ${game.speed} times. Change it` } }) : null,
       button(game.touch ? 'Phone' : 'Phone (P)', 'phone', { small: true, attrs: { title: 'P', 'aria-label': 'Phone' } }),
       button(game.touch ? 'News' : 'News (L)', 'news', { small: true, attrs: { title: 'L', 'aria-label': 'News: what you missed' } }),

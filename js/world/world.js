@@ -228,7 +228,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
   }
 
   // ---- Between the garage and the house ----
-  const ENTER = { house: [HOME_X + 11.35, 3.75, Math.PI / 2], garage: [-2.95, 4.9, -Math.PI / 2] };
+  const ENTER = { house: [HOME_X + 11.35, 3.86, Math.PI / 2], garage: [-2.95, 4.9, -Math.PI / 2] };
   /** Just inside the garage, by the door to the house: the one place no rack is ever put. */
   function comeIn() {
     go('garage');
@@ -848,6 +848,25 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     if (fresh.length || gone) light();
   }
 
+  // The automatic garage door. It shuts only what it opened, so a door you left up on purpose stays up.
+  const doorEye = { near: false, until: 0, opened: false };
+  const byDoor = ({ x, z }) => Math.abs(x) < 2.6 && z > DOOR.z - 1.8 && z < DOOR.z + 2.6;
+  function watchDoor(now) {
+    const { state } = game;
+    const near = area === 'garage' && byDoor(player);
+    const arrived = near && !doorEye.near;
+    doorEye.near = near;
+    if (near || [...game.together.others.values()].some(byDoor)) doorEye.until = now + 3500;
+    if (!state.doorOpen) doorEye.opened = false;
+    const want = arrived && !state.doorOpen ? true : doorEye.opened && now > doorEye.until ? false : null;
+    if (want === null || !things.lit('sec-autodoor')) return;
+    doorEye.opened = false;
+    if (!game.do('autoDoor', want).ok) return;
+    doorEye.opened = want;
+    sound.play(want ? 'open' : 'close', { volume: area === 'garage' ? 0.7 : 0.25, rate: 0.6 });
+    app.done({ ok: true, text: '' });
+  }
+
   function frame(dt, now) {
     player.sensitivity = game.settings.lookSpeed;
     const motion = motionNow(game.settings);
@@ -856,6 +875,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     shade(motion.edges && !show ? edgesAfter(dark, Math.hypot(player.x - x, player.z - z), player.yaw - faced, dt) : 0);
     faced = player.yaw;
     sense(Math.hypot(player.x - x, player.z - z), now);
+    if (active && !show) watchDoor(now);
     home.setStorey(area === 'house' ? levelOf(player.y) : 0);
     if (voltface.show(!show)) shadowsStale = true;
     spaghettron.animate(still() || game.paused ? null : now / 1000);

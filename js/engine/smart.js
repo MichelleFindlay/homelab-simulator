@@ -1,5 +1,5 @@
 // The smart home. Lovely while Home Assistant is up. When it is not, you own a great many things that used to have switches.
-import { SMART, SMART_GROUPS } from '../data/smart.js';
+import { NEEDS, SMART, SMART_GROUPS } from '../data/smart.js';
 import { ACTS, JOBS, STARTS_OFF } from '../data/acts.js';
 import { clamp, log } from './state.js';
 import { owe } from './docs.js';
@@ -29,6 +29,7 @@ export function whyNotConvert(state, id, way = 'local') {
   if (!def || !['local', 'cloud'].includes(way)) return 'No such thing';
   if (state.smart[id] !== undefined) return 'Already smart';
   if (state.stage < 2) return 'From The Shelf onwards';
+  if (NEEDS[id] && state.smart[NEEDS[id]] === undefined) return `Needs the ${smartThings.get(NEEDS[id]).name} first`;
   if (way === 'cloud') {
     if (!sellerFor(state, id)) return 'There is nobody left who sells them';
     return state.money < cloudPrice(def) ? `Needs £${cloudPrice(def)}` : null;
@@ -90,7 +91,8 @@ export function unsmart(state, id) {
 }
 /** Why something smart is not answering, or null when it is. */
 export function whySilent(state, d, id) {
-  if (answers(state, d, id)) return null;
+  const other = NEEDS[id];
+  if (answers(state, d, id)) return !other ? null : state.smart[other] === undefined ? `It needs the ${smartThings.get(other).name}` : whySilent(state, d, other);
   if (state.cloud[id]) return isDead(state, id) ? `${makerOf(state.cloud[id]).name} has closed. It is an ornament` : `It cannot reach ${makerOf(state.cloud[id]).name}. It would like to be online`;
   return d.smart.works ? `Unavailable. Nothing here speaks ${PROTOCOLS[protocolOf(id)].name} any more` : 'Home Assistant is down. There used to be a switch';
 }

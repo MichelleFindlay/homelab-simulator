@@ -18,7 +18,7 @@ import { actAs, pickUp, putDown, putOnBench, recycle, recycleAll, store, takeCar
 import { talk } from './people.js';
 import { patchAll, setFront } from './security.js';
 import { convert, rescue, unsmart } from './smart.js';
-import { flick, runScene, use } from './scenes.js';
+import { autoDoor, flick, runScene, use } from './scenes.js';
 import { giveCard, pass, setAccess } from './access.js';
 import { setClimate } from './climate.js';
 import { newSession, runLine } from './terminal.js';
@@ -68,6 +68,7 @@ export const OPS = {
   pickUp, putDown, putOnBench, recycle, recycleAll, store, takeCardboard, talk, setFront, convert, migrate,
   patchAll: (state) => patchAll(state),
   flick: (state, id) => flick(state, id, derive(state)),
+  autoDoor: (state, open) => autoDoor(state, open === true, derive(state)),
   use: (state, id) => use(state, id, derive(state)),
   scene: (state, id) => runScene(state, id, derive(state)),
   setClimate: (state, key, value) => setClimate(state, key, value, derive(state)),

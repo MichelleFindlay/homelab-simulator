@@ -32,7 +32,7 @@ const disk = {
 };
 /** Runs belong to the player, so Patch keeps them. Graphics and the like belong to this computer, so it does. */
 export const saves = createSaves({
-  names: { save: SAVE_KEY, aside: ASIDE_KEY, board: BOARD_KEY, backup: BACKUP_KEY }, disk, patch: () => window.patch, mergeBoards, onChange: () => app.savesChanged(),
+  names: { save: SAVE_KEY, aside: ASIDE_KEY, board: BOARD_KEY, backup: BACKUP_KEY }, disk, patch: () => window.patch, mergeBoards, onChange: () => app.savesChanged(), onReplaced: (text) => game.replaced(text),
 });
 const store = saves;
 const poster = createPoster({ onChange: () => app.scorePosted() });
@@ -90,8 +90,7 @@ export const game = {
     game.state = newGame();
     game.paused = true;
     reset();
-    for (const key of [SAVE_KEY, ASIDE_KEY, BACKUP_KEY, BOARD_KEY]) store.write(key, '');
-    return saves.flush();
+    return saves.clear();
   },
   /** Does something to the lab, by name. See engine/ops.js. */
   do: (name, ...args) => together.act(name, args),
@@ -115,12 +114,16 @@ export const game = {
     reset();
     game.changed();
   },
-  /** Two saves had a claim: carries on with the one chosen, and puts the other aside. */
-  choose(choice) {
-    game.state = importSave(saves.choose(choice));
-    game.hasRun = true;
+  /** Patch has another run, played or started somewhere else, or had this one deleted. Patch is right. */
+  replaced(text) {
+    if (together.visiting()) return; // leaving theirs starts the page again
+    let state = null;
+    try { state = text ? importSave(text) : null; } catch { /* Unreadable here. It stays on Patch. */ }
+    game.state = state ?? newGame();
+    game.hasRun = Boolean(state);
     game.paused = true;
     reset();
+    app.runReplaced(Boolean(state));
   },
   set(key, value) { game.settings[key] = value; disk.write(SETTINGS_KEY, JSON.stringify(game.settings)); },
 };
@@ -250,7 +253,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-const saveIfPlaying = () => { if (game.hasRun && !saves.info.clash) { game.changed(); saves.flush(); } };
+const saveIfPlaying = () => { if (game.hasRun) { game.changed(); saves.flush(); } };
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveIfPlaying(); });
 addEventListener('pagehide', saveIfPlaying);
 

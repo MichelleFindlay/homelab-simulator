@@ -733,6 +733,15 @@ export const LATER = {
     for (const room of ['bathroom', 'upbath']) for (const kind of [/leak/, /flush/]) assert([...smartThings.values()].some((x) => x.place === room && kind.test(x.id)), `${room} ${kind}`);
     equal([...smartThings.values()].filter((x) => x.id.startsWith('pir-')).map((x) => x.group), ['sensors', 'sensors', 'sensors']);
   },
+  'smart: the automatic garage door needs the opener, opens, shuts, and keeps out of the way of trouble': () => {
+    const s = lab(3, ['hagreen', 'zwa2']);
+    assert(/Opener first/.test(whyNotConvert(s, 'sec-autodoor'))); assert(/Opener first/.test(whyNotConvert(s, 'sec-autodoor', 'cloud')));
+    must(convert(s, 'sec-garage')); must(convert(s, 'sec-autodoor')); equal([s.smart['sec-autodoor'], s.doorOpen], [true, false]);
+    must(perform(s, 'autoDoor', [true])); equal(s.doorOpen, true); refused(perform(s, 'autoDoor', [true])); must(perform(s, 'autoDoor', [false])); equal(s.doorOpen, false);
+    must(perform(s, 'flick', ['sec-autodoor'])); refused(perform(s, 'autoDoor', [true])); must(perform(s, 'flick', ['sec-autodoor']));
+    startIncident(s, 'garage-door'); refused(perform(s, 'autoDoor', [true])); s.active = [];
+    must(perform(s, 'unsmart', ['sec-garage'])); assert(/needs the Garage Door Opener/.test(whySilent(s, derive(s), 'sec-autodoor'))); refused(perform(s, 'autoDoor', [true]));
+  },
   'key hints: they go once you have walked about for a while, unless you say otherwise': () => {
     equal([0, 19, 20, 500].map((walked) => showKeys({ keyHints: 'auto', walked })), [true, true, false, false]);
     equal([showKeys({ keyHints: 'on', walked: 500 }), showKeys({ keyHints: 'off', walked: 0 })], [true, false]);

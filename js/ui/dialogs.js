@@ -46,20 +46,6 @@ export const keeperText = ({ where, player, trouble }) => (trouble ? troubleText
 export const keeper = (saves) => h('div', { class: 'row keeper' }, h('span', { class: saves.trouble ? 'status warn' : 'dim' }, `${saves.trouble ? '▲ ' : ''}${keeperText(saves)}`),
   saves.where === 'guest' || saves.trouble === 'not_signed_in' ? button('Sign in to Patch', 'signIn', { small: true }) : null);
 
-/** Two saves, one player: another device or tab, or a run from before signing in. aside: already put away, and about to be replaced. */
-export function clashDialog({ clash, where }, aside) {
-  const about = (text) => { try { return importSave(text); } catch { return null; } };
-  const [mine, theirs] = [about(clash.mine), about(clash.theirs)];
-  const card = (label, state, choice) => h('button', { type: 'button', class: 'title-choice', 'data-act': 'clash', 'data-arg': choice, 'aria-disabled': state ? null : 'true', title: state ? null : 'This one cannot be read' }, h('b', {}, label), h('span', {}, state ? `${runLine(state)}. Score ${scoreOf(state).toLocaleString('en-GB')}` : 'This one cannot be read'));
-  return [
-    h('p', { class: 'eyebrow' }, '▲ Split brain'),
-    title('Two Runs, One of You'),
-    h('p', {}, `The run on this computer and the one ${where === 'account' ? 'in your Patch account' : 'Patch is keeping'} have gone different ways. Both think they are in charge. Pick the one to carry on with. The other is put aside, not lost.`),
-    h('div', { class: 'title-menu' }, card('Carry on with this computer\'s', mine, 'mine'), card(where === 'account' ? 'Carry on with the one in your account' : 'Carry on with the one Patch has', theirs, 'theirs')),
-    aside ? h('div', { class: 'aside-note' }, h('p', {}, `There is only room to put one run aside, and there is one there already (${runLine(aside)}). It will be replaced.`)) : null,
-  ];
-}
-
 /** The opening screen. run: the one in progress. aside: the one put away when a new one was started. */
 export function titleDialog({ run, aside, message, saves, tune }) {
   const choice = (label, line, action, kind = '') => h('button', { type: 'button', class: `title-choice ${kind}`, 'data-act': action }, h('b', {}, label), line ? h('span', {}, line) : null);

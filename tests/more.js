@@ -118,7 +118,7 @@ export const MORE = {
     account.down = true; here.write('save', ''); here.write('backup', ''); await here.flush();
     account.down = false;
     const again = await withBackup(patch, disk); await again.flush();
-    equal([again.read('save'), again.read('backup'), again.info.clash, account.at.has('save'), account.at.has('backup')], [null, null, null, false, false]);
+    equal([again.read('save'), again.read('backup'), account.at.has('save'), account.at.has('backup')], [null, null, false, false]);
   },
   // ---- Stage 5 ----
   'cluster: three machines make a vote, two do not': () => {
@@ -457,15 +457,49 @@ export const MORE = {
     const saves = await open(fakePatch({ player: { id: 'p1' }, saves: account, localSaves }));
     equal([saves.info.where, tagOf(saves.read('save')).hour, account.at.get('save').hour, localSaves.at.has('save')], ['account', 9, 9, false]);
   },
-  'saves: two different runs are a question, and neither is lost': async () => {
-    for (const choice of ['mine', 'theirs']) {
-      const account = fakeStore({ save: JSON.parse(runAt('theirs', 50)) });
-      const saves = await open(fakePatch({ player: { id: 'p1' }, saves: account }), new Map([['save', runAt('mine', 7)]]));
-      assert(saves.info.clash, 'should ask');
-      equal(account.at.get('save').hour, 50, 'nothing written before an answer:');
-      saves.choose(choice);
-      await saves.flush();
-      equal([account.at.get('save').run, account.at.get('aside').run], choice === 'mine' ? ['mine', 'theirs'] : ['theirs', 'mine']);
+  'saves: once Patch has a run, nobody is asked. Patch\'s is played, and another one is put aside if there is room': async () => {
+    const before = (extra = {}) => fakeStore({ save: JSON.parse(runAt('theirs', 50)), ...extra });
+    const account = before();
+    const localSaves = fakeStore({ save: JSON.parse(runAt('guest', 7)) });
+    const saves = await open(fakePatch({ player: { id: 'p1' }, saves: account, localSaves }));
+    await saves.flush();
+    equal([tagOf(saves.read('save')).run, account.at.get('save').hour, account.at.get('aside').run, localSaves.at.has('save'), 'clash' in saves.info], ['theirs', 50, 'guest', false, false]);
+    const full = before({ aside: JSON.parse(runAt('older', 3)) });
+    const again = await open(fakePatch({ player: { id: 'p1' }, saves: full }), new Map([['save', runAt('mine', 7)]]));
+    await again.flush();
+    equal([tagOf(again.read('save')).run, full.at.get('aside').run], ['theirs', 'older']);
+  },
+  'saves: everything deleted, a new run started, and the page closed halfway through saving it': async () => {
+    const account = fakeStore({ save: JSON.parse(runAt('old', 90)), aside: JSON.parse(runAt('older', 3)) });
+    const disk = new Map();
+    const patch = fakePatch({ player: { id: 'p1' }, saves: account, localSaves: fakeStore() });
+    const here = await open(patch, disk);
+    await here.clear();
+    equal([account.at.has('save'), account.at.has('aside')], [false, false]);
+    here.write('save', runAt('new', 1)); await here.flush();
+    // It reaches Patch, and the page goes before the answer comes back.
+    const { set } = account; account.set = async function (...a) { await set.apply(this, a); return new Promise(() => {}); };
+    here.write('save', runAt('new', 2)); here.flush(); await pause(5);
+    here.write('save', runAt('new', 1)); // a little behind, as after restoring a backup
+    account.set = set;
+    const closed = new Map(disk);
+    const back = await open(patch, closed); await back.flush();
+    equal([tagOf(back.read('save')), back.read('aside'), account.at.get('save').hour], [{ run: 'new', hour: 1 }, null, 1]);
+  },
+  'saves: a tab left open cannot bring back a run that was deleted, or write over one played further': async () => {
+    for (const how of ['deleted', 'further', 'other']) {
+      const account = fakeStore({ save: JSON.parse(runAt('one', 9)) });
+      // Each tab remembers for itself what it last read.
+      const seenBy = () => { const read = new Map(); return { get: async (k) => { read.set(k, JSON.stringify(account.at.get(k))); return structuredClone(account.at.get(k) ?? null); }, set: async (k, v) => { if (read.get(k) !== JSON.stringify(account.at.get(k))) throw Object.assign(new Error('conflict'), { code: 'save_conflict' }); if (v === null) account.at.delete(k); else account.at.set(k, structuredClone(v)); read.set(k, JSON.stringify(account.at.get(k))); } }; };
+      const told = [];
+      const names = { save: 'save', aside: 'aside', board: 'board' };
+      const tab = async (note) => { const disk = new Map(); const saves = createSaves({ names, disk: { read: (k) => disk.get(k) ?? null, write: (k, v) => { disk.set(k, v); return true; } }, patch: () => fakePatch({ player: { id: 'p1' }, saves: seenBy() }), mergeBoards, every: 1, retry: 20, patience: 50, onReplaced: note }); await saves.open(); return saves; };
+      const left = await tab((text) => told.push(tagOf(text)));
+      const used = await tab(() => {});
+      if (how === 'deleted') await used.clear(); else { used.write('save', runAt(how === 'other' ? 'two' : 'one', 40)); await used.flush(); }
+      left.write('save', runAt('one', 10)); await left.flush(); await left.flush();
+      const want = { deleted: null, further: { run: 'one', hour: 40 }, other: { run: 'two', hour: 40 } }[how];
+      equal([told, tagOf(left.read('save')), account.at.get('save')?.run ?? null], [[want], want, want?.run ?? null], how);
     }
   },
   'saves: when Patch stops answering, nothing is lost, and it catches up': async () => {

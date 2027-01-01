@@ -84,7 +84,7 @@ boiler: heat-water gr-heater
 fan: heat-fan heat-dehumidifier heat-purifier bath-extractor fun-projector
 aircon: heat-aircon
 charge: energy-ev
-bolt: sec-lock acc-parcelbox
+bolt: sec-lock acc-parcelbox sec-autodoor
 arm: sec-alarm
 shutter: sec-camera gs-camera
 motor: win-skylight win-opener gr-vents le-pergola

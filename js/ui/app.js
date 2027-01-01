@@ -12,7 +12,7 @@ import { characters } from '../engine/content.js';
 import { clockText, dateText } from '../engine/calendar.js';
 import { WEATHER } from '../engine/weather.js';
 import { titleOf } from '../engine/incidents.js';
-import { hudNodes, tasks } from './hud.js';
+import { howToResume, hudNodes, tasks } from './hud.js';
 import { meterDigits, meterNow, windowNodes } from './windows.js';
 import { music } from '../music.js';
 import { online, readBoard, readOnline } from '../board.js';
@@ -40,7 +40,7 @@ import { STAGES } from '../data/stages.js';
 
 const $ = (id) => document.getElementById(id);
 const PLACE_KEYS = ['tab', 'kind', 'product', 'category', 'subject', 'place', 'layout', 'neighbour']; // what the browser's Back button remembers
-const MUST_ANSWER = ['title', 'clash', 'sentience', 'gameover'];
+const MUST_ANSWER = ['title', 'sentience', 'gameover'];
 
 export function createApp(game, sound) {
   const ui = { tab: 'home', kind: null, product: null, category: null, subject: null, place: null, layout: null, neighbour: null, last: {}, plan: {}, picks: [], drag: null, search: {}, past: [], future: [], selected: null, manage: null, dialog: null, dialogAt: 0, view: null, viewStage: null, walk: false, inPerson: false, device: null, devToolsOpen: false,
@@ -140,7 +140,7 @@ export function createApp(game, sound) {
       h('h1', { class: 'tape-label brand' }, 'Homelab Simulator'),
       h('p', { class: 'clock' }, h('b', { class: 'num' }, clockText(state.hour)), h('span', { class: 'date' }, dateText(state.hour)), h('span', { class: 'sky', title: WEATHER[weather].words }, WEATHER[weather].name)),
       h('div', { class: 'speeds', role: 'group', 'aria-label': 'Speed' },
-        button(game.paused ? '▶ Paused' : 'Ⅱ Pause', 'pause', { attrs: { 'aria-pressed': String(game.paused), class: `btn speed pause ${game.paused ? 'on' : ''}` } }),
+        button(game.paused ? '▶ Resume' : 'Ⅱ Pause', 'pause', { attrs: { 'aria-label': game.paused ? 'Paused. Resume' : 'Pause', class: `btn speed pause ${game.paused ? 'on' : ''}` } }),
         BALANCE.speeds.map((n) => button(`${n}x`, 'speed', { arg: n, attrs: { 'aria-pressed': String(!game.paused && game.speed === n), 'aria-label': `Speed ${n} times`, class: `btn speed ${!game.paused && game.speed === n ? 'on' : ''}` } }))),
       button('Phone (P)', 'phone', { attrs: { title: 'P', 'aria-label': 'Phone' } }), button('News (L)', 'news', { attrs: { title: 'L', 'aria-label': 'News: what you missed' } }), button('Menu', 'menu'), world ? button('Close the lid', 'leave', { kind: 'primary', attrs: { title: 'E or Esc' } }) : null);
     render($('meters'), panels.meterTiles(state, d, uptime(state)));
@@ -287,8 +287,7 @@ export function createApp(game, sound) {
     const { state } = game;
     if (ui.window && (state.ending || state.pendingChoice)) { close(); return; }
     if (ui.dialog) return;
-    if (game.saves.info.clash) open('clash', dialogs.clashDialog(game.saves.info, game.aside()));
-    else if (state.ending) {
+    if (state.ending) {
       if (!ended) { ended = true; track('run_ended', { ending: state.ending.id, stage: state.stage, day: Math.floor(state.hour / 24) }); }
       open('gameover', dialogs.gameOverDialog(state));
     }
@@ -300,14 +299,14 @@ export function createApp(game, sound) {
     ui.pick = ui.live = ui.window = null;
     if (world) place = 'garage';
     draw();
-    if (game.saves.info.clash) { open('clash', dialogs.clashDialog(game.saves.info, game.aside())); return; }
     open('title', dialogs.titleDialog({ run: game.hasRun ? game.state : null, aside: game.aside(), message, saves: game.saves.info, tune: game.settings.music }));
   }
-  /** Patch has stopped answering, or started again, or has a different idea of where you had got to. */
+  /** Patch had a different run from the one here, so that is the one now. */
+  function runReplaced(any) { freshRun(); showTitle(); toast(any ? 'This run was played somewhere else since. Here it is, from Patch.' : 'Your runs were deleted somewhere else, so they are gone from here too.', 'info'); }
+  /** Patch has stopped answering, or started again. */
   let warned = false;
   function savesChanged() {
-    const { clash, trouble } = game.saves.info;
-    if (clash) { if (ui.atTitle || ui.window || !ui.dialog) { ui.dialog = null; ui.window = null; ui.live = null; if (ui.atTitle) showTitle(); else next(); } return; }
+    const { trouble } = game.saves.info;
     if (trouble && !warned) news(dialogs.troubleText(trouble), 'warn');
     else if (!trouble && warned) news('Patch is answering again. Your run is saved.', 'good');
     warned = Boolean(trouble);
@@ -625,7 +624,6 @@ export function createApp(game, sound) {
       // Signing in loads the page again. Getting here at all means they would rather not.
       try { await window.patch.signIn({ reason: 'keep_save' }); toast('Not signed in. Your run stays in this browser.', 'info'); } catch { toast('Patch would not open the door. Try again in a minute.', 'warn'); }
     },
-    clash: (choice) => { game.choose(choice); freshRun(); draw(); if (ui.atTitle) showTitle(); else close(); toast('Settled. The other one is put aside, on the opening screen.', 'good'); },
     title: () => showTitle(),
     home: () => { ui.startTogether = false; showTitle(); },
     resume: () => {
@@ -787,7 +785,7 @@ export function createApp(game, sound) {
     // A dialog that has only just opened should not swallow a click meant for the lab.
     if (dialog.contains(node) && performance.now() - ui.dialogAt < 300) return;
     if (node.getAttribute('aria-disabled') === 'true') { toast(node.title || 'Not possible right now.', 'warn'); return; }
-    if (game.together.visiting() && ['newGame', 'quickStart', 'newMultiplayerGame', 'newRun', 'swapRun', 'takeBackup', 'restoreRun', 'restartRun', 'forgetRun', 'wipeRuns', 'clash'].includes(name)) { toast('You are in somebody else\'s lab. Leave it first, from Together.', 'warn'); return; }
+    if (game.together.visiting() && ['newGame', 'quickStart', 'newMultiplayerGame', 'newRun', 'swapRun', 'takeBackup', 'restoreRun', 'restartRun', 'forgetRun', 'wipeRuns'].includes(name)) { toast('You are in somebody else\'s lab. Leave it first, from Together.', 'warn'); return; }
     ACTIONS[name](arg);
   }
 
@@ -913,7 +911,7 @@ export function createApp(game, sound) {
   const PAD_ACTS = {
     use: () => ACTIONS.use(), more: () => ACTIONS.useMore(), drop: () => ACTIONS.drop(), menu: () => ACTIONS.menu(),
     fiddler: () => { const n = guideStep(); if (n !== null ? !STEPS[n].done : hint()) ACTIONS.guideNext(); else if (hasFiddler(game.state)) openWindow('fiddler'); },
-    pause: () => { if (!ui.atTitle && !ui.dialog) { ACTIONS.pause(); toast(game.paused ? 'Paused' : 'Off we go'); } },
+    pause: () => { if (!ui.atTitle && !ui.dialog) { ACTIONS.pause(); toast(game.paused ? `Paused. ${howToResume(game)}` : 'Off we go'); } },
     slower: () => later(-1), faster: () => later(1), previous: () => turnPage(-1), next: () => turnPage(1), back: goBack,
     news: () => ACTIONS.news(), phone: () => ACTIONS.phone(),
     start: () => { if (!dialog.open) ACTIONS.menu(); else if (!MUST_ANSWER.includes(ui.dialog)) close(); },
@@ -958,7 +956,7 @@ export function createApp(game, sound) {
   }
 
   return {
-    guideTarget, guiding: () => guideStep() !== null, pad, latest: () => latest, animate, openWindow, savesChanged, scorePosted,
+    guideTarget, guiding: () => guideStep() !== null, pad, latest: () => latest, animate, openWindow, savesChanged, runReplaced, scorePosted,
     draw, toast, news, next, showTitle, incidentStarted, attachWorld, openLaptop, openDevice, openIncident, done, showPrompt,
     walkMenu: () => { if (!ui.dialog && place === 'garage') ACTIONS.menu(); },
     walking: () => world !== null && place === 'garage',

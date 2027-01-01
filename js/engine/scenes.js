@@ -71,6 +71,13 @@ export function flick(state, id, d) {
   seen(state, id);
   return { ok: true, text: `${act.on ? '' : `${smartThings.get(id).name}: ${on ? 'on' : 'off'}. `}${(on ? act.on : act.off) ?? 'It only took a server.'}${abroad(state, id)}` };
 }
+/** Somebody has walked up to the garage door, or away from it. Says no if nothing is watching, or the door has troubles of its own. */
+export function autoDoor(state, open, d) {
+  const id = 'sec-autodoor';
+  if (!state.smart[id] || whySilent(state, d, id) || state.doorOpen === open || state.active.some((i) => ['garage-door', 'garage-ghost'].includes(i.id))) return { ok: false, text: '' };
+  turn(state, 'sec-garage', open);
+  return { ok: true, text: '' };
+}
 /** Does the thing it is for: boils, rings, feeds the cat. Anything without a verb of its own just goes on or off. */
 export function use(state, id, d) {
   const act = ACTS.get(id);

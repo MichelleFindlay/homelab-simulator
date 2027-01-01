@@ -1,6 +1,7 @@
 // Where runs are kept. On Patch, Patch keeps them: with the player's account when they are signed in, so a run follows
 // them to any device, or in this browser for a guest. Anywhere else, this browser does it alone.
-// Reading and writing here are instant. Patch is told a moment later, and nothing newer is ever written over without asking.
+// Reading and writing here are instant, and Patch is told a moment later. Once Patch has your runs, Patch's word is final: nothing
+// here competes with it, and nobody is asked to choose. All this browser holds is what Patch has not confirmed yet.
 
 const NEVER_SENT = 'home-lab-simulator.unsent'; // what Patch has not confirmed yet, in case the page closes first
 const asText = (value) => (value === null || value === undefined ? null : JSON.stringify(value));
@@ -11,7 +12,8 @@ export function tagOf(text) {
   const state = text ? parse(text) : null;
   return state ? { run: String(state.run ?? state.seed), hour: Number(state.hour) || 0 } : null;
 }
-const same = (a, b) => Boolean(a && b) && a.run === b.run && a.hour === b.hour;
+const sameRun = (a, b) => Boolean(a && b) && a.run === b.run;
+const same = (a, b) => sameRun(a, b) && a.hour === b.hour;
 
 const giveUpAfter = (ms, promise) => {
   let timer;
@@ -21,17 +23,19 @@ const giveUpAfter = (ms, promise) => {
 /**
  * names: { save, aside, board, backup }, the keys. disk: { read, write } for this browser. patch: returns window.patch, if there is one.
  * mergeBoards(a, b): joins two leaderboards, as text. onChange: called when something here is worth showing.
+ * onReplaced(text): Patch turned out to have something else, or nothing, while a run was being played. That is the run now.
  */
-export function createSaves({ names, disk, patch = () => null, mergeBoards = (a, b) => a ?? b, onChange = () => {}, every = 4000, retry = 15000, patience = 7000 }) {
+export function createSaves({ names, disk, patch = () => null, mergeBoards = (a, b) => a ?? b, onChange = () => {}, onReplaced = () => {}, every = 4000, retry = 15000, patience = 7000 }) {
   const keys = [names.save, names.aside, names.board, names.backup].filter(Boolean);
   const kept = new Map(keys.map((key) => [key, null]));
   const dirty = new Set();
-  // where: browser | guest | account. clash: { mine, theirs } when two saves both have a claim.
+  // where: browser | guest | account.
   // sentAt: when Patch last confirmed that it had everything, by this computer's clock.
-  const info = { where: 'browser', player: null, trouble: null, clash: null, sentAt: null };
+  const info = { where: 'browser', player: null, trouble: null, sentAt: null };
   let far = null; // patch.saves or patch.localSaves
   let read = false; // whether Patch has told us what it has
   let base = null; // the save on Patch that this one grew from
+  let sending = null; // one that was on its way to Patch, and may have got there
   let leftovers = null; // copies from before they were Patch's to look after
   let timer = null;
   let working = null;
@@ -40,27 +44,41 @@ export function createSaves({ names, disk, patch = () => null, mergeBoards = (a,
   const lastSentAt = { at: 0 };
 
   function remember() {
-    disk.write(NEVER_SENT, dirty.size ? JSON.stringify({ who: who(), base, values: Object.fromEntries([...dirty].map((key) => [key, kept.get(key)])) }) : '');
+    disk.write(NEVER_SENT, dirty.size ? JSON.stringify({ who: who(), base, sending, values: Object.fromEntries([...dirty].map((key) => [key, kept.get(key)])) }) : '');
   }
   function schedule(wait = Math.max(200, lastSentAt.at + every - Date.now())) {
-    if (timer || !far || info.clash) return;
+    if (timer || !far) return;
     timer = setTimeout(() => { timer = null; flush(); }, wait);
   }
 
-  /** Decides between what is here and what Patch has. Never drops a run that might be wanted. */
-  function settle(there) {
+  /** Whether the run here is the one to keep, now that Patch has said what it has. If not, Patch's is. */
+  function mineStands(a, b) {
+    const ours = same(b, base) || same(b, sending); // nobody else has written since
+    if (!a) return dirty.has(names.save) && (!b || ours || sameRun(b, base)); // deleted here, and Patch has not heard yet
+    if (!b) return !sameRun(a, base); // deleted somewhere else, unless it is a run Patch never had
+    return ours || (sameRun(a, b) && a.hour > b.hour);
+  }
+  /** Patch's run takes over. A different one that was here goes in the empty place for runs put aside, if it is empty. */
+  function giveWay(theirs) {
     const mine = kept.get(names.save);
-    const theirs = there.get(names.save);
     const [a, b] = [tagOf(mine), tagOf(theirs)];
+    if (a && b && !sameRun(a, b) && !kept.get(names.aside)) { kept.set(names.aside, mine); dirty.add(names.aside); }
+    kept.set(names.save, theirs);
+    dirty.delete(names.save);
+    base = b;
+    sending = null;
+  }
+  /** Brings what is here into line with what Patch has. */
+  function settle(there) {
+    const theirs = there.get(names.save);
+    const [a, b] = [tagOf(kept.get(names.save)), tagOf(theirs)];
+    const stands = mineStands(a, b);
     const board = mergeBoards(kept.get(names.board), there.get(names.board));
     if (board !== there.get(names.board)) dirty.add(names.board);
     kept.set(names.board, board);
-    if (there.get(names.aside) && !(dirty.has(names.aside) && same(b, base))) { kept.set(names.aside, there.get(names.aside)); dirty.delete(names.aside); } else if (kept.get(names.aside)) dirty.add(names.aside);
+    if (there.get(names.aside) && !(dirty.has(names.aside) && stands)) { kept.set(names.aside, there.get(names.aside)); dirty.delete(names.aside); } else if (kept.get(names.aside)) dirty.add(names.aside);
     if (names.backup && !dirty.has(names.backup)) { if (there.get(names.backup)) kept.set(names.backup, there.get(names.backup)); else if (kept.get(names.backup)) dirty.add(names.backup); }
-    if (!a && b && dirty.has(names.save) && same(b, base)) return; // deleted, and Patch has not heard yet
-    if (!a || same(a, b)) { kept.set(names.save, theirs); dirty.delete(names.save); base = b; return; }
-    if (!b || same(b, base)) { dirty.add(names.save); base = b; return; }
-    info.clash = { mine, theirs };
+    if (stands) { dirty.add(names.save); base = b; } else giveWay(theirs);
   }
 
   async function meet() {
@@ -89,6 +107,7 @@ export function createSaves({ names, disk, patch = () => null, mergeBoards = (a,
     const unsent = parse(disk.read(NEVER_SENT));
     if (unsent?.who === who() && unsent.values) {
       base = unsent.base ?? null;
+      sending = unsent.sending ?? null;
       for (const key of keys) if (typeof unsent.values[key] === 'string' || unsent.values[key] === null) { kept.set(key, unsent.values[key]); dirty.add(key); }
     }
     try { await meet(); } catch { info.trouble = 'unread'; for (const key of keys) if (kept.get(key)) dirty.add(key); }
@@ -97,7 +116,7 @@ export function createSaves({ names, disk, patch = () => null, mergeBoards = (a,
 
   /** Once Patch has everything, the copies it came from are only a way to be confused later. */
   async function tidy() {
-    if (!leftovers || info.clash || dirty.size || !read) return;
+    if (!leftovers || dirty.size || !read) return;
     const { guest, disk: onDisk } = leftovers;
     leftovers = null;
     if (onDisk) for (const key of keys) disk.write(key, '');
@@ -106,37 +125,39 @@ export function createSaves({ names, disk, patch = () => null, mergeBoards = (a,
 
   async function send(key) {
     const text = kept.get(key);
+    if (key === names.save) { sending = tagOf(text); remember(); } // the page can close before the answer comes
     dirty.delete(key);
     try {
       await giveUpAfter(patience * 2, far.set(key, text ? parse(text) : null));
-      if (key === names.save) base = tagOf(text);
+      if (key === names.save) { base = tagOf(text); sending = null; }
     } catch (error) {
       dirty.add(key);
       if (error?.code !== 'save_conflict') throw error;
       // Somebody wrote since we last read: probably you, in another tab or on another device.
       const theirs = asText(await giveUpAfter(patience, far.get(key)));
-      if (!text) { dirty.delete(key); await giveUpAfter(patience, far.set(key, null)); if (key === names.save) base = null; return; } // deleting is deleting
+      if (!text) { dirty.delete(key); await giveUpAfter(patience, far.set(key, null)); if (key === names.save) base = sending = null; return; } // deleting is deleting
       if (key === names.board) kept.set(key, mergeBoards(kept.get(key), theirs));
-      else if (key === names.save && theirs && !same(tagOf(theirs), tagOf(kept.get(key)))) {
+      else if (key === names.save && !mineStands(tagOf(kept.get(key)), tagOf(theirs))) {
         const aside = asText(await giveUpAfter(patience, far.get(names.aside)));
-        if (aside) kept.set(names.aside, aside);
-        info.clash = { mine: kept.get(key), theirs };
+        if (aside) { kept.set(names.aside, aside); dirty.delete(names.aside); }
+        giveWay(theirs);
+        onReplaced(theirs);
       }
     }
   }
 
   /** Sends what has changed. Safe to call at any time. */
   function flush() {
-    if (!far || info.clash) return Promise.resolve();
+    if (!far) return Promise.resolve();
     if (working) return working;
     clearTimeout(timer);
     timer = null;
-    const before = JSON.stringify([info.trouble, Boolean(info.clash)]);
+    const before = info.trouble;
     working = (async () => {
       let wait;
       try {
-        if (!read) await meet();
-        for (const key of keys) if (dirty.has(key) && !info.clash) await send(key);
+        if (!read) { const was = kept.get(names.save); await meet(); if (kept.get(names.save) !== was) onReplaced(kept.get(names.save)); }
+        for (const key of keys) if (dirty.has(key)) await send(key);
         info.trouble = null;
         lastSentAt.at = Date.now();
         if (!dirty.size) info.sentAt = lastSentAt.at;
@@ -148,7 +169,7 @@ export function createSaves({ names, disk, patch = () => null, mergeBoards = (a,
       await tidy();
       working = null;
       if (dirty.size) schedule(wait);
-      if (JSON.stringify([info.trouble, Boolean(info.clash)]) !== before) onChange(info);
+      if (info.trouble !== before) onChange(info);
     })();
     return working;
   }
@@ -167,20 +188,15 @@ export function createSaves({ names, disk, patch = () => null, mergeBoards = (a,
       schedule();
       return true;
     },
-    /** Settles a clash. choice: mine | theirs. The other one is put aside. Returns the save to play. */
-    choose(choice) {
-      const { clash } = info;
-      if (!clash) return kept.get(names.save);
-      const [keep, other] = choice === 'theirs' ? [clash.theirs, clash.mine] : [clash.mine, clash.theirs];
-      info.clash = null;
-      base = tagOf(clash.theirs);
-      kept.set(names.save, keep);
-      kept.set(names.aside, other);
-      dirty.add(names.save);
-      dirty.add(names.aside);
-      remember();
-      schedule(0);
-      return keep;
+    /** Deletes every run, and any copy this browser still has from before Patch kept them. */
+    async clear() {
+      for (const key of keys) this.write(key, '');
+      if (!far) return;
+      for (const key of keys) disk.write(key, '');
+      await flush();
+      if (dirty.size) await flush(); // one was already on its way when this was asked for
+      const guest = info.where === 'account' && patch()?.has('local_saves') ? patch().localSaves : null;
+      if (guest) try { for (const key of keys) { await guest.get(key); await guest.set(key, null); } } catch { /* There was probably nothing there. */ }
     },
   };
 }
