@@ -16,7 +16,7 @@ const THICK = 0.12;
 export const HOUSE_MODELS = ['loungeSofa', 'loungeChair', 'televisionModern', 'tvCabinet', 'tableCoffee', 'bookcaseOpen', 'lampRoundFloor', 'rugRectangle', 'pottedPlant', 'speaker', 'kitchenStove', 'kitchenFridge', 'kitchenSink', 'kitchenCabinet', 'wallMountedKitchenCabinet', 'kitchenCoffeeMachine', 'toaster', 'table', 'chair', 'washer', 'dryer', 'bathtub', 'toilet', 'bathroomSink', 'shower', 'bedDouble', 'bedsideTableWithDrawer', 'lampRoundTable', 'standingCoatRack', 'trashcan', 'tub', 'bbq', 'shed', 'coop'];
 const [S, E, W] = [Math.PI, Math.PI / 2, -Math.PI / 2];
 /** Where each of the household is to be found: x, height, z, which way they face, and what they are doing. */
-export const SPOTS = { pat: [3.5, 0.32, 6.55, W, 'sit'], sam: [10.3, UPSTAIRS, 1.35, S, 'idle'], robin: [10.05, 0, 3.55, 0.9, 'idle'], kit: [2.35, UPSTAIRS + 0.3, 1.35, W, 'sit'] };
+export const SPOTS = { pat: [3.5, 0.32, 6.55, W, 'sit'], sam: [10.3, UPSTAIRS, 1.35, S, 'idle'], robin: [10.35, 0, 8.45, -2.4, 'idle'], kit: [2.35, UPSTAIRS + 0.3, 1.35, W, 'sit'] };
 
 const planks = (base, l) => tex.canvas(512, 512, (x, w, h) => {
   for (let row = 0; row < 8; row++) {

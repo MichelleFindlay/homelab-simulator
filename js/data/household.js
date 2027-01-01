@@ -14,7 +14,7 @@ export const HOUSEHOLD = [
     needs: [['The broadband is quick', 10, (s, d) => d.network.up && !d.network.congested], ['The tunnel to the office works', 8, (s, d) => works(d, 'vpn')], ['It is quiet', 6, (s, d) => d.noise <= d.stage.noiseTolerance * 0.7]],
     hates: [['No internet', -30, (s, d) => !d.network.up], ['No internet, during a meeting', -25, (s, d) => !d.network.up && officeHours(s)], ['The upload is full', -14, (s, d) => d.network.congested], ['The power is off', -15, (s, d) => !d.power.on], ['It is too loud for a call', -14, (s, d) => d.noise > d.stage.noiseTolerance]],
     says: ['"You are on mute. No, me. I am on mute."', '"I froze in front of the whole department. With my mouth open."', '"I have told them it is a third-party supplier. That is you."'] },
-  { id: 'robin', name: 'Robin', model: 'tinkerer', about: 'Tidies. Needs a socket now and then. Just unplugged it for a second.', base: 68, at: 'the utility cupboard',
+  { id: 'robin', name: 'Robin', model: 'tinkerer', about: 'Tidies. Needs a socket now and then. Just unplugged it for a second.', base: 68, at: 'the kitchen',
     needs: [['Somewhere to plug the hoover in', 10, (s) => ['spur', 'lead2'].some((u) => s.upgrades.includes(u))], ['You can see the garage floor', 8, (s) => s.cardboard <= 2 && !s.parcels.some((p) => p.where === 'garage')], ['It is warm in there, for drying', 6, (s, d) => d.temp >= 24 && d.temp <= 32]],
     hates: [['Cardboard', -16, (s) => s.cardboard > 6], ['Boxes on the garage floor', -10, (s) => s.parcels.filter((p) => p.where === 'garage').length > 1], ['Dust', -8, (s, d) => d.dust > 0.5]],
     says: ['"I moved some wires. It looks much nicer."', '"There was a light flashing, so I turned it off at the wall."', '"It was only for a second."'] },

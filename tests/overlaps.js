@@ -9,7 +9,9 @@ import { STORIES } from '../js/data/stories.js';
 import { SMART } from '../js/data/smart.js';
 import { derive } from '../js/engine/derive.js';
 import { baking } from '../js/world/bake.js';
-import { buildHouse } from '../js/world/house.js';
+import { buildHouse, footing, HOME_X, levelOf, SPOTS } from '../js/world/house.js';
+import { UPSTAIRS } from '../js/world/upstairs.js';
+import { ROOM_DOORS } from '../js/data/doors.js';
 import { PLACED, createThings } from '../js/world/things.js';
 import { createHomeKit } from '../js/world/homekit.js';
 import { createGardenKit } from '../js/world/gardenkit.js';
@@ -278,4 +280,31 @@ export async function reportHouse({ deep = DEEP, built = false } = {}) {
   // Off and on are mostly the same picture.
   const told = new Set();
   return { things: list.length, sizes: list.map(([name, , mine]) => { const box = new T.Box3(); for (const p of mine) for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) box.expandByPoint(p.middle.clone().addScaledVector(p.axes[0], i * p.sizes[0]).addScaledVector(p.axes[1], j * p.sizes[1]).addScaledVector(p.axes[2], k * p.sizes[2])); return [name, box.min.toArray(), box.max.toArray()].map((x) => (Array.isArray(x) ? x.map((n) => n.toFixed(2)).join(', ') : x)).join(' | '); }), found: found.filter(({ a, b }) => { const k = `${a}|${b}`.replaceAll(' (on)', ''); return !told.has(k) && told.add(k); }) };
+}
+
+/** Walks round the whole house from the garage door, and says who and what cannot be got to. wide: how much room you need on each side of you. Open every door first. */
+export function reportWalk(world, wide = 0.24) {
+  const STEP = 0.05;
+  world.stand(11.35, 3.75, 0, 0, 'house');
+  const { player } = world;
+  const lists = [0, UPSTAIRS].map((y) => { player.y = y; return world.solids(); });
+  player.y = 0;
+  const free = (x, z, y) => !lists[levelOf(y)].some((b) => x + HOME_X > b.x0 - wide && x + HOME_X < b.x1 + wide && z > b.z0 - wide && z < b.z1 + wide);
+  const key = (i, j, y) => `${i},${j},${levelOf(y)}`;
+  const first = [Math.round(11.35 / STEP), Math.round(3.75 / STEP), 0];
+  const seen = new Map([[key(...first), first]]);
+  for (const [i, j, y] of seen.values()) for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const [a, b] = [i + di, j + dj];
+    const [x, z] = [a * STEP, b * STEP];
+    if (x < -3 || x > 15 || z < 0 || z > 24) continue;
+    const next = footing(x, z, y);
+    const k = key(a, b, next);
+    if (!seen.has(k) && free(x, z, next)) seen.set(k, [a, b, next]);
+  }
+  const been = [...seen.values()].map(([i, j, y]) => [i * STEP, j * STEP, levelOf(y)]);
+  const near = (x, z, level) => been.reduce((d, [a, b, n]) => (n === level ? Math.min(d, Math.hypot(a - x, b - z)) : d), Infinity);
+  const wanted = Object.entries(SPOTS).map(([id, [x, y, z]]) => [id, x, z, levelOf(y), 1.3]);
+  for (const d of ROOM_DOORS) for (const side of [-0.6, 0.6]) wanted.push([`${d.name}, ${side < 0 ? 'near' : 'far'} side`, ...(d.axis === 'x' ? [d.mid, d.at + side] : [d.at + side, d.mid]), d.level, 0.15]);
+  wanted.push(['the garden door', 6.1, 12, 0, 0.3], ['the front door', 6.6, 0.5, 0, 0.3]);
+  return { steps: been.length, stuck: wanted.map(([name, x, z, level, reach]) => ({ name, metres: Number(near(x, z, level).toFixed(2)), reach })).filter((w) => w.metres > w.reach) };
 }
