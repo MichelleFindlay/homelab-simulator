@@ -8,6 +8,8 @@ import { createSaves } from './saves.js';
 import { DEFAULTS, graphicsOf } from './world/graphics.js';
 import { MOTION } from './world/motion.js';
 import { createApp } from './ui/app.js';
+import { since, worthSaying } from './ui/messages.js';
+import { showKeys } from './ui/hud.js';
 import { NOT_YET } from './ui/guide.js';
 import { createTogether } from './net.js';
 import { createSound } from './sound.js';
@@ -44,7 +46,7 @@ function postBest() {
 const readRun = (key) => { try { return importSave(store.read(key)); } catch { return null; } };
 
 function readSettings() {
-  const settings = { autoPause: true, shortcuts: true, walk: true, sound: true, humVolume: 0.7, music: true, musicVolume: 0.6, radio: true, station: 'lofi', mode: 'users', lookSpeed: 1, padSpeed: 1, character: '', player: '', guide: NOT_YET, hints: false, told: '', ...MOTION, ...DEFAULTS };
+  const settings = { autoPause: true, shortcuts: true, walk: true, sound: true, humVolume: 0.7, music: true, musicVolume: 0.6, alertVolume: 0.7, textSize: 100, jobArrow: true, keyHints: 'auto', walked: 0, rumble: 0.7, radio: true, station: 'lofi', mode: 'users', lookSpeed: 1, padSpeed: 1, character: '', player: '', guide: NOT_YET, hints: false, told: '', ...MOTION, ...DEFAULTS };
   try {
     const saved = JSON.parse(disk.read(SETTINGS_KEY));
     for (const key of Object.keys(settings)) if (typeof saved?.[key] === typeof settings[key]) settings[key] = saved[key];
@@ -93,7 +95,7 @@ export const game = {
   },
   /** Does something to the lab, by name. See engine/ops.js. */
   do: (name, ...args) => together.act(name, args),
-  changed() { game.hasRun = true; if (together.visiting()) return; recordRun(store, game.state); postBest(); if (!store.write(SAVE_KEY, game.save()) && !warned) { warned = true; app.toast('This browser will not store saves. Keep this tab open.', 'warn'); } },
+  changed() { game.hasRun = true; if (together.visiting()) return; recordRun(store, game.state); postBest(); if (!store.write(SAVE_KEY, game.save()) && !warned) { warned = true; app.news('This browser will not store saves. Keep this tab open.', 'warn'); } },
   /** Changes places with the run that was put aside. */
   swap() {
     const other = game.aside();
@@ -143,7 +145,7 @@ function reset() {
 }
 
 const together = game.together = createTogether({
-  patch: () => window.patch, game, tell: (text, kind) => app.toast(text, kind), changed: () => app.draw(),
+  patch: () => window.patch, game, tell: (text, kind) => app.news(text, kind), changed: () => app.draw(),
   arrived(first) {
     if (first) { reset(); app.arrive(); }
     announce();
@@ -158,10 +160,14 @@ export const app = createApp(game, sound);
 const arrived = new Set(); // boxes that have been rung for
 /** Loud in the hall, and only just there in the garage. */
 const doorbellVolume = () => (world?.area() === 'house' ? 0.55 : 0.3);
+let wasOn = false; // the electricity
 /** What the lab sounds like, from where you are. */
 function listen(d) {
   const { state, settings } = game;
+  if (wasOn && !d.power.on && !app.atTitle()) app.pad.rumble('dark');
+  wasOn = d.power.on;
   sound.on = settings.sound;
+  sound.alerts = settings.alertVolume / 0.7;
   const { near, wall } = app.atTitle() ? { near: 0.3, wall: true } : app.walking() ? world.hearing() : { near: 0.8, wall: false };
   const machines = d.power.devices.filter((x) => x.watts > 2 && !['house', 'garden', 'outside', 'roof'].includes(hardware.get(x.id).spot) && state.hw.find((h) => h.uid === x.uid)?.status !== 'failed' && (hardware.get(x.id).cpu || hardware.get(x.id).noise > 0));
   sound.lab({ machines, noise: d.noise, power: d.power.on, near, wall, level: settings.humVolume });
@@ -173,27 +179,35 @@ function listen(d) {
 /** Announces new incidents and results. Returns true if the clock should stop for one. */
 function announce() {
   const { state } = game;
-  const latest = state.log.at(-1);
-  // Compared by what they say, because playing together replaces every object.
-  if (latest && (latest.text !== lastLog?.text || latest.hour !== lastLog?.hour)) {
-    lastLog = latest;
-    if (/^(Achievement|Milestone|Learned|A feud|Sold to you|An email|Back from|Upgrade fitted|The kettle|Fixed|Ignored by default|Restored|The untested|There was no|Delivered|Somebody has left|Next door)| is mended| is at the door\.| has gone dark\.|^Gone home| was collected| on the phone| had enough/.test(latest.text)) app.toast(latest.text, latest.kind);
-  }
+  // Several things can happen in one hour, and each of them gets its turn.
+  for (const entry of since(state.log, lastLog)) if (worthSaying(entry)) { app.news(entry.text, entry.kind); if (entry.kind === 'good') app.pad.rumble('good'); }
+  lastLog = state.log.at(-1);
   // Somebody is at the door.
   for (const p of state.parcels) {
     if (p.where === 'transit') { arrived.delete(p.uid); continue; } // next door can bring it back
     if (arrived.has(p.uid)) continue;
     arrived.add(p.uid);
-    if (p.where === 'drive' && p.kind !== 'cardboard') sound.doorbell({ volume: doorbellVolume() });
+    if (p.where === 'drive' && p.kind !== 'cardboard') { sound.doorbell({ volume: doorbellVolume() }); app.pad.rumble('doorbell'); }
   }
   for (const inc of visible(state)) {
     if (known.has(inc.uid)) continue;
     known.add(inc.uid);
-    if (inc.id === 'phantom-doorbell') sound.doorbell({ volume: doorbellVolume(), wrong: true });
+    if (inc.id === 'phantom-doorbell') { sound.doorbell({ volume: doorbellVolume(), wrong: true }); app.pad.rumble('doorbell'); }
     app.incidentStarted(inc);
     return !together.info.on && app.blocked();
   }
   return false;
+}
+
+let walkedFor = 0;
+/** Counts how long somebody has walked about, in any run, so that the line of keys can go once they know it. */
+function learnKeys(elapsed) {
+  const { settings } = game;
+  walkedFor += elapsed;
+  if (walkedFor < 60000 || settings.keyHints !== 'auto' || !showKeys(settings)) return;
+  walkedFor = 0;
+  game.set('walked', settings.walked + 1);
+  if (!showKeys(settings)) app.news('You know the keys by now, so that line at the bottom has gone. Settings, then Controls, brings it back.');
 }
 
 /** The frame rate, averaged over half a second. */
@@ -219,6 +233,7 @@ function frame(now) {
       tick(game.state);
       if (announce() || game.state.ending || game.state.pendingChoice) { hoursOwed = 0; lastDraw = 0; break; }
     }
+    if (app.walking() && !app.atTitle()) learnKeys(elapsed);
     if (now - lastDraw > DRAW_EVERY) { lastDraw = now; app.draw(); }
     if (now - lastSave > SAVE_EVERY || game.state.ending) { lastSave = now; game.changed(); }
     app.next();

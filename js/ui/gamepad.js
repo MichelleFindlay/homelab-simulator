@@ -1,5 +1,6 @@
 // Controllers. Turns any pad with the standard layout into the same actions as the keys: walking about, and a highlight to move in the menus.
 import { h, s } from './dom.js';
+import { createRumble } from './rumble.js';
 
 const B = { bottom: 0, right: 1, left: 2, top: 3, shoulderL: 4, shoulderR: 5, triggerL: 6, select: 8, start: 9, stickL: 10, up: 12, down: 13, west: 14, east: 15 };
 const DEAD = 0.15;
@@ -36,10 +37,12 @@ export function nextBox(from, boxes, dir) {
 export const face = (which) => h('kbd', { class: 'face', 'aria-label': `${which} button` }, s('svg', { viewBox: '0 0 20 20', width: 18, height: 18, 'aria-hidden': 'true' },
   [['top', 10, 4], ['right', 16, 10], ['bottom', 10, 16], ['left', 4, 10]].map(([id, cx, cy]) => s('circle', { cx, cy, r: id === which ? 3.6 : 2.4, fill: id === which ? '#131a16' : 'none', stroke: '#131a16', 'stroke-width': 1.3 }))));
 
-/** app: { mode() -> 'walk' | 'menu' | 'game', scope() -> element, act(name), player() -> player or null, speed() -> look speed, changed(using) }. */
+/** app: { mode() -> 'walk' | 'menu' | 'game', scope() -> element, act(name), player() -> player or null, speed() -> look speed, rumble() -> how hard it shakes, 0 to 1, changed(using) }. */
 export function createGamepad(app) {
   let was = [];
   let using = false;
+  let held = null; // the one being played with
+  const rumble = createRumble({ pad: () => held, level: app.rumble });
   let heading = null; // the way the highlight is being pushed, and when it moves again
   let again = 0;
   let last = null; // where the highlight was, for when what it was on goes away
@@ -112,6 +115,7 @@ export function createGamepad(app) {
     const player = app.player();
     // With more than one plugged in, whichever is being pressed.
     const pad = pads.find((p) => p.buttons.some((b) => b.pressed) || Math.hypot(p.axes[0], p.axes[1]) > 0.5) ?? pads[0];
+    held = pad ?? null;
     if (!pad || document.hidden) { was = []; heading = null; if (player) player.pad = null; return; }
     const down = pad.buttons.map((b) => b.pressed || b.value > 0.5);
     const hit = (id) => down[B[id]] && !was[B[id]];
@@ -125,7 +129,7 @@ export function createGamepad(app) {
     if (player) player.pad = mode === 'walk' ? { x: left.x, y: left.y, turn: right.x * right.size * app.speed(), tilt: right.y * right.size * app.speed(), run: down[B.triggerL] || down[B.stickL] } : null;
     if (mode === 'walk') {
       heading = null;
-      for (const [id, name] of [['bottom', 'use'], ['left', 'more'], ['right', 'drop'], ['top', 'fiddler'], ['select', 'pause'], ['start', 'menu'], ['shoulderL', 'slower'], ['shoulderR', 'faster']]) if (hit(id)) { app.act(name); break; }
+      for (const [id, name] of [['bottom', 'use'], ['left', 'more'], ['right', 'drop'], ['top', 'fiddler'], ['select', 'pause'], ['start', 'menu'], ['shoulderL', 'slower'], ['shoulderR', 'faster'], ['up', 'news'], ['down', 'phone']]) if (hit(id)) { app.act(name); break; }
     } else {
       const lean = left.size > 0.5 ? (Math.abs(left.x) > Math.abs(left.y) ? (left.x > 0 ? 'right' : 'left') : left.y > 0 ? 'down' : 'up') : null;
       const dir = down[B.up] ? 'up' : down[B.down] ? 'down' : down[B.west] ? 'left' : down[B.east] ? 'right' : lean;
@@ -141,5 +145,9 @@ export function createGamepad(app) {
     }
     was = down;
   }
-  return { frame, using: () => using };
+  return {
+    frame, using: () => using,
+    /** Only for somebody who is holding it. */
+    rumble: (feeling) => using && !document.hidden && rumble(feeling),
+  };
 }

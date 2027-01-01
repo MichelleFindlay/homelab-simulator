@@ -31,8 +31,8 @@ export function drawCard(state) {
   for (let y = 22; y < H; y += 42) for (const cx of [22, W - 22]) { x.beginPath(); x.arc(cx, y, 6, 0, 7); x.fill(); }
   x.textBaseline = 'alphabetic';
   // The label.
-  x.fillStyle = '#a3281f'; x.font = `700 28px ${MONO}`; x.fillRect(84, 44, x.measureText('HOME LAB SIMULATOR').width + 40, 48);
-  x.fillStyle = '#fff'; x.fillText('HOME LAB SIMULATOR', 104, 78);
+  x.fillStyle = '#a3281f'; x.font = `700 28px ${MONO}`; x.fillRect(84, 44, x.measureText('HOMELAB SIMULATOR').width + 40, 48);
+  x.fillStyle = '#fff'; x.fillText('HOMELAB SIMULATOR', 104, 78);
   x.textAlign = 'right'; x.fillStyle = '#a9b8ae'; x.font = `600 24px ${SANS}`; x.fillText('Score', W - 84, 58);
   x.fillStyle = '#f1efe2'; x.font = `700 44px ${MONO}`; x.fillText(scoreOf(state).toLocaleString('en-GB'), W - 84, 102);
   x.textAlign = 'left';

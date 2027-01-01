@@ -1,5 +1,10 @@
 // Tests for the rules added later: names, alerts, the pile, auctions, the cloud, feuds, the garden, holidays, temporary fixes,
 // desperate measures, the bank statement, inheriting, the cat, the Fiddler Nil and the endings nobody mentions.
+import { createMessages, since } from '../js/ui/messages.js';
+import { FEELINGS, createRumble } from '../js/ui/rumble.js';
+import { showKeys } from '../js/ui/hud.js';
+import { PLACES } from '../js/data/smart.js';
+import { jobTarget } from '../js/ui/places.js';
 import { newGame, addHardware, log } from '../js/engine/state.js';
 import { tick } from '../js/engine/sim.js';
 import { derive } from '../js/engine/derive.js';
@@ -677,5 +682,59 @@ export const LATER = {
       if (name === 'goAway') continue;
       for (const args of [[], ['nonsense'], [-1, 'x'], [null, null]]) { const r = perform(lab(3), name, args); assert(typeof r.ok === 'boolean' && typeof r.text === 'string', `${name} ${JSON.stringify(args)}`); }
     }
+  },
+  'messages: they take turns, bad news goes first, and an answer comes at once': () => {
+    let [shown, fire, time] = [[], null, 0];
+    const m = createMessages({ show: (text) => shown.push(text), hide: () => shown.push('-'), later: (fn) => { fire = fn; return 1; }, cancel: () => { fire = null; }, clock: () => time });
+    m.news('a parcel'); m.news('a repair', 'good'); m.news('a parcel'); m.news('a fire', 'bad'); m.news('a smell', 'warn');
+    equal([shown.join(), m.waiting()], ['a parcel', 3]);
+    m.reply('You opened the door'); equal(shown.at(-1), 'You opened the door');
+    for (let i = 0; i < 5; i++) fire();
+    equal(shown.join(), 'a parcel,You opened the door,a parcel,a fire,a smell,a repair,-');
+    // The log repeating an answer is an echo. The same thing next week is not.
+    m.reply('Fixed: the router'); m.news('Fixed: the router'); equal(m.waiting(), 0); fire(); shown = [];
+    time += 60000; m.news('Fixed: the router'); equal(shown.length, 1);
+    for (let i = 0; i < 20; i++) m.news(`thing ${i}`); assert(m.waiting() <= 5);
+    m.news('the worst', 'bad'); fire(); equal(shown.at(-1), 'the worst');
+    m.dismiss(); equal(shown.at(-1), 'the worst'); m.clear(); equal([shown.at(-1), m.waiting()], ['-', 0]);
+  },
+  'messages: everything in the log since the last look is found': () => {
+    const log = [{ hour: 1, text: 'a' }, { hour: 2, text: 'b' }, { hour: 2, text: 'c' }, { hour: 3, text: 'b' }];
+    equal(since(log, { hour: 2, text: 'b' }).length, 2); equal(since(log, log.at(-1)), []); equal(since(log, undefined).length, 4);
+    equal(since(log, { hour: 0, text: 'trimmed' }), [log.at(-1)]);
+  },
+  'arrow: it points at the most pressing job, and at where things go': () => {
+    const s = lab(3); s.active = []; s.parcels = []; s.services = {};
+    equal(jobTarget(s), { kind: 'laptop' }); s.services = lab(3).services; if (!Object.keys(s.services).length) s.services = { adblock: { host: 1, vol: 1 } };
+    equal(jobTarget(s), null);
+    const box = { uid: 901, kind: 'job', id: 'router', where: 'drive', ready: false, at: 1e9, x: 0, z: 0 };
+    s.parcels = [box]; s.doorOpen = false; equal(jobTarget(s), { kind: 'doorbutton' });
+    s.doorOpen = true; equal(jobTarget(s), { kind: 'parcel', uid: 901 });
+    box.where = 'carried'; equal(jobTarget(s), { kind: 'bench' });
+    box.ready = true; equal(jobTarget(s), { kind: 'repairShelf' });
+    box.where = 'bench'; equal(jobTarget(s), { kind: 'parcel', uid: 901 });
+    Object.assign(box, { where: 'carried', kind: 'cardboard', id: 'flat' }); equal(jobTarget(s), { kind: 'recycling' });
+    Object.assign(box, { kind: 'hw', id: 'zbt2', ready: false }); equal(jobTarget(s), { kind: 'homeshelf' });
+    s.parcels = [box, { ...box, uid: 902, where: 'drive' }]; box.where = 'shelf'; startIncident(s, 'garage-door'); equal(jobTarget(s), { kind: 'doorbutton', words: 'the garage door button' });
+  },
+  'rumble: short pulses, scaled, and nothing small interrupts anything big': () => {
+    for (const [name, pulses] of Object.entries(FEELINGS)) for (const [after, long, ...motors] of pulses) assert(after + long <= 1000 && motors.every((n) => n >= 0 && n <= 1), name);
+    let [time, felt, due, level] = [0, [], [], 0.5];
+    const pad = { vibrationActuator: { playEffect: (kind, x) => { felt.push(x); return Promise.reject(new Error('no')); } } };
+    let held = pad;
+    const rumble = createRumble({ pad: () => held, level: () => level, later: (fn) => due.push(fn), clock: () => time });
+    assert(rumble('doorbell')); equal([felt.length, felt[0].strongMagnitude], [1, 0.25]); due.shift()(); equal(felt.length, 2);
+    assert(!rumble('touch')); assert(rumble('doorbell')); assert(rumble('dark')); felt = []; due.shift()(); equal(felt.length, 0); // the second ding never comes
+    time = 5000; assert(rumble('touch')); level = 0; time = 9000; assert(!rumble('dark'));
+    level = 1; held = {}; assert(!rumble('dark')); held = null; assert(!rumble('dark')); assert(!rumble('nonsense'));
+  },
+  'smart: every room with something in it has a name, and the new sensors take nothing from a finished collection': () => {
+    for (const x of smartThings.values()) assert(PLACES[x.place], x.id);
+    for (const room of ['bathroom', 'upbath']) for (const kind of [/leak/, /flush/]) assert([...smartThings.values()].some((x) => x.place === room && kind.test(x.id)), `${room} ${kind}`);
+    equal([...smartThings.values()].filter((x) => x.id.startsWith('pir-')).map((x) => x.group), ['sensors', 'sensors', 'sensors']);
+  },
+  'key hints: they go once you have walked about for a while, unless you say otherwise': () => {
+    equal([0, 19, 20, 500].map((walked) => showKeys({ keyHints: 'auto', walked })), [true, true, false, false]);
+    equal([showKeys({ keyHints: 'on', walked: 500 }), showKeys({ keyHints: 'off', walked: 0 })], [true, false]);
   },
 };

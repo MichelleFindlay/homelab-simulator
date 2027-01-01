@@ -22,7 +22,9 @@ export function createSound() {
   let was = null; // whether there was power, the last time anybody listened
   let rang = -Infinity;
   const sound = {
-    on: true, play, doorbell, lab, generator, gadget,
+    on: true, play, doorbell, alert,
+    alerts: 1, // how loud bad news and the doorbell are, against how loud they were made
+    lab, generator, gadget,
     /** For tests: how loud the lab is asking to be, and how many voices it has. */
     now: () => ({ ready: Boolean(audio), voices: voices.size, loud: hall ? hall.aim : 0, fans: hall ? hall.fansAim : 0, generator: motor ? motor.aim : 0 }),
   };
@@ -49,10 +51,13 @@ export function createSound() {
     source.start();
   }
 
+  /** Bad news. */
+  function alert() { if (sound.alerts) play('alert', { volume: 0.5 * sound.alerts }); }
+
   // ---- The doorbell: two bars, struck one after the other, and left to ring ----
   function doorbell({ volume = 0.5, wrong = false } = {}) {
     const now = performance.now();
-    if (!sound.on || !audio || now - rang < 3500) return false;
+    if (!sound.on || !audio || !sound.alerts || now - rang < 3500) return false;
     rang = now;
     [[659.3, 0], [wrong ? 493.9 : 523.3, 0.62]].forEach(([hz, wait]) => {
       for (const [times, share, ring] of [[1, 1, 1.9], [2.76, 0.28, 0.7], [5.4, 0.1, 0.25]]) {
@@ -61,7 +66,7 @@ export function createSound() {
         const at = audio.currentTime + wait;
         osc.frequency.value = hz * times;
         gain.gain.setValueAtTime(0.0001, at);
-        gain.gain.exponentialRampToValueAtTime(volume * share * 0.4, at + 0.006);
+        gain.gain.exponentialRampToValueAtTime(volume * sound.alerts * share * 0.4, at + 0.006);
         gain.gain.exponentialRampToValueAtTime(0.0001, at + ring);
         osc.connect(gain).connect(audio.destination);
         osc.start(at);

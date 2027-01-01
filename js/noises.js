@@ -65,6 +65,7 @@ export const GADGETS = {
   water: (at, { tone, hiss }) => { hiss(at, 1.4, 0.12, 'bandpass', 900, 1700); for (let i = 0; i < 5; i++) tone(500 + i * 90, at + 0.12 + i * 0.17, 0.07, 0.04, 'sine', 900 + i * 60); },
   tap: (at, kit, on) => { kit.tone(on ? 260 : 420, at, 0.3, 0.035, 'triangle', on ? 420 : 200); kit.hiss(at + 0.1, on ? 1.4 : 0.35, 0.12, 'bandpass', on ? 700 : 1600, on ? 1600 : 500); },
   sprinkler: (at, kit, on) => { if (!on) { kit.hiss(at, 0.5, 0.09, 'highpass', 3000, 900); return; } for (let i = 0; i < 9; i++) kit.hiss(at + i * 0.15, 0.09, 0.13, 'highpass', 2600 + (i % 2) * 500); },
+  flush: (at, { tone, hiss }) => { tone(160, at, 0.06, 0.1, 'square', 90); hiss(at + 0.08, 0.5, 0.16, 'bandpass', 700, 1500); hiss(at + 0.5, 1.3, 0.2, 'lowpass', 1400, 260); hiss(at + 1.8, 1.4, 0.05, 'highpass', 3600, 4200); },
   drip: (at, { tone }) => { for (let i = 0; i < 4; i++) tone(700 + (i % 2) * 240, at + i * 0.32, 0.08, 0.08, 'sine', 1300); },
   bubbles: (at, kit, on) => { whirr(at, kit, on, 60, 1.5); if (on) for (let i = 0; i < 12; i++) kit.tone(230 + (i * 71) % 260, at + 0.2 + i * 0.1, 0.07, 0.05, 'sine', 520 + (i * 53) % 200); },
   mower: (at, kit, on) => { beep(at, kit, 1319, 0.08); whirr(at + 0.2, kit, on, 165, 1.6); if (on) for (let i = 0; i < 8; i++) kit.hiss(at + 0.6 + i * 0.13, 0.08, 0.07, 'highpass', 3200); },
@@ -75,7 +76,7 @@ export const GADGETS = {
 };
 
 const LIST = `
-relay: light-switch light-porch energy-plug bath-mirror gl-path gl-security gl-steps go-sockets odd-dashboard
+relay: light-switch light-porch energy-plug bath-mirror gl-path gl-security gl-steps go-sockets odd-dashboard pir-hall pir-stairs pir-landing
 dimmer: light-dimmer bed-sunrise
 twinkle: light-strip gl-festoon odd-tags
 radiator: heat-thermostat heat-valves heat-floor bath-towel bed-blanket
@@ -92,7 +93,8 @@ blinds: win-blinds
 curtains: win-curtains
 awning: le-awning
 alarm: safe-smoke safe-heat safe-co gs-drive gs-beam aq-flood
-drip: safe-leak wat-drip
+drip: safe-leak wat-drip leak-toilet leak-upbath leak-uptoilet
+flush: flush-down flush-up
 tap: safe-valve bath-shower wat-hose
 oven: kitchen-oven
 fridge: kitchen-fridge

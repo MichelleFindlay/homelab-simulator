@@ -61,7 +61,7 @@ const range = (v, lo, hi, d) => Math.min(hi, Math.max(lo, num(v, d)));
 export function importSave(text) {
   let raw;
   try { raw = JSON.parse(text); } catch { throw new Error('That is not a save file. It is not even JSON.'); }
-  if (!isObject(raw) || raw.game !== GAME_ID) throw new Error('That file is not a Home Lab Simulator save.');
+  if (!isObject(raw) || raw.game !== GAME_ID) throw new Error('That file is not a Homelab Simulator save.');
   if (raw.version !== SAVE_VERSION) throw new Error(`That save is version ${raw.version}. This game reads version ${SAVE_VERSION}.`);
 
   const s = newGame(raw.seed, { character: raw.character, player: typeof raw.player === 'string' ? raw.player : '', run: typeof raw.run === 'string' ? raw.run.slice(0, 60) : '', mode: raw.mode });

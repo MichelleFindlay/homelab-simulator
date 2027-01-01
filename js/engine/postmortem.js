@@ -77,6 +77,6 @@ export function postMortemText(pm) {
     'TIMELINE', ...pm.timeline.map((e) => `- ${e.when}: ${e.text}`), '',
     'ROOT CAUSE', pm.rootCause, '',
     'ACTION ITEMS', ...pm.actions.map((a) => `- ${a}`), '',
-    `Home Lab Simulator, seed "${pm.seed}"`,
+    `Homelab Simulator, seed "${pm.seed}"`,
   ].join('\n');
 }

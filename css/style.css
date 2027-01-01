@@ -180,12 +180,18 @@ body.walking { overflow: hidden; } .walking > :is(header, main, #meters, .skip) 
 .hud-tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; max-width: min(27rem, 62vw); }
 .hud-tasks li { display: grid; grid-template-columns: 1.1rem 1fr; background: #0b100eb8; padding: .3rem .7rem; border-radius: 5px; font-size: .93rem; justify-self: start; } .hud-tasks .warn { color: var(--warn); }
 .hud-right { position: absolute; right: 1rem; top: 1rem; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .4rem; max-width: 12rem; }
-.hud-keys { position: absolute; left: 1rem; bottom: .8rem; font-size: .84rem; color: #e6e9e2; }
+.hud-keys { position: absolute; left: 1rem; bottom: .8rem; font-size: .84rem; color: #e6e9e2; transition: opacity .2s; }
+body:has(#toast.show) .hud-keys { opacity: 0; } /* they share the bottom of the screen, and the message is the one in a hurry */
 .time-face { display: flex; flex-wrap: wrap; gap: .8rem 1.4rem; align-items: center; } .time-face table { flex: 1 1 14rem; }
 .sky-plot { width: 10rem; flex: none; border-radius: 50%; background: radial-gradient(#1d3a52, #0c1b28); } .sky-plot .ring { fill: none; stroke: #8fb4c94d; stroke-width: .7; } .sky-plot text { text-anchor: middle; font: 700 7px var(--mono, monospace); } .sky-plot .compass { fill: #bcd3df; } .sky-plot .sat { fill: #7ddc96; } .sky-plot .sat.unsure { fill: #f5c04e; } .sky-plot .prn { fill: #0c1b28; font-size: 5.6px; }
 #edges { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; background: radial-gradient(farthest-side, #0000 55%, #0007 85%, #000c 110%, #000e 135%); }
 #aim { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px #0009; pointer-events: none; z-index: 2; }
 #prompt { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); z-index: 2; font: 600 1.05rem/1.3 var(--sans); color: var(--ink); background: #0b100ee6; border: 1px solid var(--edge); border-radius: 6px; padding: .5rem .9rem; max-width: min(34rem, 90vw); min-height: 2.75rem; cursor: pointer; }
+/* Which way to turn for the next job, when it is out of sight */
+#way { position: fixed; top: 44%; width: 2.6rem; height: 3.4rem; background: #7ddc96; filter: drop-shadow(0 0 1px #0b100e) drop-shadow(0 0 2px #0b100e); pointer-events: none; z-index: 2; }
+#way[data-side="left"] { left: 1rem; clip-path: polygon(100% 0, 62% 50%, 100% 100%, 0 50%); } #way[data-side="right"] { right: 1rem; clip-path: polygon(0 0, 38% 50%, 0 100%, 100% 50%); }
+#way[hidden], body:not(.walking) #way { display: none; }
+.news li { border-left: 3px solid transparent; padding-left: .5rem; } .news li.fresh { border-left-color: var(--ok); } .new-tag { font-size: .78rem; background: var(--ok); color: #10201a; border-radius: 3px; padding: .05rem .35rem; margin-right: .45rem; }
 kbd { font: 700 .9rem/1 var(--mono); background: var(--ink); color: #131a16; border-radius: 4px; padding: .25em .5em; margin-right: .3rem; }
 #prompt-more { position: fixed; left: 50%; top: calc(58% + 3.1rem); transform: translateX(-50%); z-index: 2; min-height: 2rem; padding: .2rem .8rem; font: 500 .9rem/1.3 var(--sans); color: var(--ink); background: #0b100ecc; border: 1px solid var(--edge); border-radius: 999px; }
 #prompt[data-can="false"] { font-weight: 400; border-style: dashed; }

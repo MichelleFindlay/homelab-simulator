@@ -16,7 +16,7 @@ const THICK = 0.12;
 export const HOUSE_MODELS = ['loungeSofa', 'loungeChair', 'televisionModern', 'tvCabinet', 'tableCoffee', 'bookcaseOpen', 'lampRoundFloor', 'rugRectangle', 'pottedPlant', 'speaker', 'kitchenStove', 'kitchenFridge', 'kitchenSink', 'kitchenCabinet', 'wallMountedKitchenCabinet', 'kitchenCoffeeMachine', 'toaster', 'table', 'chair', 'washer', 'dryer', 'bathtub', 'toilet', 'bathroomSink', 'shower', 'bedDouble', 'bedsideTableWithDrawer', 'lampRoundTable', 'standingCoatRack', 'trashcan', 'tub', 'bbq', 'shed', 'coop'];
 const [S, E, W] = [Math.PI, Math.PI / 2, -Math.PI / 2];
 /** Where each of the household is to be found: x, height, z, which way they face, and what they are doing. */
-export const SPOTS = { pat: [3.5, 0.32, 6.55, W, 'sit'], sam: [10.3, UPSTAIRS, 1.35, S, 'idle'], robin: [10.02, 0, 3.02, 0.9, 'idle'], kit: [2.35, UPSTAIRS + 0.3, 1.35, W, 'sit'] };
+export const SPOTS = { pat: [3.5, 0.32, 6.55, W, 'sit'], sam: [10.3, UPSTAIRS, 1.35, S, 'idle'], robin: [10.05, 0, 3.55, 0.9, 'idle'], kit: [2.35, UPSTAIRS + 0.3, 1.35, W, 'sit'] };
 
 const planks = (base, l) => tex.canvas(512, 512, (x, w, h) => {
   for (let row = 0; row < 8; row++) {
@@ -181,7 +181,7 @@ export function buildHouse(models) {
   put('kitchenCoffeeMachine', 10.4, 5.03, { y: 0.9, ...on }); put('toaster', 11.0, 5.0, { y: 0.9, ry: 0.2, ...on });
   put('trashcan', 11.65, 8.72, { ry: W });
   put('table', 9.0, 7.25, { k: 1.12 });
-  for (const [x, z, ry] of [[8.6, 6.55, 0], [9.4, 6.5, 0.2], [8.45, 7.95, S], [7.95, 7.25, E]]) put('chair', x, z, { ry: ry, block: false });
+  for (const [x, z, ry] of [[8.6, 6.55, 0], [9.4, 6.5, 0.2], [8.45, 7.95, S], [7.85, 7.25, E]]) put('chair', x, z, { ry: ry, block: false });
   solid(8.3, 9.7, 6.4, 6.8);
   box(still, 0.34, 0.02, 0.24, 9.0, 0.742, 7.4, colour('#2b3134')); box(still, 0.34, 0.22, 0.015, 9.0, 0.85, 7.27, colour('#2b3134'), { rx: 0.25 }); cylinder(still, 0.04, 0.09, 9.32, 0.775, 7.45, colour('#3f7f8a'));
   // Bedroom
@@ -191,14 +191,14 @@ export function buildHouse(models) {
   put('bookcaseOpen', 4.45, 1.5, { ry: W });
   put('pottedPlant', 4.35, 0.4, {});
   put('rugRectangle', 3.1, 2.4, { ry: E, y: 0.004, k: 0.8, ...on });
-  // Bathroom
-  put('bathtub', 9.2, 0.65, {}); put('shower', 11.36, 0.66, {}); put('toilet', 11.44, 1.95, { ry: W }); put('bathroomSink', 9.85, 2.34, { ry: S });
-  box(still, 0.9, 0.03, 0.6, 9.3, 0.015, 1.6, colour('#d9b8a8', { roughness: 1 }), { cast: false });
+  // Bathroom. The bath is short, because the door opens towards it, and the corner in front of the shower is kept clear
+  put('bathtub', 9.45, 0.59, { k: 0.9, kx: 0.94 }); put('shower', 11.34, 0.66, { ry: E }); put('toilet', 10.2, 2.14, { ry: S }); put('bathroomSink', 9.2, 2.34, { ry: S });
+  box(still, 0.9, 0.03, 0.6, 11.35, 0.015, 1.6, colour('#d9b8a8', { roughness: 1 }), { cast: false });
   // Utility room
   put('washer', 8.45, 3.16, {}); put('dryer', 9.28, 3.16, {});
   box(still, 0.8, 2.0, 0.36, 11.0, 1.0, 4.36, colour('#a9b7a4')); box(still, 0.01, 1.8, 0.01, 11.0, 1.05, 4.175, colour('#6a7568')); solid(10.6, 11.4, 4.18, 4.6);
   solid(11.36, 11.84, 2.8, 3.3); solid(10.4, 11.3, 2.75, 3.2);
-  put('standingCoatRack', 7.12, 4.32, {});
+  put('standingCoatRack', 7.1, 4.3, { k: 0.8 }).scale.y /= 0.8; // thin enough for the corner
   // Pictures, all of somewhere quieter
   const picture = (x, y, z, ry, w, h, sky, land) => { const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = ry; still.add(g); box(g, w + 0.06, h + 0.06, 0.02, 0, 0, 0.01, wood); box(g, w, h, 0.01, 0, 0, 0.02, colour(sky)); box(g, w, h * 0.4, 0.01, 0, -h * 0.3, 0.022, colour(land)); box(g, w * 0.16, w * 0.16, 0.01, w * 0.24, h * 0.24, 0.023, colour('#f6e2a4')); };
   picture(2.0, 1.75, 4.67, 0, 0.8, 0.5, '#8fb7c9', '#6f8f5a'); picture(3.1, 1.7, 4.67, 0, 0.4, 0.5, '#d9a07a', '#5f5a7a'); picture(0.07, 1.75, 3.9, E, 0.5, 0.4, '#a9c4d4', '#c9b58a');
@@ -292,10 +292,11 @@ export function buildHouse(models) {
   for (const x of [10.05, 12.55]) for (const z of [10.75, 13.25]) solid(x - 0.07, x + 0.07, z - 0.07, z + 0.07);
   for (const x of [3, 9.2]) solid(x - 0.06, x + 0.06, 13.34, 13.46);
   // Flowers along the fence
-  for (let i = 0; i < 46; i++) { const x = i < 23 ? 14.55 : -2.6; const z = 13.4 + (i % 23) * 0.44; if (i >= 23 && z > 13.8 && z < 15.6) continue; cylinder(still, 0.13, 0.28 + (i % 4) * 0.08, x + (i % 3) * 0.08, 0.15, z, colour(['#5f8f4a', '#4f7f4a'][i % 2]), { top: 0.05 }); cylinder(still, 0.05, 0.06, x + (i % 3) * 0.08, 0.34 + (i % 4) * 0.06, z, colour(['#e8778a', '#f0c84a', '#b88ad8', '#f4f0e4', '#e8864a'][i % 5]), { top: 0.08 }); }
+  for (let i = 0; i < 46; i++) { const x = i < 23 ? 14.55 : -2.6; const z = 13.4 + (i % 23) * 0.44; if (i < 23 ? z > 20.5 && z < 23.4 : (z > 13.8 && z < 15.6) || (z > 17.9 && z < 18.9)) continue; // the shed, the tap and the hedgehog were here first
+    cylinder(still, 0.13, 0.28 + (i % 4) * 0.08, x + (i % 3) * 0.08, 0.15, z, colour(['#5f8f4a', '#4f7f4a'][i % 2]), { top: 0.05 }); cylinder(still, 0.05, 0.06, x + (i % 3) * 0.08, 0.34 + (i % 4) * 0.06, z, colour(['#e8778a', '#f0c84a', '#b88ad8', '#f4f0e4', '#e8864a'][i % 5]), { top: 0.08 }); }
 
   const planted = (name, x, z, ry, k) => { const g = models[name].scene.clone(true); g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); g.position.set(x, 0, z); g.rotation.y = ry; g.scale.multiplyScalar(k); still.add(g); };
-  planted('apple', 11.05, 21.5, 1, 0.9); solid(10.8, 11.3, 21.2, 21.8);
+  planted('apple', 10.45, 22.65, 1, 0.8); solid(10.2, 10.7, 22.35, 22.95);
   planted('birch', -5.5, 16, 0, 1); planted('birch', 17.6, 14, 2, 1.1); planted('apple', 18, 22, 0, 1); planted('birch', 3, 27, 1, 1.2); planted('apple', 11, 28, 0.5, 1.1);
   for (let x = -10; x < 24; x += 4) { planted('hedge', x, 25.2, 0, 1); planted('hedge', x, -5, 0, 1); }
   for (const z of [3, 7]) planted('hedge', 14.6, z, E, 1);
@@ -335,10 +336,10 @@ export function buildHouse(models) {
     box(o, 0.025, 0.07, 0.025, 0.455, UPSTAIRS + 0.82, 1.4, violet);
     box(o, 0.025, 0.07, 0.025, 0.585, UPSTAIRS + 0.82, 1.4, violet);
     // A tiny house for the coffee table, and a spinner beside it.
-    box(o, 0.17, 0.12, 0.14, 2.0, 0.48, 6.9, colour('#e9d7b6'));
-    box(o, 0.19, 0.08, 0.16, 2.0, 0.58, 6.9, colour('#cf6952'), { rz: 0.75 });
-    box(o, 0.045, 0.07, 0.012, 2.0, 0.46, 6.977, blue);
-    for (const [x, c] of [[2.24, orange], [2.36, violet], [2.24, blue]]) cylinder(o, 0.035, 0.012, x, 0.48, 6.76 + (x === 2.36 ? 0.1 : 0), c);
+    box(o, 0.17, 0.12, 0.14, 2.0, 0.52, 6.9, colour('#e9d7b6'));
+    box(o, 0.19, 0.08, 0.16, 2.0, 0.62, 6.9, colour('#cf6952'), { rz: 0.75 });
+    box(o, 0.045, 0.07, 0.012, 2.0, 0.5, 6.977, blue);
+    for (const [x, z, c] of [[2.18, 6.74, orange], [2.24, 6.79, violet], [2.3, 6.74, blue]]) cylinder(o, 0.035, 0.012, x, 0.48, z, c);
     // A small cable keeper for Sam's desk, printed in the household colours.
     for (let i = 0; i < 3; i++) {
       box(o, 0.045, 0.025, 0.08, 10.6 + i * 0.06, UPSTAIRS + 0.79, 0.58, [blue, orange, violet][i]);
@@ -346,13 +347,14 @@ export function buildHouse(models) {
     }
   });
   print('gardenprints', (o) => {
-    for (const [x, c, leaf] of [[7.9, '#e26f82', '#57945b'], [8.2, '#57a6c8', '#7caf55'], [8.5, '#e3b94f', '#4b8055']]) {
-      cylinder(o, 0.09, 0.12, x, 0.48, 10.8, colour(c), { top: 0.075 });
-      cylinder(o, 0.045, 0.12, x, 0.59, 10.8, colour(leaf), { top: 0.015 });
+    // On the table in the conservatory, in front of the plants that were there first.
+    for (const [z, c, leaf] of [[10.56, '#e26f82', '#57945b'], [10.84, '#57a6c8', '#7caf55'], [11.12, '#e3b94f', '#4b8055']]) {
+      cylinder(o, 0.085, 0.12, 8.06, 0.41, z, colour(c), { top: 0.07 });
+      cylinder(o, 0.045, 0.12, 8.06, 0.52, z, colour(leaf), { top: 0.015 });
     }
-    cylinder(o, 0.012, 0.34, 8.82, 0.58, 10.8, colour('#8d9793'));
+    cylinder(o, 0.012, 0.4, 8.45, 0.55, 11.02, colour('#8d9793'));
     const vane = new T.Group();
-    vane.position.set(8.82, 0.77, 10.8);
+    vane.position.set(8.45, 0.77, 11.02);
     o.add(vane);
     box(vane, 0.22, 0.035, 0.02, 0, 0, 0, colour('#e49a39'));
     box(vane, 0.07, 0.08, 0.025, 0.12, 0, 0, colour('#43a9d1'));

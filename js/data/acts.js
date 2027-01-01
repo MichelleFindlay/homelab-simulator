@@ -47,6 +47,14 @@ safe-smoke | ! Test it | BEEP BEEP BEEP. It works. Everybody is up now. | ping
 safe-heat | ! Test it | BEEP. It works. Pat has moved the bacon out of its sight. | ping
 safe-co | ! Test it | BEEP. It works. This is the one joke-free device in the house. Test it monthly. | ping | sanity 1
 safe-leak | ! Test it | You wetted a finger and touched it. It told eleven people. | water
+pir-hall | ! Wave at it | Motion. It was you. It is a good sensor. | ping
+pir-stairs | ! Wave at it | Motion, on the stairs. The light has come on to see what you want. | ping
+pir-landing | ! Wave at it | Motion. Upstairs has been told that somebody is upstairs. | ping
+leak-toilet | ! Test it | You dripped on it. It has told everybody that the toilet is leaking, by name. | water
+leak-upbath | ! Test it | One drop. Four phones went off. Somebody downstairs has looked at the ceiling. | water
+leak-uptoilet | ! Test it | You dripped on it. It has reported a flood, and a location, which is worse. | water
+flush-down | ! Flush it | Whoosh. It counted. That one was science. | water
+flush-up | ! Flush it | Whoosh. Logged, with the time, for ever, in a database with a backup. | water
 safe-valve | open | The water is on. There is cheering from the bathroom. | The water is off. There is no cheering from the bathroom. | water
 safe-freezer | ! Read it | Minus 18. The peas are fine. The peas have asked for privacy. | ping
 win-blinds | shut | The blinds come down together, like a small theatre. | The blinds go up. It is, after all that, raining. | air

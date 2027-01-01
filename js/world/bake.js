@@ -42,8 +42,11 @@ function add(buckets, mesh, matrix, material, from, count, geometry) {
     if (color) data.color.push(color.getX(v), color.getY(v), color.getZ(v));
   }
 }
+/** tests/overlaps.js looks at what things are made of here, before they are all one. */
+export const baking = { watch: null };
 /** Returns a group that looks the same as root, in as few pieces as possible. root is not changed. */
 export function bake(root) {
+  baking.watch?.(root);
   root.updateMatrixWorld(true);
   const undo = root.matrixWorld.clone().invert();
   const buckets = new Map();

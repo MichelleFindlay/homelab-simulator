@@ -7,6 +7,7 @@ import { bake, colour } from './bake.js';
 import { smartThings } from '../engine/smart.js';
 import { isOn } from '../engine/scenes.js';
 import { flow } from './effects.js';
+import { UPSTAIRS } from './upstairs.js';
 
 const [S, E, W] = [Math.PI, Math.PI / 2, -Math.PI / 2]; // faces away from the garden, to the right, to the left. 0 faces the garden
 const WHITE = '#ece9e1';
@@ -27,6 +28,12 @@ const drum = (light) => (k) => { sticker(light, 0.12)(k); const g = k.part(); cy
 const camera = (k) => { k.b(0.05, 0.12, 0.03, 0, 0, 0.015, WHITE); k.b(0.08, 0.08, 0.15, 0, 0, 0.1, WHITE); k.b(0.055, 0.055, 0.01, 0, 0, 0.178, DARK); k.lit(0.012, 0.012, 0.006, 0.025, 0.03, 0.18, '#ff6a5a'); };
 /** Something that is already there as furniture: only a small screen is added to it. */
 const sticker = (light = GREEN, w = 0.09) => (k) => { k.b(w + 0.02, 0.05, 0.012, 0, 0, 0.004, DARK); k.lit(w, 0.032, 0.004, 0, 0, 0.012, light); };
+
+/** A motion sensor: a white box with an eye, and a light that comes on when it sees you. */
+const watcher = (k) => { k.b(0.07, 0.11, 0.035, 0, 0, 0.018, WHITE); k.c(0.024, 0.02, 0, -0.018, 0.04, '#dfe5e2', { rx: E, top: 0.014 }); k.lit(0.022, 0.012, 0.005, 0, 0.032, 0.037, '#ff5a4a'); };
+const drop = (k) => { k.c(0.04, 0.02, 0, 0, 0, WHITE); k.lit(0.014, 0.004, 0.014, 0, 0.012, 0, BLUE); };
+/** Clipped to the cistern, where it can feel the handle. */
+const flusher = (k) => { k.b(0.06, 0.04, 0.05, 0, 0, 0, WHITE); k.b(0.012, 0.05, 0.012, 0, -0.03, 0.03, GREY); k.lit(0.02, 0.008, 0.004, 0, 0.006, 0.027, BLUE); };
 
 // id: [x, y, z, facing, [width, height, depth to aim at], draw, middle of the aim if it is not the same place]
 const HOUSE = {
@@ -88,15 +95,24 @@ const HOUSE = {
   'fun-projector': [4.45, 1.76, 1.5, W, [0.42, 0.28, 0.4], (k) => { k.b(0.3, 0.11, 0.24, 0, 0.06, 0, WHITE); k.c(0.035, 0.04, 0.07, 0.06, 0.13, DARK, { rx: E }); k.lit(0.045, 0.045, 0.006, 0.07, 0.06, 0.152, BLUE); const g = k.part(); k.lit(1.5, 0.85, 0.004, 0, 0, 0, '#9fc3dc', g); k.lit(0.5, 0.42, 0.004, -0.3, -0.12, 0.004, '#e8a86a', g); k.lit(1.5, 0.2, 0.004, 0, -0.32, 0.006, '#5f8f6a', g); g.position.set(0, 0.2, 4.34); g.rotation.y = S; k.move(g, (v) => { g.visible = v > 0.02; g.scale.y = Math.max(0.02, v); }); }, [0, 0.08, 0]],
   'bed-sensor': [2.36, 0.4, 1.6, E, [0.2, 0.18, 0.12], (k) => { k.b(0.1, 0.06, 0.02, 0, 0, 0, WHITE); k.lit(0.03, 0.02, 0.004, 0, 0, 0.012, GREEN); }],
   'bed-blanket': [1.95, 0.62, 2.5, E, [1.75, 0.18, 0.6], (k) => { for (let i = 0; i < 6; i++) k.b(0.29, 0.03, 0.5, -0.725 + i * 0.29, -0.01, 0, i % 2 ? '#7d8fa8' : '#c4b48f'); k.b(0.06, 0.02, 0.1, 0.72, 0.015, 0.1, WHITE); k.lit(0.03, 0.006, 0.03, 0.72, 0.028, 0.08, '#ff9a5a'); }],
+  // What sees you coming, and what lies in wait for water
+  'pir-hall': [7.33, 2.25, 0.5, W, [0.22, 0.24, 0.14], watcher],
+  'pir-stairs': [6.07, 2.3, 4.53, S, [0.22, 0.24, 0.14], watcher],
+  'pir-landing': [7.33, UPSTAIRS + 2.25, 1.2, W, [0.22, 0.24, 0.14], watcher],
+  'leak-toilet': [10.62, 0.02, 2.45, 0, [0.18, 0.12, 0.18], drop],
+  'leak-upbath': [7.42, UPSTAIRS + 0.02, 7.6, 0, [0.18, 0.12, 0.18], drop],
+  'leak-uptoilet': [8.95, UPSTAIRS + 0.02, 8.12, 0, [0.18, 0.12, 0.18], drop],
+  'flush-down': [10.2, 0.92, 2.5, S, [0.2, 0.16, 0.16], flusher],
+  'flush-up': [9.0, UPSTAIRS + 0.92, 8.55, W, [0.2, 0.16, 0.16], flusher],
   // The bathroom
   'heat-floor': [7.47, 1.3, 2.2, E, [0.18, 0.2, 0.1], panel(0.1, 0.13, WHITE, '#ff9a5a', 0.02)],
   'safe-leak': [10.62, 0.02, 1.0, 0, [0.18, 0.12, 0.18], (k) => { k.c(0.04, 0.02, 0, 0, 0, WHITE); k.lit(0.014, 0.004, 0.014, 0, 0.012, 0, BLUE); }],
   'win-skylight': [9.0, 2.5, 1.5, 0, [0.95, 0.16, 0.95], (k) => { for (const s of [-1, 1]) { k.b(0.9, 0.06, 0.06, 0, 0.02, s * 0.42, WHITE); k.b(0.06, 0.06, 0.9, s * 0.42, 0.02, 0, WHITE); } const g = k.part(); box(g, 0.8, 0.02, 0.8, 0, 0, 0.4, colour('#e4f3fa', GLASS), { cast: false }); box(g, 0.8, 0.04, 0.04, 0, 0, 0.78, colour(WHITE)); g.position.set(0, -0.01, -0.4); k.move(g, (v) => { g.rotation.x = v * 0.5; }); k.lit(0.78, 0.01, 0.78, 0, 0.035, 0, '#bfe2f5'); }],
   'bath-extractor': [10.62, 2.2, 0.07, 0, [0.28, 0.28, 0.12], (k) => { k.b(0.22, 0.22, 0.03, 0, 0, 0.015, WHITE); const g = k.part(); for (let i = 0; i < 4; i++) box(g, 0.15, 0.022, 0.006, 0, 0, 0, colour(GREY), { rz: (i * S) / 4 }); g.position.z = 0.034; k.spin(g, 'z', 9); }],
   'bath-towel': [8.45, 1.15, 2.63, S, [0.56, 0.9, 0.14], (k) => { for (const s of [-1, 1]) k.b(0.03, 0.85, 0.03, s * 0.23, 0, 0.05, GREY); for (let i = 0; i < 6; i++) k.b(0.46, 0.02, 0.02, 0, -0.38 + i * 0.15, 0.05, GREY); k.b(0.38, 0.4, 0.05, 0, 0.05, 0.05, '#7fa7b5'); k.lit(0.02, 0.03, 0.01, 0.23, -0.38, 0.07, '#ff9a5a'); }],
-  'bath-shower': [11.38, 1.35, 1.26, 0, [1.1, 1.9, 0.12], (k) => { sticker(BLUE, 0.1)(k); k.flow({ from: [0, 0.75, -0.6], to: [0, -1.2, -0.6], n: 46, spread: 0.24, size: 0.045, speed: 1.6, kind: 'drop' }); }, [0, -0.3, 0]],
-  'bath-mirror': [9.85, 1.6, 2.6, S, [0.62, 0.8, 0.14], (k) => { k.b(0.56, 0.7, 0.03, 0, 0, 0, GREY); k.b(0.52, 0.66, 0.01, 0, 0, 0.016, '#c4dbe2'); k.lit(0.18, 0.05, 0.004, -0.14, 0.25, 0.023, '#ffffff'); k.lit(0.12, 0.02, 0.004, -0.17, 0.2, 0.023, '#ffffff'); }],
-  'bath-scales': [10.5, 0.03, 2.3, 0, [0.36, 0.14, 0.36], (k) => { k.b(0.3, 0.035, 0.3, 0, 0, 0, '#39444a'); k.lit(0.1, 0.004, 0.04, 0, 0.02, -0.09, BLUE); }],
+  'bath-shower': [11.3, 1.35, 0.16, 0, [0.9, 1.9, 0.14], (k) => { sticker(BLUE, 0.1)(k); k.flow({ from: [0, 0.75, 0.45], to: [0, -1.2, 0.45], n: 46, spread: 0.24, size: 0.045, speed: 1.6, kind: 'drop' }); }, [0, -0.3, 0]],
+  'bath-mirror': [9.2, 1.6, 2.6, S, [0.62, 0.8, 0.14], (k) => { k.b(0.56, 0.7, 0.03, 0, 0, 0, GREY); k.b(0.52, 0.66, 0.01, 0, 0, 0.016, '#c4dbe2'); k.lit(0.18, 0.05, 0.004, -0.14, 0.25, 0.023, '#ffffff'); k.lit(0.12, 0.02, 0.004, -0.17, 0.2, 0.023, '#ffffff'); }],
+  'bath-scales': [11.6, 0.03, 2.38, 0, [0.36, 0.14, 0.36], (k) => { k.b(0.3, 0.035, 0.3, 0, 0, 0, '#39444a'); k.lit(0.1, 0.004, 0.04, 0, 0.02, -0.09, BLUE); }],
   // The conservatory
   'win-opener': [3.52, 1.7, 10.7, E, [0.3, 0.26, 0.14], (k) => { k.b(0.24, 0.07, 0.06, 0, 0, 0.03, WHITE); const g = k.part(); box(g, 0.03, 0.34, 0.02, 0, 0.17, 0, colour(GREY)); g.position.set(0.06, 0, 0.05); k.move(g, (v) => { g.rotation.z = 1.4 - v * 1.4; }); k.lit(0.02, 0.02, 0.004, -0.07, 0, 0.062, GREEN); }],
   'pet-flap': [7.35, 0.24, 12.32, S, [0.34, 0.36, 0.14], (k) => { k.b(0.28, 0.3, 0.04, 0, 0, 0, WHITE); const g = k.part(); box(g, 0.2, 0.2, 0.012, 0, -0.1, 0, colour('#5f7078')); g.position.set(0, 0.1, 0.03); k.wave(g, 'x', 0.35, 1.6); k.lit(0.02, 0.015, 0.004, 0.11, 0.125, 0.022, GREEN); }],
@@ -139,14 +155,14 @@ const HOUSE = {
   'gr-vents': [2.6, 1.55, 21.55, S, [0.9, 0.5, 0.4], (k) => { const g = k.part(); box(g, 0.8, 0.02, 0.4, 0, 0, 0.2, colour('#cfe8e0', GLASS)); box(g, 0.8, 0.03, 0.03, 0, 0, 0.4, colour(WHITE)); g.position.set(0, 0.1, 0); k.move(g, (v) => { g.rotation.x = 0.5 - v; }); k.lit(0.04, 0.02, 0.01, 0.3, -0.02, 0.02, GREEN); }, [0, 0, 0.15]],
   'gr-heater': [3.5, 0.25, 21.45, S, [0.4, 0.5, 0.36], (k) => { k.b(0.26, 0.34, 0.16, 0, -0.03, 0, '#c9553f'); for (let i = 0; i < 4; i++) k.b(0.2, 0.01, 0.006, 0, -0.12 + i * 0.04, 0.083, DARK); k.lit(0.08, 0.03, 0.005, 0, 0.09, 0.083, '#ff9a5a'); }],
   'gr-compost': [5.4, 0.45, 22.7, S, [1.1, 0.95, 1.0], (k) => { for (let i = 0; i < 4; i++) { for (const s of [-1, 1]) { k.b(1.0, 0.16, 0.03, 0, -0.32 + i * 0.2, s * 0.45, WOOD); k.b(0.03, 0.16, 0.9, s * 0.5, -0.32 + i * 0.2, 0, WOOD); } } k.b(0.94, 0.6, 0.86, 0, -0.1, 0, '#4a3826'); k.c(0.012, 0.4, 0.1, 0.35, 0.1, GREY); k.c(0.06, 0.03, 0.1, 0.55, 0.1, WHITE, { rx: E }); k.lit(0.05, 0.03, 0.01, 0.1, 0.55, 0.115, '#ff9a5a'); }],
-  'wild-birdbox': [11.05, 1.75, 21.0, S, [0.3, 0.4, 0.3], (k) => { k.b(0.18, 0.24, 0.16, 0, 0, 0, WOOD); k.b(0.24, 0.025, 0.24, 0, 0.135, 0.02, '#7a4a3a', { rx: 0.25 }); k.c(0.028, 0.01, 0, 0.04, 0.081, DARK, { rx: E }); k.lit(0.012, 0.012, 0.004, 0.06, 0.09, 0.082, '#ff6a5a'); }],
+  'wild-birdbox': [10.45, 1.58, 22.2, S, [0.3, 0.4, 0.3], (k) => { k.b(0.18, 0.24, 0.16, 0, 0, 0, WOOD); k.b(0.24, 0.025, 0.24, 0, 0.135, 0.02, '#7a4a3a', { rx: 0.25 }); k.c(0.028, 0.01, 0, 0.04, 0.081, DARK, { rx: E }); k.lit(0.012, 0.012, 0.004, 0.06, 0.09, 0.082, '#ff6a5a'); }],
   'gs-shed': [13.2, 1.15, 20.5, S, [0.9, 1.9, 0.2], (k) => { k.b(0.03, 0.1, 0.025, 0.3, 0.5, 0.02, WHITE); k.b(0.025, 0.06, 0.025, 0.34, 0.5, 0.02, WHITE); k.lit(0.012, 0.012, 0.004, 0.3, 0.53, 0.034, GREEN); }, [0, -0.2, 0]],
   'wild-coop': [-1.4, 0.75, 20.9, S, [1.5, 1.2, 0.3], (k) => { k.b(0.1, 0.14, 0.05, -0.35, 0.1, 0.05, DARK); k.lit(0.05, 0.03, 0.005, -0.35, 0.12, 0.077, GREEN); const g = k.part(); box(g, 0.3, 0.36, 0.02, 0, 0, 0.05, colour('#c9553f')); g.position.set(0.05, -0.3, 0); k.move(g, (v) => { g.position.y = -0.3 + v * 0.34; }); for (const [i, c] of [[0, '#b8713f'], [1, '#e8e0cc'], [2, '#7a4a3a']]) { const hen = k.part(); box(hen, 0.12, 0.13, 0.2, 0, 0.15, 0, colour(c)); box(hen, 0.07, 0.1, 0.07, 0, 0.26, 0.1, colour(c)); box(hen, 0.02, 0.03, 0.05, 0, 0.33, 0.1, colour('#c0392b')); box(hen, 0.02, 0.02, 0.04, 0, 0.26, 0.15, colour('#e0a030')); hen.rotation.y = i * 2 - 1.6; k.move(hen, (v) => { hen.position.set(0.05 + (i - 1) * 0.42 * v, -0.75, -0.3 + v * (1.0 + i * 0.24)); hen.visible = v > 0.2; }); } }, [0, -0.1, 0]],
 };
 const GARAGE = {
   'sec-garage': [0, 2.68, 4.2, 0, [0.5, 0.36, 0.5], (k) => { k.b(0.32, 0.16, 0.42, 0, 0.05, 0, WHITE); k.c(0.015, 0.2, 0, 0.2, 0, GREY); k.b(0.05, 0.03, 2.4, 0, -0.03, 1.2, GREY); k.lit(0.12, 0.012, 0.12, 0, -0.035, -0.08, AMBER); }],
   'safe-freezer': [2.05, 1.35, 0.73, 0, [0.22, 0.18, 0.1], (k) => { k.b(0.12, 0.08, 0.02, 0, 0, 0.01, WHITE); k.lit(0.08, 0.035, 0.004, 0, 0.005, 0.022, BLUE); }],
-  'energy-ev': [-2.62, 1.25, 7.22, 0, [0.36, 0.56, 0.24], (k) => { k.b(0.24, 0.38, 0.1, 0, 0, 0.05, WHITE); k.lit(0.12, 0.02, 0.006, 0, 0.1, 0.102, GREEN); k.b(0.06, 0.09, 0.07, 0, -0.06, 0.12, DARK); k.ring(0.13, 0.018, 0, -0.32, 0.07, DARK); }],
+  'energy-ev': [-2.62, 1.12, 7.22, 0, [0.36, 0.56, 0.24], (k) => { k.b(0.24, 0.38, 0.1, 0, 0, 0.05, WHITE); k.lit(0.12, 0.02, 0.006, 0, 0.1, 0.102, GREEN); k.b(0.06, 0.09, 0.07, 0, -0.06, 0.12, DARK); k.ring(0.13, 0.018, 0, -0.32, 0.07, DARK); }],
   'gl-security': [-2.62, 2.15, 7.22, 0, [0.3, 0.3, 0.26], (k) => { k.b(0.2, 0.12, 0.06, 0, 0, 0.09, DARK, { rx: 0.3 }); k.lit(0.17, 0.09, 0.01, 0, -0.006, 0.125, '#fff6d8'); k.c(0.03, 0.04, 0, -0.11, 0.05, WHITE); }],
   'acc-parcelbox': [-3.1, 0.4, 11.0, E, [0.7, 0.86, 0.6], (k) => { k.b(0.6, 0.76, 0.48, 0, 0, 0, '#3f5f7a'); const g = k.part(); box(g, 0.64, 0.03, 0.52, 0, 0, 0.26, colour(DARK)); g.position.set(0, 0.4, -0.26); k.move(g, (v) => { g.rotation.x = -v * 1.2; }); k.b(0.08, 0.12, 0.03, 0.2, 0.1, 0.25, DARK); k.lit(0.03, 0.03, 0.005, 0.2, 0.12, 0.267, GREEN); }],
   'gs-drive': [-2.85, 0, 13.4, E, [0.26, 0.76, 0.26], stake(0.55, DARK, '#ff6a5a')],
@@ -198,11 +214,17 @@ function buildSet(parent, table) {
   return { things, moving };
 }
 
+/** The motion sensors. They keep the light on for a while, in case you are only standing still. */
+const LINGER = 6000;
+const SEES = Object.fromEntries(['pir-hall', 'pir-stairs', 'pir-landing'].map((id) => [id, { x: HOUSE[id][0], z: HOUSE[id][2], upstairs: HOUSE[id][1] > UPSTAIRS }]));
+
 export function createThings(houseGroup, scene) {
   const sets = { house: buildSet(houseGroup, HOUSE), garage: buildSet(scene, GARAGE) };
   const on = new Map();
   let signature = '';
   let first = true;
+  const seen = new Set(); // the motion sensors that can see you
+  const glow = (t) => { const bright = t.shown && (!SEES[t.id] || seen.has(t.id)); for (const [material, lit, dull] of t.lit) material.color.copy(bright ? lit : dull); };
   const all = Object.values(sets).flatMap(({ things }) => things);
   /** Lights what is lit. hears: whether Home Assistant can reach a thing. Returns true if anything looks different. */
   function sync(state, hears, mains) {
@@ -220,7 +242,7 @@ export function createThings(houseGroup, scene) {
       if (first) { t.v = t.goal; for (const pose of t.poses) pose(t.v); }
       if (t.shown === shown) continue;
       t.shown = shown;
-      for (const [material, bright, dull] of t.lit) material.color.copy(shown ? bright : dull);
+      glow(t);
     }
     first = false;
     return true;
@@ -238,8 +260,24 @@ export function createThings(houseGroup, scene) {
     }
     return busy;
   }
+  /** Tells the motion sensors where somebody indoors is walking, or null if they are not. Returns the ones that have just noticed, and whether any have stopped. */
+  function watch(at, now) {
+    const fresh = [];
+    let gone = false;
+    for (const t of sets.house.things) {
+      const eye = SEES[t.id];
+      if (!eye) continue;
+      const near = at && on.get(t.id) && at.upstairs === eye.upstairs && at.x > 4.8 && at.x < 7.4 && Math.hypot(at.x - eye.x, at.z - eye.z) < 2.7 && at.z < 4.6;
+      if (near) t.until = now + LINGER;
+      const sees = Boolean(on.get(t.id)) && now < (t.until ?? 0);
+      if (sees === seen.has(t.id)) continue;
+      if (sees) { seen.add(t.id); fresh.push(t.id); } else { seen.delete(t.id); gone = true; }
+      glow(t);
+    }
+    return { fresh, gone };
+  }
   /** Where a thing is, for showing what it did, or null if it is in the other building. */
   function whereIs(id, area, out) { const t = sets[area].things.find((x) => x.id === id); return t ? t.hit.getWorldPosition(out) : null; }
-  return { sync, animate, settle, whereIs, lit: (id) => on.get(id), targets: (area) => sets[area].things.map((t) => t.hit) };
+  return { sync, animate, settle, whereIs, watch, sees: (id) => seen.has(id), lit: (id) => on.get(id), targets: (area) => sets[area].things.map((t) => t.hit) };
 }
 export const PLACED = [...Object.keys(HOUSE), ...Object.keys(GARAGE)];

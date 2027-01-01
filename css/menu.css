@@ -50,3 +50,9 @@ dialog.full :focus-visible { outline: 3px solid #fff; outline-offset: 2px; } dia
 /* A phone on its side, or a page zoomed right in: the whole menu scrolls instead of the middle of it. */
 @media (max-height: 34rem) { dialog.full { overflow: auto; } .shell { height: auto; min-height: 100dvh; padding-block: .8rem; } .shell-body { overflow: visible; padding: 0; } }
 @media (max-width: 24rem) { .shell-head nav { flex-wrap: wrap; justify-content: start; gap: .5rem; } .shell-foot { flex-wrap: wrap; } }
+/* Big letters, chosen in Settings: the page is no wider for them, so things go round corners instead of off the edge. */
+.shell { grid-template-columns: minmax(0, 1fr); }
+.big-text .shell { padding-block: 1rem; gap: .8rem; } .big-text .shell-head { gap: .6rem; } .big-text .shell-head nav, .big-text .shell-foot { flex-wrap: wrap; } .big-text .shell-tab { min-width: 0; font-size: .72rem; padding: 0 .2rem; } .big-text .shell-tab > span { width: 3rem; height: 2.3rem; }
+.big-text .shell-foot .go { margin-left: auto; }
+.big-text .meter { padding-inline: .4rem; column-gap: .3rem; } .big-text .meter .meter-name { font-size: .68rem; } .big-text .meter .meter-value { font-size: .86rem; } .big-text .win-head h2 { font-size: 1.15rem; }
+@media (max-width: 760px) { .big-text #meters { grid-template-columns: 1fr 1fr; } .big-text .shell-head nav { justify-content: start; gap: .3rem .5rem; } .big-text .shell-tab { font-size: .64rem; } .big-text .shell-foot .me span, .big-text .shell-foot .portrait { display: none; } .big-text .menu-row { grid-template-columns: 1.6rem minmax(0, 1fr) auto; } .big-text .hud-right { max-width: 8rem; } }

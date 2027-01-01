@@ -1,10 +1,10 @@
-# Home Lab Simulator
+# Homelab Simulator
 
 ![The garage, with the lab in it](assets/garage.webp)
 
 You start with a Raspberry Pi, a phone charger and a shelf in the garage. You finish with a rack, a cluster, your own electricity, and a household that would like a word.
 
-Home Lab Simulator is a first-person management game that runs in a web browser. Install services, buy hardware, run out of sockets, and try to keep everybody in the house happy enough not to unplug it.
+Homelab Simulator is a first-person management game that runs in a web browser. Install services, buy hardware, run out of sockets, and try to keep everybody in the house happy enough not to unplug it.
 
 ## What is in it
 
@@ -14,11 +14,11 @@ Home Lab Simulator is a first-person management game that runs in a web browser.
 - **Clusters, storage pools, backups and power** that behave like the real thing. Pull the plug yourself and find out.
 - **A listening post and a village mesh**: a cheap USB radio, a live map of the aeroplanes overhead, pictures from the weather satellites, next door's doorbell, and four people to text when everything else is off.
 - **A street to wire up**: buy a green cabinet, dig a ring of fibre round both sides of the road, and sign up the neighbours. Somebody will put a digger through it. If the ring is closed, nobody notices.
-- **Evening classes**: 50 lessons in seven subjects, from leaving vim to talking to the council. They cost Reputation and take from hours to days. Line up three more behind the one you are on. The books pile up on the bench, and each finished subject puts a certificate on the wall.
+- **Evening classes**: 50 lessons in seven subjects, from leaving vim to talking to the council. They cost Reputation and take from hours to days. Line up three more behind the one you are on. The books pile up on the bench and then the floor, and each finished subject puts a certificate on the wall.
 - **Neighbours**: 24 of them, on your own fibre at the last stage, with names, habits and complaints. Twelve of them have a story to tell over a few visits, and some would like you to look after something in the garage.
 - **Your own bad luck**: each seed has its own favourite troubles, and its own machines that were made on a Friday.
 - **Networking with consequences**: 4G and satellite backups for when somebody digs up the cable, 10-gigabit fibre with plugs that do not quite fit, and one PoE switch that every camera and access point depends on.
-- **A smart home** with more than a hundred things to make smart, and a household that remembers the light switches.
+- **A smart home** with more than a hundred things to make smart, and a household that remembers the light switches. Motion sensors light the corridors as you walk, and the toilets can report their own flushes.
 - **The Volt Face XL**, a seven-seat electric car that is also the biggest battery in the house, until somebody drives it to the shops.
 - **The Spaghettron 3000**, a 3D printer that shows its odds, and then beats them.
 - **Four Meters to watch**: Reputation, Sanity, Household Approval and Chaos. Several of the 12 endings are about letting one of them go.
@@ -47,6 +47,7 @@ On Patch, Patch keeps your runs, a backup and the run you put aside, on any devi
 | E | Use what you are looking at |
 | Q | Put down what you are carrying |
 | P | Phone |
+| L | News: what you missed |
 | F | Fiddler Nil, once you own one |
 | Space | Pause |
 | T | Skip the tutorial, or the tips that follow it |
@@ -56,7 +57,9 @@ On Patch, Patch keeps your runs, a backup and the run you put aside, on any devi
 
 If walking about makes you queasy, turn on Motion sickness mode in Settings, Motion. It stops the view bobbing and drifting, calms hurrying and turning, and darkens the edges while you move. Each of those can also be set on its own.
 
-Xbox and PlayStation controllers are supported through the browser, but have not yet been tested on real hardware.
+Xbox and PlayStation controllers work too, through the browser. The directional pad brings up the news and your phone. If your controller has motors, it shakes for deliveries, trouble and power cuts. How hard is under Settings, Controls.
+
+A green arrow points at the next job, and another at the edge of the screen appears when it is behind you. Settings can turn it off. The line that says what the keys do goes away once you have walked about for 20 minutes, and Settings, Controls brings it back. Text size, and how loud alerts and the doorbell are, are in Settings as well.
 
 On a phone or tablet, the left thumb walks, the right thumb looks, and everything else is a button on the screen.
 

@@ -4,8 +4,9 @@ import { neighbourOf } from '../engine/neighbours.js';
 import { staying } from '../engine/stories.js';
 import { h, s, button, bar } from './dom.js';
 import { icon } from './icons.js';
-import { money, signed, trimNumber } from './format.js';
+import { LOG_GLYPH, money, signed, trimNumber } from './format.js';
 import { effectFacts, facts, flowSection, generatorSection, inspector, linkCards, logPanel, reason, solarSection, status, upsSection } from './panels.js';
+import { isNews, since } from './messages.js';
 import { hubSection, smartControl } from './pages.js';
 import { smartGroups, smartThings, whySilent } from '../engine/smart.js';
 import { PROTOCOLS, answers, protocolOf } from '../engine/hub.js';
@@ -408,7 +409,20 @@ function climate(state, d) {
   ] };
 }
 
-const WINDOWS = { driver: driverWindow, spaghettron: printerWindow, car: carWindow, climate, radio, pile, kitdesk, attic, lofthatch: attic, sparebed, boxdesk, airing, phone, fiddler: fiddlerWindow, meter, router, device, bench, storage, recycling, cardboard, notebook, kettle, frontdoor, thing, person, drawer, cat, freezer, bicycle, mower, bin, photo, books, guest };
+/** Everything worth knowing, newest first. What has happened since you last looked is marked. */
+const MOST_NEWS = 40;
+function missed(state, d, ui) {
+  const fresh = new Set(since(state.log, ui.newsFrom));
+  const list = state.log.filter(isNews).slice(-MOST_NEWS).reverse();
+  const n = list.filter((e) => fresh.has(e)).length;
+  const today = Math.floor(state.hour / 24);
+  return { title: 'What Did I Miss?', nodes: [
+    h('p', { 'data-key': 'lead' }, !list.length ? 'Nothing at all. Enjoy it.' : n ? `${n} ${n === 1 ? 'thing has' : 'things have'} happened since you last looked.` : 'Nothing new since you last looked.'),
+    h('ol', { class: 'log news', 'data-key': 'news' }, list.map((e) => h('li', { class: `${e.kind} ${fresh.has(e) ? 'fresh' : ''}` }, h('span', { class: 'glyph', 'aria-hidden': 'true' }, LOG_GLYPH[e.kind]), h('span', { class: 'when' }, Math.floor(e.hour / 24) === today ? clockText(e.hour) : dateText(e.hour)), h('span', {}, fresh.has(e) ? h('b', { class: 'new-tag' }, 'New') : null, e.text)))),
+  ] };
+}
+
+const WINDOWS = { missed, driver: driverWindow, spaghettron: printerWindow, car: carWindow, climate, radio, pile, kitdesk, attic, lofthatch: attic, sparebed, boxdesk, airing, phone, fiddler: fiddlerWindow, meter, router, device, bench, storage, recycling, cardboard, notebook, kettle, frontdoor, thing, person, drawer, cat, freezer, bicycle, mower, bin, photo, books, guest };
 
 export function windowNodes(kind, state, d, ui) {
   const { title, nodes } = WINDOWS[kind](state, d, ui);

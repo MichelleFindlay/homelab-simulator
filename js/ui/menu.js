@@ -57,6 +57,7 @@ export function menuDialog(ctx) {
     h('p', { class: 'lead' }, `${dateText(state.hour)}. ${stage.place}`),
     h('div', { class: 'run-figures' }, figure(money(Math.floor(state.money)), 'in the bank'), figure(up === null ? 'None yet' : `${up.toFixed(1)}%`, 'uptime, 30 days'), figure(String(Object.keys(state.services).length), 'services'), figure(String(state.hw.length), 'devices'), figure(`${Object.keys(state.medals).length}/${ACHIEVEMENTS.length}`, 'achievements')),
     h('div', { class: 'run-goal' }, goalCard(state, false)),
+    rows(link('log', 'What did I miss?', 'The news, with whatever has happened since you last looked', 'news')),
     h('p', { class: 'dim' }, `${characters.get(state.character)?.name ?? 'Nobody in particular'}. ${modeOf(state).name}.${state.heir ? ` Lab number ${state.heir + 1} in the family.` : ''} Seed "${state.seed}".`),
   ]);
 }
@@ -110,24 +111,29 @@ export function togetherDialog(ctx, { info, available }) {
 export function settingsDialog(ctx, settings) {
   return shell(ctx, 'settings', 'Settings', rows(
     link('pad', 'Controls', 'Which keys and buttons do what, and how fast you turn your head', 'controls'), link('sliders', 'Graphics', 'Shadows, resolution and the frame rate', 'graphics'),
+    choose('textSize', 'search', 'Text size', [[90, 'Small'], [100, 'Normal'], [115, 'Large'], [130, 'Larger'], [150, 'Largest']], settings.textSize, 'Everything you read, on every page'),
     link('motion', 'Motion', 'Motion sickness mode, view bobbing and anything else that sways', 'motion'),
     flip(settings, 'sound', 'speaker', 'Sound', 'Footsteps, the doorbell and bad news', 'M'), slide(settings, 'humVolume', 'services', 'How loud the servers are', 0, 1, 0.05),
+    slide(settings, 'alertVolume', 'incidents', 'How loud alerts and the doorbell are', 0, 1, 0.05),
     flip(settings, 'music', 'note', 'Music', 'Hold music, while loading and on the opening screen'),
     flip(settings, 'radio', 'radio', 'The garage radio', 'Music while you play. You can also walk up to it'), choose('station', 'radio', 'Station', STATIONS.map((x) => [x.id, `${x.freq} ${x.name}`]), settings.station),
     slide(settings, 'musicVolume', 'note', 'Music volume', 0, 1, 0.05),
     flip(settings, 'autoPause', 'incidents', 'Stop for incidents', 'At the laptop, shows each incident as it happens'),
+    ctx.walk ? flip(settings, 'jobArrow', 'next', 'Arrow to the next job', 'A green arrow over whatever most needs you, and at the edge of the screen when it is out of sight') : null,
     flip(settings, 'walk', 'walk', 'Walk around the garage', 'Off means playing entirely from the laptop. The page reloads'),
     link('info', 'Credits', 'Who made the bicycle', 'credits')));
 }
-const KEYS = [['W A S D', 'Walk, or use the arrow keys to walk and turn'], ['Mouse', 'Look'], ['E', 'Use whatever you are looking at, and step back from it'], ['Q', 'Put down what you are carrying'], ['Shift', 'Hurry'], ['Space', 'Pause the clock'], ['1 2 3', 'Speed'], ['F', 'Get the Fiddler Nil out, or put it away'], ['P', 'Get your phone out, or put it away'], ['N', 'Skip whatever the screwdriver is saying'], ['T', 'Skip the tutorial'], ['M', 'Sound, music and radio on or off'], ['Esc', 'This menu'], ['Touch', 'Left thumb walks, right thumb looks, tap the words to use things']];
+const KEYS = [['W A S D', 'Walk, or use the arrow keys to walk and turn'], ['Mouse', 'Look'], ['E', 'Use whatever you are looking at, and step back from it'], ['Q', 'Put down what you are carrying'], ['Shift', 'Hurry'], ['Space', 'Pause the clock'], ['1 2 3', 'Speed'], ['F', 'Get the Fiddler Nil out, or put it away'], ['P', 'Get your phone out, or put it away'], ['L', 'The news: what you missed'], ['N', 'Skip whatever the screwdriver is saying'], ['T', 'Skip the tutorial'], ['M', 'Sound, music and radio on or off'], ['Esc', 'This menu'], ['Touch', 'Left thumb walks, right thumb looks, tap the words to use things']];
 const PAD = [['Left stick', 'Walk, or move the highlight in a menu'], ['Right stick', 'Look, or scroll'], ['bottom', 'Use whatever you are looking at, or pick'], ['right', 'Put down what you are carrying, or go back'], ['left', 'Look closer'], ['top', 'Get the Fiddler Nil out, if you have one'],
-  ['Left trigger', 'Hurry'], ['Shoulders', 'Slower and faster, or the page before and after'], ['Start', 'This menu'], ['Select', 'Pause the clock']];
+  ['Left trigger', 'Hurry'], ['Shoulders', 'Slower and faster, or the page before and after'], ['Pad up', 'The news: what you missed'], ['Pad down', 'Get your phone out'], ['Start', 'This menu'], ['Select', 'Pause the clock']];
 export function controlsDialog(ctx, settings) {
   return shell(ctx, 'settings', 'Controls', [
     h('dl', { class: 'keys' }, KEYS.map(([k, words]) => h('div', {}, h('dt', {}, k.length > 7 || k === 'Mouse' || k === 'Touch' ? key(k) : k.split(' ').map((x) => key(x))), h('dd', {}, words)))),
     h('h3', {}, 'With a controller'),
     h('dl', { class: 'keys' }, PAD.map(([k, words]) => h('div', {}, h('dt', {}, ['bottom', 'right', 'left', 'top'].includes(k) ? face(k) : key(k)), h('dd', {}, words)))),
-    rows(slide(settings, 'lookSpeed', 'eye', 'Look speed', 0.3, 2.5, 0.1), slide(settings, 'padSpeed', 'pad', 'Controller look speed', 0.3, 2.5, 0.1), flip(settings, 'shortcuts', 'keyboard', 'Keyboard shortcuts', 'Space, 1, 2, 3, F, P, N, T and M'), link('info', 'Show the tutorial', 'Starts it again from the beginning', 'guideAgain')),
+    rows(slide(settings, 'lookSpeed', 'eye', 'Look speed', 0.3, 2.5, 0.1), slide(settings, 'padSpeed', 'pad', 'Controller look speed', 0.3, 2.5, 0.1), slide(settings, 'rumble', 'pad', 'Controller vibration', 0, 1, 0.1),
+      ctx.walk ? choose('keyHints', 'keyboard', 'Key hints', [['auto', 'Until I know them'], ['on', 'Always'], ['off', 'Never']], settings.keyHints, 'The line at the bottom of the screen that says what the keys do') : null,
+      flip(settings, 'shortcuts', 'keyboard', 'Keyboard shortcuts', 'Space, 1, 2, 3, F, P, L, N, T and M'), link('info', 'Show the tutorial', 'Starts it again from the beginning', 'guideAgain')),
   ], ['settings', 'Settings']);
 }
 /** Motion sickness mode sets the finer choices itself, so they are put away while it is on. walk: whether there is a garage to walk about in. */

@@ -62,6 +62,15 @@ export const SMART_GROUPS = [
     fun-speaker | Smart Speaker | kitchen | 40 | Sorry, it did not catch that. It caught the other thing.
     fun-projector | Projector | bedroom | 190 | Ready. The wall is not as white as you remembered.
     fun-multiroom | Multi-Room Audio | hall | 160 | The same song in every room, a quarter of a second apart.`) },
+  { id: 'sensors', name: 'Motion and Water', bonus: { sanity: 2 }, items: list(`
+    pir-hall | Hall Motion Sensor | hall | 18 | Clear. Last seen: you, holding a sandwich.
+    pir-stairs | Stairs Motion Sensor | hall | 18 | Clear. It counts the cat as a person. So does the cat.
+    pir-landing | Landing Motion Sensor | landing | 18 | Clear. Kit has learned to walk past it very slowly.
+    leak-toilet | Toilet Leak Sensor | bathroom | 20 | Dry. You have put a computer behind a toilet, and it is happy there.
+    leak-upbath | Upstairs Bath Leak Sensor | upbath | 20 | Dry. The kitchen ceiling thanks you.
+    leak-uptoilet | Upstairs Toilet Leak Sensor | upbath | 20 | Dry. It would rather not say how it knows.
+    flush-down | Flush Detector | bathroom | 16 | Nothing for a while. It is not judging. It is logging.
+    flush-up | Upstairs Flush Detector | upbath | 16 | Nothing for a while. There is a graph, and nobody has asked for it.`) },
   { id: 'bathroom', name: 'Bathroom', bonus: { sanity: 1, approval: 1 }, items: list(`
     bath-extractor | Humidity Extractor | bathroom | 65 | Running. It will run until the heat death of the bath.
     bath-towel | Heated Towel Rail | bathroom | 85 | Warm at 7am. This alone was worth it.
@@ -136,12 +145,13 @@ export const SMART_GROUPS = [
     go-sockets | Outdoor Sockets | garden | 36 | Live. The hedge trimmer has noticed.`) },
 ];
 export const SMART = SMART_GROUPS.flatMap((g) => g.items.map((x) => ({ ...x, group: g.id })));
-export const PLACES = { hall: 'the hall', living: 'the living room', kitchen: 'the kitchen', utility: 'the utility room', bedroom: 'the bedroom', bathroom: 'the bathroom', conservatory: 'the conservatory', garden: 'the back garden', drive: 'the drive', garage: 'the garage' };
+export const PLACES = { hall: 'the hall', living: 'the living room', kitchen: 'the kitchen', utility: 'the utility room', bedroom: 'the bedroom', bathroom: 'the bathroom', landing: 'the landing', upbath: 'the upstairs bathroom', conservatory: 'the conservatory', garden: 'the back garden', drive: 'the drive', garage: 'the garage' };
 
 // Which protocol each thing speaks. Anything not listed is on the Wi-Fi.
 const ids = (text) => text.trim().split(/\s+/);
 export const SPEAKS = {
   zigbee: ids(`light-strip heat-valves energy-plug sec-window safe-leak safe-freezer win-curtains clean-bins bed-sensor odd-letterbox odd-button
+    pir-hall pir-stairs pir-landing leak-toilet leak-upbath leak-uptoilet flush-down flush-up
     heat-fan bath-extractor gl-path gl-steps gs-shed wat-soil aq-flood aq-temp aq-butt wx-temp go-bin gr-compost pet-feeder`),
   thread: ids('light-porch safe-smoke safe-heat safe-co win-blinds win-opener bed-sunrise bed-blanket odd-presence pet-flap gr-vents gr-heater gl-festoon wild-coop'),
   zwave: ids('light-switch light-dimmer heat-thermostat heat-floor energy-circuits sec-lock sec-garage sec-gate safe-valve win-skylight bath-towel gl-security gs-beam gs-drive wat-valves wat-hose go-sockets go-oil le-awning'),

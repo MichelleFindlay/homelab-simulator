@@ -66,7 +66,7 @@ export function titleDialog({ run, aside, message, saves, tune }) {
   const live = run && !run.ending;
   const fresh = !run && !aside; // never played, so nothing to choose between yet
   return [
-    h('h2', { id: 'dialog-title', tabindex: '-1', class: 'title-sign' }, h('span', { class: 'tape-label' }, 'Home Lab'), ' ', h('span', { class: 'tape-label' }, 'Simulator')),
+    h('h2', { id: 'dialog-title', tabindex: '-1', class: 'title-sign' }, h('span', { class: 'tape-label' }, 'Homelab'), ' ', h('span', { class: 'tape-label' }, 'Simulator')),
     h('p', {}, 'One small computer, one garage and a household with questions.'),
     message ? h('p', { class: 'status bad', role: 'alert' }, `✕ ${message}`) : null,
     h('div', { class: 'title-menu' },

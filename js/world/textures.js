@@ -199,7 +199,7 @@ export const laptopScreen = canvas(512, 316, (x, w, h) => {
   x.fillRect(16, 14, 210, 28);
   x.fillStyle = '#fff';
   x.font = 'bold 18px monospace';
-  x.fillText('HOME LAB SIMULATOR', 24, 34);
+  x.fillText('HOMELAB SIMULATOR', 24, 34);
   for (let i = 0; i < 6; i++) {
     x.fillStyle = '#1d2925';
     x.fillRect(16 + i * 81, 54, 75, 42);

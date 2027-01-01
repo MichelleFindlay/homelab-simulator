@@ -34,7 +34,7 @@ import { label, sharpness } from './textures.js';
 import { BALANCE } from '../data/balance.js';
 import { CHARACTERS } from '../data/characters.js';
 import { deviceStatus } from '../ui/format.js';
-import { incidentPlace } from '../ui/places.js';
+import { incidentPlace, jobTarget } from '../ui/places.js';
 import * as act from '../engine/actions.js';
 import { carried, isHeavy, parcelName, whyNotRecycle, whyNotStore } from '../engine/parcels.js';
 import { hardware, nameOf, upgrades } from '../engine/content.js';
@@ -443,7 +443,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
   // ---- What E does ----
   const undecided = (state) => visible(state).filter((i) => i.fixUntil === null);
   const incidentAt = (state, kind, uid) => undecided(state).find((i) => { const at = incidentPlace(i); return at.kind === kind && (at.uid === undefined || at.uid === uid); });
-  const done = (result, noise = 'click') => { sound.play(result.ok ? noise : 'click', { volume: 0.5 }); app.done(result); };
+  const done = (result, noise = 'click') => { sound.play(result.ok ? noise : 'click', { volume: 0.5 }); if (result.ok && noise === 'parcel') app.pad.rumble('touch'); app.done(result); };
   const nearby = (uid) => {
     const whereIs = (t) => t.getWorldPosition(new T.Vector3());
     const it = lab.targets().find((t) => t.userData.uid === uid);
@@ -646,6 +646,37 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
 
   const colliders = () => (area === 'house' ? home.solids(player.y) : [...garage.colliders, ...(voltface.parked() ? [CAR_SOLID] : []), ...labColliders(game.state), ...(door < 0.85 ? [{ x0: -DOOR.half, x1: DOOR.half, z0: DOOR.z - 0.12, z1: DOOR.z + 0.05 }] : [])]);
 
+  // ---- Pointing things out ----
+  const whereIs = (t) => t?.getWorldPosition(new T.Vector3()) ?? null;
+  const THROUGH = new T.Vector3(HOME_X + 11.8, 1.95, 3.75); // over the door between the house and the garage
+  /** Where a place is, from jobTarget() or incidentPlace(). Anything through a wall is at the door between here and there. */
+  function standing(at) {
+    if (!at) return null;
+    const match = (t) => t.userData.kind === at.kind && !t.userData.absent && (at.uid === undefined || t.userData.uid === at.uid);
+    const indoors = [...kit.targets(), ...garden.targets(), ...lab.targets().filter((t) => t.userData.room)].find(match);
+    if (area === 'house') return whereIs(indoors) ?? THROUGH.clone();
+    const here = [...lab.targets().filter((t) => !t.userData.room), ...benchKit.targets(), ...fixed, ...[...parcels.values()].map((e) => e.hit)].filter(match);
+    // Some things are in two places, such as the door button. The rack only matters to what goes in one.
+    const choice = here.filter((t) => at.rack === undefined || Boolean(t.userData.rack) === at.rack);
+    const near = (choice.length ? choice : here).map(whereIs).sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0];
+    return near ?? (indoors ? whereIs(fixed.find((t) => t.userData.kind === 'housedoor')) : null);
+  }
+  const way = document.getElementById('way');
+  const seen = new T.Vector3();
+  /** When the arrow is out of sight, another at the edge of the screen says which way to turn. */
+  function pointTheWay() {
+    let side = '';
+    if (arrow.visible && active && !show) {
+      seen.copy(arrow.position).applyMatrix4(camera.matrixWorldInverse);
+      const ahead = seen.z < 0;
+      const across = ahead ? seen.x / -seen.z / (Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) : Infinity;
+      if (!ahead || Math.abs(across) > 0.97) side = seen.x < 0 ? 'left' : 'right';
+    }
+    if (way.dataset.side === side) return;
+    way.dataset.side = side;
+    way.hidden = !side;
+  }
+
   // ---- Keeping up with the game ----
   let latest = null;
   function sync(d) {
@@ -712,8 +743,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     }
     placeCat(state);
     garage.setRadio(game.settings.radio && d.power.on, STATIONS.findIndex((x) => x.id === game.settings.station) / (STATIONS.length - 1));
-    const lamp = (id, dim = 1) => [things.lit(id) || state.smart[id] === undefined ? dim : 0.12];
-    home.setLamps(d.power.grid ? 1 : 0, { hall: lamp('light-switch'), kitchen: lamp('light-dimmer', state.smart['light-dimmer'] === undefined ? 1 : 0.6), bedroom: state.smart['light-strip'] !== undefined && things.lit('light-strip') ? [0.9, '#c9a0ff'] : [1] });
+    light();
     if (home.setPrints(state.upgrades)) shadowsStale = true;
     garage.setBag(state.recycling.bag / BALANCE.cardboard.bag);
     framePhoto(state.character);
@@ -722,25 +752,22 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     const load = hands ? (isHeavy(hands) ? 0.55 : 0.85) : 1;
     player.speed = hands ? Math.min(1, load * d.mods.carryMul) : 1;
     // A warning over each thing that needs you.
-    const spots = undecided(state).map((inc) => {
-      const at = incidentPlace(inc);
-      const match = (t) => t.userData.kind === at.kind && (at.uid === undefined || t.userData.uid === at.uid);
-      const inside = [...kit.targets(), ...garden.targets()].find(match);
-      // Anything wrong through a wall is marked over the door between here and there.
-      if (area === 'house') return inside?.getWorldPosition(new T.Vector3()) ?? new T.Vector3(HOME_X + 11.8, 1.95, 3.75);
-      return (inside ? fixed.find((t) => t.userData.kind === 'housedoor') : [...lab.targets(), ...benchKit.targets(), ...fixed].find(match))?.getWorldPosition(new T.Vector3());
-    }).filter(Boolean);
+    const spots = undecided(state).map((inc) => standing(incidentPlace(inc))).filter(Boolean);
     while (markers.length < spots.length) {
       const m = new T.Sprite(new T.SpriteMaterial({ map: WARNING, depthTest: false, sizeAttenuation: false, toneMapped: false }));
       m.scale.setScalar(0.055);
       scene.add(m);
       markers.push(m);
     }
-    // And an arrow over whatever the tutorial is talking about.
+    // And an arrow over whatever the tutorial is talking about, or else over the next job.
     const wanted = app.guideTarget();
-    const goal = !wanted || area !== 'garage' ? null : (wanted === 'parcel' ? [...parcels.values()].filter((e) => e.mesh.visible && !e.where.startsWith('carried') && !e.where.startsWith('bench') && game.state.parcels.find((p) => p.uid === e.hit.userData.uid)?.kind === 'hw').map((e) => e.hit) : wanted === 'lab' ? lab.targets() : fixed).find((t) => wanted === 'parcel' || t.userData.kind === wanted || (wanted === 'lab' && t.userData.kind === 'device'));
+    const taught = app.guiding();
+    const goal = taught ? (!wanted || area !== 'garage' ? null : whereIs((wanted === 'parcel' ? [...parcels.values()].filter((e) => e.mesh.visible && !e.where.startsWith('carried') && !e.where.startsWith('bench') && game.state.parcels.find((p) => p.uid === e.hit.userData.uid)?.kind === 'hw').map((e) => e.hit) : wanted === 'lab' ? lab.targets() : fixed).find((t) => wanted === 'parcel' || t.userData.kind === wanted || (wanted === 'lab' && t.userData.kind === 'device'))))
+      : game.settings.jobArrow && !app.atTitle() ? standing(jobTarget(state)) : null;
     arrow.visible = Boolean(goal);
-    if (goal) goal.getWorldPosition(arrow.position).add(new T.Vector3(0, 0.34, 0));
+    // Over a yellow sign, rather than on top of it.
+    arrow.center.y = goal && spots.some((p) => p.distanceTo(goal) < 0.3) ? -0.2 : 0.5;
+    if (goal) arrow.position.copy(goal).add(new T.Vector3(0, 0.34, 0));
     markers.forEach((m, i) => { m.visible = Boolean(spots[i]); if (spots[i]) m.position.copy(spots[i]).add(new T.Vector3(0, 0.24, 0.1)); });
   }
   let routerIs = -1;
@@ -805,6 +832,22 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
   }
 
   /** One picture. dt in seconds. */
+  /** How bright each room is. A corridor with a motion sensor waits in the gloom until somebody walks along it, unless its switch is smart and on. */
+  function light() {
+    const { state } = game;
+    const lamp = (id, dim = 1) => [things.lit(id) || state.smart[id] === undefined ? dim : 0.12];
+    const sensed = (ids, otherwise) => { const mine = ids.filter((id) => things.lit(id)); return mine.length ? [mine.some((id) => things.sees(id)) ? 1 : 0.3] : otherwise; };
+    const hall = things.lit('light-switch') ? [1] : sensed(['pir-hall', 'pir-stairs'], lamp('light-switch'));
+    home.setLamps(latest?.power.grid ? 1 : 0, { hall, landing: sensed(['pir-landing'], [1]), kitchen: lamp('light-dimmer', state.smart['light-dimmer'] === undefined ? 1 : 0.6), bedroom: state.smart['light-strip'] !== undefined && things.lit('light-strip') ? [0.9, '#c9a0ff'] : [1] });
+  }
+  /** Whoever walks along the corridors sets off the sensors. moved: how far, this frame. */
+  function sense(moved, now) {
+    const level = levelOf(player.y);
+    const { fresh, gone } = things.watch(area === 'house' && moved > 0.0005 && level < 2 ? { x: player.x - HOME_X, z: player.z, upstairs: level === 1 } : null, now);
+    if (fresh.length) sound.gadget('relay', { near: true, on: true });
+    if (fresh.length || gone) light();
+  }
+
   function frame(dt, now) {
     player.sensitivity = game.settings.lookSpeed;
     const motion = motionNow(game.settings);
@@ -812,6 +855,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     player.update(dt, colliders(), active, motion, ground);
     shade(motion.edges && !show ? edgesAfter(dark, Math.hypot(player.x - x, player.z - z), player.yaw - faced, dt) : 0);
     faced = player.yaw;
+    sense(Math.hypot(player.x - x, player.z - z), now);
     home.setStorey(area === 'house' ? levelOf(player.y) : 0);
     if (voltface.show(!show)) shadowsStale = true;
     spaghettron.animate(still() || game.paused ? null : now / 1000);
@@ -843,6 +887,7 @@ export function createWorld({ view, models, game, app, graphics, sound }) {
     if (looking) looking.userData.edges.visible = !looking.userData.both;
     if (shadowsStale) { renderer.shadowMap.needsUpdate = true; shadowsStale = false; }
     renderer.render(scene, camera);
+    pointTheWay();
     return looking ? offer(looking) : null;
   }
 

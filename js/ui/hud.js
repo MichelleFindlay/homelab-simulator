@@ -69,6 +69,10 @@ export function tasks(state, d) {
 
 const small = (label, value, low) => h('div', { class: `stat ${low ? 'low' : ''}` }, h('span', {}, label), h('b', { class: 'num' }, low ? `▲ ${value}` : value));
 
+const LEARNED = 20; // minutes of walking about, by which time you know which key is which
+/** Whether to show the line that says what the keys do. */
+export const showKeys = ({ keyHints, walked }) => keyHints === 'on' || (keyHints === 'auto' && walked < LEARNED);
+
 export function hudNodes(state, d, game) {
   return [
     h('div', { class: 'hud-stats', 'data-key': 'stats' },
@@ -81,9 +85,10 @@ export function hudNodes(state, d, game) {
       button(game.paused ? '▶ Paused' : game.touch ? 'Ⅱ Pause' : `Ⅱ ${game.speed}x`, 'pause', { small: true, attrs: { 'aria-label': game.paused ? 'Paused. Resume' : `Running at ${game.speed} times speed. Pause` } }),
       game.touch ? button(`Speed ${game.speed}x`, 'faster', { small: true, attrs: { 'aria-label': `Speed ${game.speed} times. Change it` } }) : null,
       button(game.touch ? 'Phone' : 'Phone (P)', 'phone', { small: true, attrs: { title: 'P', 'aria-label': 'Phone' } }),
+      button(game.touch ? 'News' : 'News (L)', 'news', { small: true, attrs: { title: 'L', 'aria-label': 'News: what you missed' } }),
       button('Menu', 'menu', { small: true }),
       hasFiddler(state) ? button('Fiddler (F)', 'openFiddler', { small: true, attrs: { title: 'F', 'aria-label': 'Fiddler' } }) : null,
       carried(state) ? button('Put down', 'drop', { small: true }) : null),
-    h('p', { class: 'hud-keys', 'data-key': 'keys' }, game.usingPad ? 'Left stick to move, right stick to look. Bottom button use, right button put down, left trigger hurry, shoulders speed, Select pause, Start menu.' : `W A S D or arrows to move. Mouse to look. E use, Q put down, Shift hurry, Space pause, 1 2 3 speed, P phone, Esc menu.${hasFiddler(state) ? ' F Fiddler Nil.' : ''}`),
+    showKeys(game.settings) ? h('p', { class: 'hud-keys', 'data-key': 'keys' }, game.usingPad ? 'Left stick to move, right stick to look. Bottom button use, right button put down, left trigger hurry, shoulders speed, up for news, down for your phone, Select pause, Start menu.' : `W A S D or arrows to move. Mouse to look. E use, Q put down, Shift hurry, Space pause, 1 2 3 speed, P phone, L news, Esc menu.${hasFiddler(state) ? ' F Fiddler Nil.' : ''}`) : null,
   ];
 }

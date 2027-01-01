@@ -110,7 +110,7 @@ export function parcelMesh(parcel) {
 
 // Where books pile up: on the bench first, between the laptop and where repairs are put down, and then on the floor beside it.
 const THICK = 0.042;
-const BOOKS = [{ x: -2.337, y: 0.868, z: 0.3, most: 6 }, { x: -3.38, y: 0, z: 0.28, most: 16 }, { x: -3.38, y: 0, z: 0.6, most: 40 }];
+const BOOKS = [{ x: -2.337, y: 0.868, z: 0.36, most: 6 }, { x: -3.38, y: 0, z: 0.28, most: 16 }, { x: -3.38, y: 0, z: 0.6, most: 40 }];
 /** Under the table with the hot drinks on, where it is warm and nobody treads. */
 export const CAT_BED = { x: -3.31, z: 3.2 };
 const GUEST = { x: -3.26, z: 2.36 }; // the corner by the hot drinks, where neighbours leave things
@@ -367,7 +367,7 @@ export function createLab(scene, models = {}) {
     if (stage.rackU) {
       const h = stage.rackU * RACK.unit + 0.2;
       const rackHit = hitBox(group, RACK.width + 0.1, h, 0.52, RACK.x + RACK.width / 2, h / 2, 0.33);
-      Object.assign(rackHit.userData, { kind: 'lab', hold: true });
+      Object.assign(rackHit.userData, { kind: 'lab', hold: true, rack: true });
       targets.push(rackHit);
     }
     // Flattened boxes, leaning towards becoming a problem.
@@ -818,7 +818,7 @@ export function createLab(scene, models = {}) {
         }
       } else if (spot === 'cam') {
         // Over the garage door, on the back of the house, and above the front door, on the inside.
-        const [x, y, z, turn, room] = [[1.7, 2.72, 7.2, -0.25, null], [HOME_X + 11.1, 2.3, 9.34, -0.3, 'garden'], [HOME_X + 7.2, 2.3, 0.14, -0.55, 'hall']][n];
+        const [x, y, z, turn, room] = [[0.5, 2.72, 7.2, -0.1, null], [HOME_X + 11.1, 2.3, 9.34, -0.3, 'garden'], [HOME_X + 7.2, 2.3, 0.14, -0.55, 'hall']][n];
         const lit = d.poe.loads.find((k) => k.item === item)?.on;
         const eye = new T.Group();
         eye.position.set(x, y, z); eye.rotation.y = turn;

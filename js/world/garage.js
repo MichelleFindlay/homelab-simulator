@@ -231,7 +231,7 @@ export function buildGarage(models) {
   put('box', 2.0, 0.36, { y: 1.9, ry: 0.12, k: 0.95 });
   put('mower', -3.05, 1.55, { ry: 0.75 });
   put('tyre', -1.35, 0.72, { k: 0.85, ry: 0.15 });
-  put('hoe', 2.75, 0.14, { rz: 0.05 });
+  put('hoe', 2.66, 0.14, { rz: 0.05 });
   const empties = [put('box', 3.2, 5.9, { ry: -0.35 }), put('box', 3.22, 5.85, { ry: 0.2, y: 0.43, k: 0.8 })];
   solid(-3.1, -1.0, 0, 0.78); solid(1.72, 2.4, 0, 0.72); solid(-3.6, -2.6, 1.1, 2.0); solid(2.9, 3.6, 5.6, 6.2);
   const emptiesSolid = colliders.at(-1);

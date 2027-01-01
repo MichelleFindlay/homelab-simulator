@@ -28,6 +28,7 @@ import { FERRET, TOOLS } from '../data/fiddler.js';
 import { hasFiddler, whyNotFiddle } from '../engine/fiddler.js';
 import { excuse } from '../excuses.js';
 import { createGamepad, face } from './gamepad.js';
+import { createMessages } from './messages.js';
 import { press, says, startGame, step } from './games.js';
 import { segueCard } from './driver.js';
 import { FINISHED, MEND_HINT, STEPS, guideAt, guideCard, hintCard, hintNow } from './guide.js';
@@ -43,12 +44,11 @@ const MUST_ANSWER = ['title', 'clash', 'sentience', 'gameover'];
 
 export function createApp(game, sound) {
   const ui = { tab: 'home', kind: null, product: null, category: null, subject: null, place: null, layout: null, neighbour: null, last: {}, plan: {}, picks: [], drag: null, search: {}, past: [], future: [], selected: null, manage: null, dialog: null, dialogAt: 0, view: null, viewStage: null, walk: false, inPerson: false, device: null, devToolsOpen: false,
-    atTitle: false, live: null, window: null, meterLast: null, part: 0, pick: null, portrait: dialogs.portrait, settings: game.settings, mode: null, heir: false, tool: null, game: null, fiddled: null };
+    atTitle: false, live: null, window: null, meterLast: null, part: 0, pick: null, portrait: dialogs.portrait, settings: game.settings, mode: null, heir: false, tool: null, game: null, fiddled: null, newsSeen: null, newsFrom: null };
   let latest = null; // the last derive(), for the parts drawn every frame
   let world = null;
   let place = 'laptop'; // or 'garage', when there is one to walk about in
   const dialog = $('dialog');
-  let toastTimer = 0;
   const localDev = isLocalDevHost(window.location.hostname);
 
   // ---- Camera: pulls back to show more of the garage as the lab grows ----
@@ -102,6 +102,10 @@ export function createApp(game, sound) {
     return n;
   }
 
+  /** Everything on the page is measured against this. */
+  function sizeText() { document.documentElement.style.fontSize = `${(16 * Math.min(200, Math.max(70, game.settings.textSize || 100))) / 100}px`; document.documentElement.classList.toggle('big-text', game.settings.textSize > 110); }
+  sizeText();
+
   // ---- Drawing ----
   function draw() {
     const { state } = game;
@@ -133,12 +137,12 @@ export function createApp(game, sound) {
     if (world && place === 'garage') { render($('hud'), hudNodes(state, d, game)); return; }
     const { weather } = d;
     render($('top'),
-      h('h1', { class: 'tape-label brand' }, 'Home Lab Simulator'),
+      h('h1', { class: 'tape-label brand' }, 'Homelab Simulator'),
       h('p', { class: 'clock' }, h('b', { class: 'num' }, clockText(state.hour)), h('span', { class: 'date' }, dateText(state.hour)), h('span', { class: 'sky', title: WEATHER[weather].words }, WEATHER[weather].name)),
       h('div', { class: 'speeds', role: 'group', 'aria-label': 'Speed' },
         button(game.paused ? '▶ Paused' : 'Ⅱ Pause', 'pause', { attrs: { 'aria-pressed': String(game.paused), class: `btn speed pause ${game.paused ? 'on' : ''}` } }),
         BALANCE.speeds.map((n) => button(`${n}x`, 'speed', { arg: n, attrs: { 'aria-pressed': String(!game.paused && game.speed === n), 'aria-label': `Speed ${n} times`, class: `btn speed ${!game.paused && game.speed === n ? 'on' : ''}` } }))),
-      button('Phone (P)', 'phone', { attrs: { title: 'P', 'aria-label': 'Phone' } }), button('Menu', 'menu'), world ? button('Close the lid', 'leave', { kind: 'primary', attrs: { title: 'E or Esc' } }) : null);
+      button('Phone (P)', 'phone', { attrs: { title: 'P', 'aria-label': 'Phone' } }), button('News (L)', 'news', { attrs: { title: 'L', 'aria-label': 'News: what you missed' } }), button('Menu', 'menu'), world ? button('Close the lid', 'leave', { kind: 'primary', attrs: { title: 'E or Esc' } }) : null);
     render($('meters'), panels.meterTiles(state, d, uptime(state)));
     aimCamera(d.stage);
     const sites = openSites(state, Boolean(world));
@@ -256,8 +260,8 @@ export function createApp(game, sound) {
     dialog.className = `dialog-${kind}`;
     document.body.classList.toggle('at-title', ui.atTitle);
     const box = $('toast');
-    box.className = '';
     dialog.replaceChildren(...nodes.flat(Infinity).filter((n) => n instanceof Node), box);
+    if (ui.atTitle) messages.clear(); else messages.dismiss();
     if (!dialog.open) dialog.showModal();
     attend();
     dialog.scrollTop = 0;
@@ -266,6 +270,7 @@ export function createApp(game, sound) {
   function close() {
     // From the opening screen, closing something goes back to the opening screen.
     if (ui.atTitle) { showTitle(); return; }
+    if (ui.window === 'missed') ui.newsSeen = game.state.log.at(-1);
     ui.dialog = ui.live = ui.window = null;
     if (dialog.open) dialog.close();
     document.body.classList.remove('at-title');
@@ -303,8 +308,8 @@ export function createApp(game, sound) {
   function savesChanged() {
     const { clash, trouble } = game.saves.info;
     if (clash) { if (ui.atTitle || ui.window || !ui.dialog) { ui.dialog = null; ui.window = null; ui.live = null; if (ui.atTitle) showTitle(); else next(); } return; }
-    if (trouble && !warned) toast(dialogs.troubleText(trouble), 'warn');
-    else if (!trouble && warned) toast('Patch is answering again. Your run is saved.', 'good');
+    if (trouble && !warned) news(dialogs.troubleText(trouble), 'warn');
+    else if (!trouble && warned) news('Patch is answering again. Your run is saved.', 'good');
     warned = Boolean(trouble);
   }
   /** What every page of the menu needs to know. */
@@ -367,21 +372,22 @@ export function createApp(game, sound) {
     }
   }
 
-  function toast(text, kind = 'info') {
+  function say(text, kind) {
     const box = $('toast');
     // Anything outside an open dialog is dimmed and silent to screen readers, so go inside it.
     const home = dialog.open ? dialog : document.body;
     if (box.parentNode !== home) home.append(box);
     box.className = `show ${kind}`;
     box.textContent = text;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { box.className = ''; }, 3500 + text.length * 45);
   }
+  const messages = createMessages({ show: say, hide: () => { $('toast').className = ''; } });
+  const { reply: toast, news } = messages;
 
   function incidentStarted(inc) {
-    sound.play('alert', { volume: 0.5 });
+    sound.alert();
+    pad.rumble('trouble');
     if (game.settings.autoPause && !ui.dialog && place === 'laptop') openIncident(inc);
-    else toast(`Incident: ${titleOf(inc)}. ${place !== 'garage' ? 'See the Incidents tab.' : world.area() === 'house' ? 'It is in the garage. It is always in the garage.' : 'Follow the yellow sign.'}`, 'warn');
+    else news(`Incident: ${titleOf(inc)}. ${place !== 'garage' ? 'See the Incidents tab.' : world.area() === 'house' ? 'It is in the garage. It is always in the garage.' : 'Follow the yellow sign.'}`, 'bad');
   }
 
   // ---- Actions ----
@@ -610,6 +616,8 @@ export function createApp(game, sound) {
     joinLab: async () => { const code = $('room-code').value; await game.together.join(code); },
     invite: () => game.together.invite(),
     leaveLab: () => { game.together.leave(); },
+    /** What has happened since the last time this was opened. */
+    news: () => { ui.newsFrom = ui.newsSeen; openWindow('missed'); },
     menu: () => open('menu full', menus.menuDialog(about())),
     signIn: async () => {
       if (game.hasRun) game.changed();
@@ -623,6 +631,7 @@ export function createApp(game, sound) {
     resume: () => {
       leaveTitle();
       const { state } = game;
+      ui.newsSeen ??= state.log.at(-1);
       ended = Boolean(state.ending); // counted when it happened
       if (reminded || state.ending || state.hour < 24) { close(); draw(); return; }
       startClock();
@@ -720,7 +729,7 @@ export function createApp(game, sound) {
     copyReport: () => copy(report(), 'Post-mortem copied. Share it responsibly.'),
     saveCard: () => { const { run, seed } = game.state; const url = cardPicture(game.state); if (url) downloadUrl(`home-lab-${(seed || run).replace(/[^\w-]+/g, '-')}.png`, url); else toast('This browser cannot draw the picture.', 'warn'); },
     shareCard: async () => {
-      try { await navigator.share({ files: [await cardFile(game.state)], title: 'Home Lab Simulator' }); } catch (error) { if (error?.name !== 'AbortError') toast('Your browser would not share it. Save the picture instead.', 'warn'); }
+      try { await navigator.share({ files: [await cardFile(game.state)], title: 'Homelab Simulator' }); } catch (error) { if (error?.name !== 'AbortError') toast('Your browser would not share it. Save the picture instead.', 'warn'); }
     },
   };
 
@@ -766,6 +775,8 @@ export function createApp(game, sound) {
   function freshRun() {
     reminded = true;
     ended = false;
+    messages.clear();
+    ui.newsSeen = game.state.log.at(-1);
     if (world) { place = 'garage'; world.comeIn(); }
     ui.selected = ui.manage = ui.viewStage = ui.term = null;
     Object.assign(ui, { tab: 'home', kind: null, product: null, category: null, subject: null, place: null, layout: null, neighbour: null, plan: {}, picks: [], search: {}, past: [], future: [] });
@@ -795,6 +806,9 @@ export function createApp(game, sound) {
     if (key in DEFAULTS) { setGraphic(key, to); return; }
     game.set(key, to);
     if (['music', 'radio', 'station', 'musicVolume'].includes(key)) music.set(key, to);
+    if (key === 'textSize') sizeText();
+    if (key === 'alertVolume') { sound.alerts = to / 0.7; sound.alert(); } // so that you know what you have chosen
+    if (key === 'rumble') pad.rumble('doorbell');
     // The garage is only loaded when it is wanted.
     if (key === 'walk') { ACTIONS.reload(); return; }
     draw();
@@ -842,11 +856,11 @@ export function createApp(game, sound) {
       if (pad && !(pad === 'ok' && target.closest?.('button'))) { event.preventDefault(); if (pad !== 'ok' || !event.repeat) padKey(pad); return; }
     }
     if (typing && target.dataset.name && key === 'Enter') { event.preventDefault(); ACTIONS.rename(target.dataset.name); return; }
-    // The two things in your pockets. The same key puts them away again, or swaps one for the other.
-    const pocket = { f: 'fiddler', p: 'phone' }[key.toLowerCase()];
-    if (pocket && game.settings.shortcuts && !typing && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !ui.game && !ui.atTitle && game.hasRun && (!ui.dialog || ['fiddler', 'phone'].includes(ui.window))) {
+    // The two things in your pockets, and the news. The same key puts them away again, or swaps one for the other.
+    const pocket = { f: 'fiddler', p: 'phone', l: 'missed' }[key.toLowerCase()];
+    if (pocket && game.settings.shortcuts && !typing && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !ui.game && !ui.atTitle && game.hasRun && (!ui.dialog || ['fiddler', 'phone', 'missed'].includes(ui.window))) {
       event.preventDefault();
-      if (ui.window === pocket) close(); else if (pocket === 'phone' || hasFiddler(game.state)) openWindow(pocket); else toast('You have not got a Fiddler Nil. Trent has.', 'warn');
+      if (ui.window === pocket) close(); else if (pocket === 'missed') ACTIONS.news(); else if (pocket === 'phone' || hasFiddler(game.state)) openWindow(pocket); else toast('You have not got a Fiddler Nil. Trent has.', 'warn');
       return;
     }
     if (ui.window && !typing && key.toLowerCase() === 'e' && !event.repeat) { event.preventDefault(); close(); return; }
@@ -901,12 +915,13 @@ export function createApp(game, sound) {
     fiddler: () => { const n = guideStep(); if (n !== null ? !STEPS[n].done : hint()) ACTIONS.guideNext(); else if (hasFiddler(game.state)) openWindow('fiddler'); },
     pause: () => { if (!ui.atTitle && !ui.dialog) { ACTIONS.pause(); toast(game.paused ? 'Paused' : 'Off we go'); } },
     slower: () => later(-1), faster: () => later(1), previous: () => turnPage(-1), next: () => turnPage(1), back: goBack,
+    news: () => ACTIONS.news(), phone: () => ACTIONS.phone(),
     start: () => { if (!dialog.open) ACTIONS.menu(); else if (!MUST_ANSWER.includes(ui.dialog)) close(); },
     up: () => padKey('up'), down: () => padKey('down'), left: () => padKey('left'), right: () => padKey('right'), ok: () => padKey('ok'),
   };
   const pad = createGamepad({
     mode: () => (padding() ? 'game' : world && place === 'garage' && !ui.dialog ? 'walk' : 'menu'),
-    scope: () => (dialog.open ? dialog : document.body), act: (name) => PAD_ACTS[name](), player: () => world?.player ?? null, speed: () => game.settings.padSpeed,
+    scope: () => (dialog.open ? dialog : document.body), act: (name) => PAD_ACTS[name](), player: () => world?.player ?? null, speed: () => game.settings.padSpeed, rumble: () => game.settings.rumble,
     changed(on) {
       game.usingPad = on;
       $('prompt').dataset.text = '';
@@ -943,8 +958,8 @@ export function createApp(game, sound) {
   }
 
   return {
-    guideTarget, pad, latest: () => latest, animate, openWindow, savesChanged, scorePosted,
-    draw, toast, next, showTitle, incidentStarted, attachWorld, openLaptop, openDevice, openIncident, done, showPrompt,
+    guideTarget, guiding: () => guideStep() !== null, pad, latest: () => latest, animate, openWindow, savesChanged, scorePosted,
+    draw, toast, news, next, showTitle, incidentStarted, attachWorld, openLaptop, openDevice, openIncident, done, showPrompt,
     walkMenu: () => { if (!ui.dialog && place === 'garage') ACTIONS.menu(); },
     walking: () => world !== null && place === 'garage',
     blocked: () => ui.dialog !== null && !ui.window,
